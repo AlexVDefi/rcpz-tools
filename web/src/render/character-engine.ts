@@ -13,6 +13,16 @@ import { RigSet } from './rigset';
 import type { Worklist, WorklistItem, WorklistStatus } from '../anim-worklist';
 
 export interface Ctx { resolver: unknown; converter: unknown; }
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const DOWN_AXIS = new THREE.Vector3(0, -1, 0);
+// The rigs face -Z at facing 0 and setFacing negates compass degrees, so travel yaw needs a half turn.
+const FORWARD_BIAS = Math.PI;
+function catmullRom(p0: THREE.Vector3, p1: THREE.Vector3, p2: THREE.Vector3, p3: THREE.Vector3, u: number) {
+  const u2 = u * u, u3 = u2 * u;
+  const c = (a0: number, a1: number, a2: number, a3: number) =>
+    0.5 * ((2 * a1) + (-a0 + a2) * u + (2 * a0 - 5 * a1 + 4 * a2 - a3) * u2 + (-a0 + 3 * a1 - 3 * a2 + a3) * u3);
+  return new THREE.Vector3(c(p0.x, p1.x, p2.x, p3.x), c(p0.y, p1.y, p2.y, p3.y), c(p0.z, p1.z, p2.z, p3.z));
+}
 type Clip = { id: string; name: string; format: string; rel: string };
 type BoneKey = { tick: number; rot: THREE.Quaternion; pos: THREE.Vector3; auto?: boolean }; // one app-space delta keyframe; auto = an auto-propagated pin key (applied to the pose but hidden from the dopesheet)
 type EditSnap = { keys: BoneKey[] | null; pending: { rot: THREE.Quaternion; pos: THREE.Vector3 } | null }; // undo snapshot of a bone's edit state
@@ -67,7 +77,7 @@ export type PropXf = { flipU: boolean; flipV: boolean; rot: number };
 // (grounded/floor = no attachment at all -> attach:null.) offset = targetWorld^-1 * propWorld at attach time.
 // `charScale` is the character size the offset was baked at: a bone offset is expressed in the scaled
 // rig's frame, so a later resize must not drag the prop's own size along with the body.
-type PropAttach = { kind: 'bone' | 'prop'; boneName?: string; targetObj?: THREE.Object3D | null; offset: THREE.Matrix4; charScale: number };
+type PropAttach = { kind: 'bone' | 'prop'; boneName?: string; actorId?: string; targetObj?: THREE.Object3D | null; offset: THREE.Matrix4; charScale: number };
 type PlacedProp = {
   id: string;        // stable per-prop id (for save/load links between a prop and its sticky-target prop)
   obj: THREE.Object3D; baseScale: number; uvMeshes: { geo: THREE.BufferGeometry; orig: Float32Array }[]; uvXf: PropXf;
@@ -81,7 +91,7 @@ type PlacedProp = {
 // presets stay small. Sticky-attach keeps the exact follow offset (16-float matrix) + a bone name / target id.
 export type PropSave = {
   item: string; id: string; pos: number[]; quat: number[]; scl: number[]; uvXf: PropXf; sticky: boolean; align: boolean;
-  attach: null | { kind: 'bone'; boneName: string; offset: number[] } | { kind: 'prop'; targetId: string; offset: number[] };
+  attach: null | { kind: 'bone'; boneName: string; actorId?: string; offset: number[] } | { kind: 'prop'; targetId: string; offset: number[] };
   attachments: { slot: string; partName: string }[];
 };
 // One resolved weapon-part to re-mount on load (React resolves the option from the item's slots by part name).
@@ -91,13 +101,27 @@ export type TileSave = { gx: number; gy: number; name: string; slot: 'floor' | '
 // Everything React must hand the engine to rebuild one saved prop.
 export type SavedPropInput = { glb: Uint8Array; texture: Uint8Array | null; subMesh: string | null; baseScale: number; save: PropSave; attachments: SavedPropAttachment[] };
 // Full reversible state of a prop's placement (transform + attachment), for one undo entry per move/attach.
-type PropState = { xform: Xform; attach: PropAttach | null };
+type PropState = { kind: 'prop'; xform: Xform; attach: PropAttach | null };
+// An actor's reversible placement. charScale is here rather than on the root, because the root must
+// never carry scale (stick-to-floor and the closed-form re-ground both read local Y off it).
+type ActorState = { kind: 'actor'; pos: THREE.Vector3; facing: number; charScale: number; stick: boolean; autoFace: boolean; follow: FollowCfg | null };
+type ObjState = PropState | ActorState;
+export type ActorInfo = {
+  id: string; name: string; gender: 'male' | 'female'; scale: number; heldWorldSize: boolean;
+  pos: [number, number, number]; facing: number;
+  hidden: boolean; locked: boolean; stick: boolean; autoFace: boolean;
+  follow: { target: string; bone: string | null; offset: [number, number, number]; lag: number } | null;
+  clip: { name: string | null; start: number; speed: number; loop: boolean };
+  keys: number;
+};
+// Models and props are one selection: marquee, group drag and the G/R/S modals all span both.
+export type SceneObject = { kind: 'actor'; actor: Actor } | { kind: 'prop'; prop: PlacedProp };
 // What the cursor is over while placing/dragging a prop: the character body, another prop, or the ground.
-type SurfacePick = { point: THREE.Vector3; onBody: boolean; propRoot: THREE.Object3D | null; normal: THREE.Vector3 | null; mesh?: THREE.SkinnedMesh | null; face?: { a: number; b: number; c: number } | null };
+type SurfacePick = { point: THREE.Vector3; onBody: boolean; actor: Actor | null; propRoot: THREE.Object3D | null; normal: THREE.Vector3 | null; mesh?: THREE.SkinnedMesh | null; face?: { a: number; b: number; c: number } | null };
 // A live Blender-style modal transform (grab/rotate/scale following the mouse until click/Esc). Everything is
 // captured relative to the state when the key was pressed, so an axis constraint or cancel re-derives cleanly.
 // One prop in a modal transform: its start transform + reversible state. Rotate/scale pivot on the shared centre.
-type ModalItem = { p: PlacedProp; startPos: THREE.Vector3; startQuat: THREE.Quaternion; startScale: THREE.Vector3; before: PropState };
+type ModalItem = { o: SceneObject; startPos: THREE.Vector3; startQuat: THREE.Quaternion; startScale: THREE.Vector3; startFacing: number; startCharScale: number; before: ObjState };
 type ModalXform = {
   mode: 'move' | 'rotate' | 'scale'; axis: 'x' | 'y' | 'z' | null;
   items: ModalItem[]; pivot: THREE.Vector3;
@@ -114,7 +138,145 @@ type HistoryEntry =
   | { kind: 'cells'; before: Map<string, Cell | null>; after: Map<string, Cell | null> }
   | { kind: 'props'; undo: () => void; redo: () => void };
 
+// One survivor in the scene: its rigs plus every piece of state that used to be a single global on
+// CharacterEngine. `root` carries world position + facing; it must NEVER carry scale or an X/Z
+// rotation, because stick-to-floor and the closed-form re-ground both read local Y off it.
+export type FollowCfg = { targetId: string; boneName: string | null; offset: THREE.Vector3; lagFrames: number };
+export type PosKey = { f: number; pos: THREE.Vector3; ease: 'linear' | 'smooth' };
+
+export class Actor {
+  readonly id: string;
+  name: string;
+  root = new THREE.Group();
+  rigs: RigSet;
+  shadow: THREE.Mesh | null = null;
+  ring: THREE.Mesh | null = null;          // ground selection ring (a skinned hull outline would render in bind pose)
+
+  pos = new THREE.Vector3();
+  facing = 0;
+  travelYaw = 0;
+  autoFace = false;
+  stickToFloor = false;
+  locked = false;
+  visible = true;
+  follow: FollowCfg | null = null;
+  posKeys: PosKey[] = [];
+
+  startOffset = 0;                          // scene seconds before this actor's clip begins
+  clipSpeed = 1;
+  clipLoop = true;
+  finished = false;
+  spanSecCache: number | null = null;
+
+  gender: 'male' | 'female' = 'male';
+  charScale = 1;
+  heldWorldSize = true;
+  currentBody: { skinTexture: Uint8Array } | null = null;
+  textureSource: unknown = null;
+  uvVerdictVal: { score: number; compatible: boolean } | null = null;
+  equipped = new Map<string, Equip>();
+  statics = new Map<string, THREE.Object3D>();
+  held = new Map<string, HeldEntry>();
+  bodyAttached = new Map<string, { obj: THREE.Object3D; itemName: string; attachmentName: string; transform: BodyTransform }>();
+  hidden = new Set<string>();
+
+  bodyMeshes: THREE.SkinnedMesh[] = [];
+  bodyBones = new Map<string, THREE.Bone>();
+  bodyRest = new Map<string, THREE.Quaternion>();
+  bodySkel: SkeletonBind | null = null;
+  bodyBounds: { minY: number; maxY: number; cx: number; cz: number } | null = null;
+  dressMeshes: THREE.SkinnedMesh[] = [];
+  showDressUser = false;
+  dressWorn = false;
+
+  boneKeys = new Map<string, BoneKey[]>();
+  boneBase = new Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>();
+  liveEdits = new Map<string, { rot: THREE.Quaternion; pos: THREE.Vector3 }>();
+  poleTargets = new Map<string, THREE.Vector3>();
+  selectedBones: string[] = [];
+  propRest = new Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>();
+  propFollow = new Map<string, boolean>();
+  propClipRel = new Map<string, THREE.Matrix4>();
+  project = new Map<string, ProjEntry>();
+  editClipKey: string | null = null;
+  currentClip: Clip | null = null;
+  editText: string | null = null;
+  editClipName: string | null = null;
+  lengthScale = 1;
+  clipEnd: number | null = null;
+  holdTick: number | null = null;
+  framesCache: number[] | null = null;
+
+  constructor(id: string, name: string, parent: THREE.Object3D) {
+    this.id = id; this.name = name;
+    this.root.name = 'actor:' + id;
+    parent.add(this.root);
+    this.rigs = new RigSet(this.root);
+  }
+
+  bodyRoot() { return this.rigs.bodyRig()?.root ?? null; }
+  dressVisibleNow() { return this.showDressUser || this.dressWorn; }
+  /** Every mesh a click can land on. Clothing counts, or a fully dressed survivor is unclickable. */
+  hitMeshes(): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
+    for (const rig of this.rigs.rigs) rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) out.push(o); });
+    for (const o of this.statics.values()) out.push(o);
+    for (const h of this.held.values()) out.push(h.holder);
+    return out;
+  }
+}
+
 export class CharacterEngine {
+  actors: Actor[] = [];
+  active: Actor;                       // the sticky active survivor: every UI-facing method below targets it
+  private actorSeq = 0;
+  // The whole single-character surface of this class reads through the active actor. Per-frame work that
+  // must touch every actor wraps itself in withActor(), so no method needs an explicit actor argument.
+  private get rigs() { return this.active.rigs; }
+  get gender() { return this.active.gender; } set gender(v: 'male' | 'female') { this.active.gender = v; }
+  private get finished() { return this.active.finished; } private set finished(v) { this.active.finished = v; }
+  private get shadow() { return this.active.shadow; } private set shadow(v) { this.active.shadow = v; }
+  private get bodyBounds() { return this.active.bodyBounds; } private set bodyBounds(v) { this.active.bodyBounds = v; }
+  private get bodyMeshes() { return this.active.bodyMeshes; } private set bodyMeshes(v) { this.active.bodyMeshes = v; }
+  private get charScale() { return this.active.charScale; } private set charScale(v) { this.active.charScale = v; }
+  private get heldWorldSize() { return this.active.heldWorldSize; } private set heldWorldSize(v) { this.active.heldWorldSize = v; }
+  private get bodyRest() { return this.active.bodyRest; } private set bodyRest(v) { this.active.bodyRest = v; }
+  private get bodySkel() { return this.active.bodySkel; } private set bodySkel(v) { this.active.bodySkel = v; }
+  private get editText() { return this.active.editText; } private set editText(v) { this.active.editText = v; }
+  private get editClipName() { return this.active.editClipName; } private set editClipName(v) { this.active.editClipName = v; }
+  private get boneKeys() { return this.active.boneKeys; } private set boneKeys(v) { this.active.boneKeys = v; }
+  private get project() { return this.active.project; } private set project(v) { this.active.project = v; }
+  private get lengthScale() { return this.active.lengthScale; } private set lengthScale(v) { this.active.lengthScale = v; }
+  private get clipEnd() { return this.active.clipEnd; } private set clipEnd(v) { this.active.clipEnd = v; }
+  private get holdTick() { return this.active.holdTick; } private set holdTick(v) { this.active.holdTick = v; }
+  private get framesCache() { return this.active.framesCache; } private set framesCache(v) { this.active.framesCache = v; }
+  private get editClipKey() { return this.active.editClipKey; } private set editClipKey(v) { this.active.editClipKey = v; }
+  private get currentClip() { return this.active.currentClip; } private set currentClip(v) { this.active.currentClip = v; }
+  private get liveEdits() { return this.active.liveEdits; } private set liveEdits(v) { this.active.liveEdits = v; }
+  private get boneBase() { return this.active.boneBase; } private set boneBase(v) { this.active.boneBase = v; }
+  private get bodyBones() { return this.active.bodyBones; } private set bodyBones(v) { this.active.bodyBones = v; }
+  private get selectedBones() { return this.active.selectedBones; } private set selectedBones(v) { this.active.selectedBones = v; }
+  private get dressMeshes() { return this.active.dressMeshes; } private set dressMeshes(v) { this.active.dressMeshes = v; }
+  private get showDressUser() { return this.active.showDressUser; } private set showDressUser(v) { this.active.showDressUser = v; }
+  private get dressWorn() { return this.active.dressWorn; } private set dressWorn(v) { this.active.dressWorn = v; }
+  private get propRest() { return this.active.propRest; } private set propRest(v) { this.active.propRest = v; }
+  private get propFollow() { return this.active.propFollow; } private set propFollow(v) { this.active.propFollow = v; }
+  private get propClipRel() { return this.active.propClipRel; } private set propClipRel(v) { this.active.propClipRel = v; }
+  private get poleTargets() { return this.active.poleTargets; } private set poleTargets(v) { this.active.poleTargets = v; }
+  private get currentBody() { return this.active.currentBody; } private set currentBody(v) { this.active.currentBody = v; }
+  private get textureSource() { return this.active.textureSource; } private set textureSource(v) { this.active.textureSource = v; }
+  private get uvVerdictVal() { return this.active.uvVerdictVal; } private set uvVerdictVal(v) { this.active.uvVerdictVal = v; }
+  private get equipped() { return this.active.equipped; } private set equipped(v) { this.active.equipped = v; }
+  private get statics() { return this.active.statics; } private set statics(v) { this.active.statics = v; }
+  private get held() { return this.active.held; } private set held(v) { this.active.held = v; }
+  private get bodyAttached() { return this.active.bodyAttached; } private set bodyAttached(v) { this.active.bodyAttached = v; }
+  private get hidden() { return this.active.hidden; } private set hidden(v) { this.active.hidden = v; }
+  /** Run fn with `a` as the active actor. The per-frame pose pipeline uses this to drive every actor
+   *  through the same single-character code, so no method needs to be actor-parameterised. */
+  private withActor<T>(a: Actor, fn: () => T): T {
+    const prev = this.active; this.active = a;
+    try { return fn(); } finally { this.active = prev; }
+  }
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
   perspCam = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
@@ -122,18 +284,14 @@ export class CharacterEngine {
   camera: THREE.Camera = this.perspCam;
   camMode: 'orbit' | 'iso' = 'orbit';
   orbit: ReturnType<typeof makeOrbit>;
-  rigs = new RigSet(this.scene);
   clock = new THREE.Clock();
   ctx: Ctx;
-  gender: 'male' | 'female' = 'male';
   playing = true;
-  private finished = false; // a non-looping clip has reached its end (so play acts as replay)
   speed = 1;
   // live-adjustable lighting (matches the desktop app's defaults)
   light = { ambient: CHAR_LIGHTING.ambient[0], keyBright: CHAR_LIGHTING.keyColour[0], keyDir: [...CHAR_LIGHTING.keyDir] as number[] };
 
   private grid: THREE.GridHelper;
-  private shadow: THREE.Mesh | null = null;
   private fitBuf: Uint8Array | null = null; // scratch for the silhouette-based framing readback
   private floorMat: THREE.MeshBasicMaterial | null = null;
   private raf = 0;
@@ -143,55 +301,37 @@ export class CharacterEngine {
   private vw = 1; private vh = 1;
   private viewRect: { x: number; y: number; w: number; h: number } | null = null;
   private exportAspect: number | null = null;
-  private bodyBounds: { minY: number; maxY: number; cx: number; cz: number } | null = null;
   private autoFrame = false; // when set, canvas resizes re-fit the whole body (mobile default until the user adjusts the camera)
-  private bodyMeshes: THREE.SkinnedMesh[] = []; // body skinned meshes, for measuring the true posed sole
   // Character size. The game applies this as one uniform `FinalScale` on the whole rendered character,
   // so here it is one uniform scale on every rig root (body, hair, beard, clothing) plus the shadow.
   // It is a VIEW setting only: bone tracks stay rig-local, so an exported clip is unaffected by it.
-  private charScale = 1;
-  private heldWorldSize = true; // held items keep their real size in a scaled hand (a child holding an adult axe)
   private turntable = false;
   private spin = 0; // live turntable angle (rad)
   private preset: 'orbit' | 'iso' | 'front' | 'portrait' = 'orbit';
   private paused = false; // while an export drives the frames itself
+  private t = 0;                                   // master scene playhead, seconds
+  private fps = 30;                                // scene timeline frames per second
+  private sceneFramesOverride: number | null = null; // explicit scene length in frames (null = auto)
+  private editActor: Actor | null = null;          // the actor the pose overlay belongs to
+  private followOrder: Actor[] | null = null;      // cached topological order, invalidated on a follow edit
+  private brokenFollows = new Set<string>();       // actors whose follow edge was dropped (a cycle)
+  private pathLines = new Map<string, THREE.Line>(); // viewport preview of each actor's key path
+  private showPaths = true;
+  private shadowOn = true;
   onViewfinder?: (rect: { left: number; top: number; width: number; height: number } | null) => void;
-  private bodyRest = new Map<string, THREE.Quaternion>();
-  private bodySkel: SkeletonBind | null = null;
   // --- animation editor: edit a loaded .x clip's pose (Phase 1+) ---
-  private editText: string | null = null;          // raw .x source of the current clip (null unless format is .x)
-  private editClipName: string | null = null;      // the loaded clip's name / AnimationSet name
   private editMode = false;                         // pose editing active: playback paused, joints pickable, overrides applied
   private editDownEmpty: { x: number; y: number } | null = null; // a left-press on empty space in edit mode: clears the bone selection on release if it stays a click (not an orbit drag)
   private editToggleOff: string | null = null;     // shift-pressed an already-selected node: drops it from the selection on release, unless the press became a drag
-  private boneKeys = new Map<string, BoneKey[]>();  // author's app-space delta timeline per bone (sorted by tick; 1 key = constant pose)
   private boneClipboard = new Map<string, BoneKey[]>(); // copied bone timelines for paste onto other bones
-  private project = new Map<string, ProjEntry>(); // clip rel -> edits + retime + trim
   private nodeXfer: NodeXfer | null = null;          // cross-clip node-edit clipboard (copy hands here, paste on 20 other anims)
   private lastBulk: { label: string; before: Map<string, ProjEntry | null>; setDeltas?: { match: string; keys: Map<string, BoneKey[]> }[]; worklist?: Worklist | null } | null = null; // one-step undo for a bulk paste / clear / project load
   private worklistDoc: Worklist | null = null;       // the imported "clips to author" list, with per-clip progress
   private worklistIdx = new Map<string, WorklistItem>(); // lowercased clip name -> its worklist item
   private spanCache = new Map<string, [number, number] | null>(); // clip rel -> its .x tick span (read once, for timeline remapping)
-  private lengthScale = 1;                            // retime the current clip: >1 stretches (longer), <1 compresses
-  private clipEnd: number | null = null;             // trim the current clip to end at this scaled tick (null = no trim)
-  private holdTick: number | null = null;            // scrub position inside the extended-hold region [scaledEnd, clipEnd] (null = action-time drives the playhead)
-  private framesCache: number[] | null = null;       // cached scaled frame ticks (invalidated on clip / retime / trim change), for cheap per-frame playhead snapping
-  private looping = true;                             // loop state mirror (for the trim loop-point)
   private setDeltas: { match: string; keys: Map<string, BoneKey[]> }[] = []; // set-wide layers applied to clips whose name starts with `match` (per-clip keys override)
-  private editClipKey: string | null = null;         // the current clip's project key (its rel path)
-  private currentClip: Clip | null = null;           // the Clip currently loaded in the editor
-  private liveEdits = new Map<string, { rot: THREE.Quaternion; pos: THREE.Vector3 }>(); // live uncommitted delta (auto-key off) until Add Key
   private autoKey = true;                            // on: posing writes/updates a key at the current time; off: pose is live until Add Key
   private autoEndpoints = true;                       // on: a bone's first edit also anchors rest keys at the clip's first + last frame
-  private boneBase = new Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>();  // the clip pose of edited bones at the current frame
-  private bodyBones = new Map<string, THREE.Bone>(); // bone name -> Bone on the body rig (selection / gizmo / base capture)
-  private selectedBones: string[] = [];            // current bone selection (primary = last)
-  private dressMeshes: THREE.SkinnedMesh[] = [];   // base-body skirt/dress sub-meshes (skinned to the dress bones); the game hides these unless a dress is worn
-  private showDressUser = false;                    // user toggle: show the dress bones + mesh (default off, like the game with no skirt)
-  private dressWorn = false;                        // a worn garment skins to the dress bones -> auto-show (context aware)
-  private propRest = new Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>(); // prop bones' bind-local transform (the base for an independent, non-following prop)
-  private propFollow = new Map<string, boolean>();  // prop bone -> follow the hand (default true); false = animate it freely off its bind
-  private propClipRel = new Map<string, THREE.Matrix4>(); // prop's transform relative to its hand at the CLIP pose, recaptured per frame, so a following prop keeps the authored motion and only ADDS the hand's edit delta
   private static readonly PROP_HAND: [string, string][] = [['Bip01_Prop1', 'Bip01_R_Hand'], ['Bip01_Prop2', 'Bip01_L_Hand']];
   onDressState?: (info: { worn: boolean; shown: boolean }) => void; // notify the UI toggle
   onEditState?: (info: { active: boolean; clip: string | null; editable: boolean; bones: string[] }) => void;
@@ -204,23 +344,14 @@ export class CharacterEngine {
   private drag: { mode: 'ik' | 'pole' | 'aim' | 'move' | 'free'; grab: string; affected: string[]; chain?: string[]; l1: number; l2: number; twistDir?: number; handTarget?: THREE.Vector3; endQuat?: THREE.Quaternion; planePt?: THREE.Vector3; offset?: THREE.Vector3; pins?: { chain: string[]; target: THREE.Vector3; pole: THREE.Vector3; l1: number; l2: number; footQuat: THREE.Quaternion }[]; headHold?: THREE.Quaternion; lastX?: number; lastY?: number; axisLock?: THREE.Vector3; ikAxis0?: THREE.Vector3; downX?: number; downY?: number; moved?: boolean; p0?: THREE.Vector3; secs?: SecDrag[] } | null = null; // moved: the grab actually dragged (only then commit a keyframe); axisLock: constrain the target to a world axis (G X/Y/Z); p0/secs: the grab's node position at down + the co-selected nodes that move with it
   private twistAxis: 'view' | 'x' | 'y' | 'z' = 'view'; // scroll-to-rotate axis while a bone is grabbed (R cycles it)
   onTwist?: (info: { x: number; y: number; axis: 'view' | 'x' | 'y' | 'z'; dir: { x: number; y: number }; tilt: number } | null) => void; // grabbed-bone rotate gizmo: screen center + projected axle dir + how edge-on the ring is
-  private poleTargets = new Map<string, THREE.Vector3>(); // per-limb elbow/knee pole point (keyed by the IK end bone)
   private dragBefore: Map<string, EditSnap> | null = null; // affected bones' edits at grab, for undo
   private dragMove: { x: number; y: number } | null = null; // latest pointer during a bone drag/modal; processed ONCE per rendered frame (coalesced) so high-Hz mice don't flood the heavy pose path
-  private currentBody: { skinTexture: Uint8Array } | null = null;
-  private textureSource: unknown = null; // pins skin textures to a source (Vanilla vs a texture mod), or null = mod-over-vanilla
-  private uvVerdictVal: { score: number; compatible: boolean } | null = null; // modded body vs vanilla UV layout; null when the body IS vanilla
   private vanillaUvSig = new Map<'male' | 'female', Set<number>>(); // cached vanilla UV-occupancy signature per gender
-  private equipped = new Map<string, Equip>();
-  private statics = new Map<string, THREE.Object3D>();
-  private held = new Map<string, HeldEntry>();
   // body-attached items (bat on back, gun in holster, ...), keyed by slot type; one item per slot.
-  private bodyAttached = new Map<string, { obj: THREE.Object3D; itemName: string; attachmentName: string; transform: BodyTransform }>();
   private static readonly SCALE_MIN = 0.3;
   private static readonly SCALE_MAX = 2;
   private static readonly RIGHT_PROP = 'Bip01_Prop1';
   private static readonly LEFT_PROP = 'Bip01_Prop2';
-  private hidden = new Set<string>(); // equipped-but-temporarily-hidden clothing/held names
   private whiteTex: THREE.Texture | null = null;
   onClipName?: (s: string) => void;
   onFrame?: (time: number, duration: number) => void;
@@ -237,7 +368,10 @@ export class CharacterEngine {
     this.renderer.autoClear = false;
     this.grid = new THREE.GridHelper(4, 16, 0x2b2b34, 0x24242c);
     this.scene.add(this.grid);
+    this.active = new Actor('a1', 'Survivor 1', this.scene);
+    this.actors.push(this.active);
     this.addShadow();
+    this.buildActorRing(this.active);
     this.orbit = makeOrbit(() => this.camera as THREE.PerspectiveCamera, canvas);
     // dragging the mouse in the locked PZ-iso view drops back to free orbit
     this.orbit.onInteract = () => { this.autoFrame = false; if (this.camMode === 'iso') this.setCamMode('orbit'); };
@@ -250,29 +384,10 @@ export class CharacterEngine {
       this.raf = requestAnimationFrame(loop);
       if (this.paused) return; // an export is driving the frames
       const dt = this.clock.getDelta();
-      if (this.turntable) { this.spin = (this.spin + dt * 0.6) % (Math.PI * 2); this.rigs.setFacing(this.spin); }
-      if (this.rigs.clip && this.playing) {
-        const posing = this.editMode || this.previewActive(); // edit mode OR a saved edit riding normal playback
-        if (posing) this.restoreBase(); // undo the override so the mixer re-poses from a clean base
-        const [lo, hi] = this.clipTickRange(), se = this.scaledEnd(), dur = this.rigs.duration();
-        const extend = this.clipEnd != null && this.clipEnd > se + 1e-6; // the clip end is past the retimed animation -> a held tail
-        if (extend) {
-          // Drive the playhead across the whole [lo, hi] edit timeline; [se, hi] holds the last pose. The action
-          // (which only spans [lo, se]) is posed by setTime, so the mixer's own looping never wraps us early.
-          const rate = se > lo && dur > 1e-6 ? ((se - lo) * this.speed) / (dur * this.lengthScale) : 0; // edit ticks per second, honouring speed + retime
-          let pt = (this.holdTick != null ? this.holdTick : this.currentTick()) + rate * dt;
-          if (pt >= hi - 1e-6) { if (this.looping) pt = lo; else { pt = hi; this.playing = false; this.finished = true; this.onPlaying?.(false); } } // loop or stop at the clip end
-          this.holdTick = pt;
-          const af = se > lo ? Math.max(0, Math.min(1, (pt - lo) / (se - lo))) : 0;
-          this.rigs.setTime(Math.min(af * dur, dur * (1 - 1e-6)));
-        } else {
-          this.holdTick = null; // action-time driven
-          this.rigs.update(dt * this.speed / this.lengthScale); // retime: a stretched clip plays proportionally slower
-          if (this.clipEnd != null) { const cutFrac = se > lo ? (this.clipEnd - lo) / (se - lo) : 1; if (cutFrac < 1 && this.rigs.time() >= cutFrac * dur - 1e-6) { if (this.looping) this.rigs.setTime(0); else { this.playing = false; this.finished = true; this.onPlaying?.(false); } } } // trim: loop/stop at the cut
-        }
-        if (posing) { this.captureBoneBase(); this.applyBoneOverrides(); } // re-base off the fresh clip pose so the edit rides the motion (no compounding)
-        if (!extend && this.rigs.finishedOnce()) { this.playing = false; this.finished = true; this.onPlaying?.(false); } // one-shot done: stop, arm replay
-      }
+      if (this.turntable) this.spin = (this.spin + dt * 0.6) % (Math.PI * 2);
+      if (this.playing) { this.advanceMaster(dt); this.poseAllActors(); }
+      this.updateSceneTransforms();
+      this.onSceneFrame?.(this.t * this.fps, this.sceneFrameCount());
       if (this.dragMove && !this.paused) { const mv = this.dragMove; this.dragMove = null; if (this.boneModal) this.updateBoneModal(mv.x, mv.y); else if (this.drag) this.updateDrag({ clientX: mv.x, clientY: mv.y }); } // coalesced bone drag/modal: one heavy pose update per rendered frame, not per pointer event
       if (this.rigs.clip) this.onFrame?.(this.rigs.time(), this.rigs.duration());
       if (this.billboards.length) { const q = this.camera.quaternion; for (const m of this.billboards) m.quaternion.copy(q); } // standing tiles face the camera
@@ -289,6 +404,154 @@ export class CharacterEngine {
    *  pixels (for readPixels), but renderer.setViewport/setScissor take CSS pixels and re-multiply by
    *  the pixelRatio internally - so divide by pr here, or the viewport is pr x too big (which zooms and
    *  shifts the whole scene on any hi-dpi / mobile display, pr>1). */
+  /** Every actor's clip is a pure function of the master playhead, so live playback, scrubbing and
+   *  export land on the same frame. Replaces the old per-mixer update(dt) integration. */
+  private poseAllActors() {
+    for (const a of this.actors) {
+      if (!a.rigs.clip) continue;
+      this.withActor(a, () => {
+        const posing = this.editMode || this.previewActive();
+        if (posing) this.restoreBase(); // undo the override so the mixer re-poses from a clean base
+        this.applyTick(this.tickOf(a, this.t));
+        if (posing) { this.captureBoneBase(); this.applyBoneOverrides(); } // re-base so the edit rides the motion
+      });
+    }
+  }
+  private advanceMaster(dt: number) {
+    if (!this.actors.some((a) => a.rigs.clip)) return; // nothing loaded: never auto-stop, as before
+    const end = this.sceneDuration();
+    this.t += dt * this.speed;
+    if (this.t < end - 1e-9) return;
+    if (this.actors.some((a) => a.clipLoop && a.rigs.clip)) { this.t = end > 1e-9 ? this.t % end : 0; return; }
+    this.t = end; this.playing = false;
+    for (const a of this.actors) a.finished = true;
+    this.onPlaying?.(false);
+  }
+  /** Seconds the whole edit range [lo, hi] spans at 1x. Inverse of the old extend-branch tick rate. */
+  private editSpanSec(a: Actor): number {
+    if (a.spanSecCache != null) return a.spanSecCache;
+    const v = this.withActor(a, () => {
+      const [lo, hi] = this.clipTickRange(), se = this.scaledEnd(), dur = this.rigs.duration();
+      return (se > lo && dur > 1e-6) ? (hi - lo) * dur * this.lengthScale / (se - lo) : 0;
+    });
+    a.spanSecCache = v; return v;
+  }
+  private tickOf(a: Actor, T: number): number {
+    return this.withActor(a, () => {
+      const [lo, hi] = this.clipTickRange(), span = this.editSpanSec(a);
+      if (span <= 1e-9) return lo;
+      let u = (T - a.startOffset) * a.clipSpeed;
+      if (u < 0) u = a.clipLoop ? ((u % span) + span) % span : 0; // before its start: hold frame 0
+      else if (u >= span) { if (a.clipLoop) u %= span; else { u = span; a.finished = true; } }
+      return lo + (u / span) * (hi - lo);
+    });
+  }
+  /** Map an edit-timeline tick onto the active actor's mixer + holdTick (the mapping seek() uses). */
+  private applyTick(tick: number) {
+    const [lo, hi] = this.clipTickRange(), se = this.scaledEnd(), dur = this.rigs.duration();
+    const af = se > lo ? Math.max(0, Math.min(1, (tick - lo) / (se - lo))) : 0;
+    this.rigs.setTime(Math.min(af * dur, dur * (1 - 1e-6))); // under duration, so a looping action never wraps early
+    this.holdTick = tick > se + 1e-6 ? Math.min(tick, hi) : null;
+  }
+  sceneDuration(): number {
+    let d = 0;
+    for (const a of this.actors) if (a.rigs.clip) d = Math.max(d, a.startOffset + this.editSpanSec(a) / Math.max(1e-6, a.clipSpeed));
+    return d || 1;
+  }
+  sceneFps() { return this.fps; }
+  sceneFrameCount(): number { return this.sceneFramesOverride ?? Math.max(1, Math.round(this.sceneDuration() * this.fps)); }
+  private applyActorYaw(a: Actor) { a.root.rotation.y = (a.autoFace ? a.travelYaw : a.facing) + this.spin; }
+  /** Resolve every actor's world transform for the master playhead: follow, own keys, auto-face, floor.
+   *  Runs before updateStickyProps, or a bone-attached prop lags its actor by a frame. */
+  private updateSceneTransforms() {
+    for (const a of this.followOrderCached()) {
+      const p = this.actorWorldAt(a, this.t, 0);
+      a.root.position.set(p.x, p.y, p.z);
+      if (a.autoFace) a.travelYaw = this.travelYawOf(a, this.t);
+      this.applyActorYaw(a);
+      a.root.updateMatrixWorld(true); // a chained bone-follower reads this actor's skeleton next
+      if (a.stickToFloor) { a.root.position.y = this.floorYUnder(a); a.root.updateMatrixWorld(true); }
+      if (a.ring) a.ring.visible = a.visible && this.selection.some((o) => o.kind === 'actor' && o.actor === a);
+    }
+  }
+  private followOrderCached(): Actor[] {
+    if (this.followOrder) return this.followOrder;
+    const byId = new Map(this.actors.map((a) => [a.id, a] as const));
+    const mark = new Map<string, number>(); // 0 unvisited, 1 on the stack, 2 done
+    const out: Actor[] = [];
+    this.brokenFollows.clear();
+    const visit = (a: Actor) => {
+      const m = mark.get(a.id) ?? 0;
+      if (m === 2) return;
+      if (m === 1) { this.brokenFollows.add(a.id); return; } // a cycle: drop this edge, never recurse
+      mark.set(a.id, 1);
+      const tg = a.follow ? byId.get(a.follow.targetId) : undefined;
+      if (tg) visit(tg);
+      mark.set(a.id, 2); out.push(a);
+    };
+    for (const a of this.actors) visit(a);
+    this.followOrder = out;
+    if (this.brokenFollows.size) this.onActorWarn?.('follow loop broken: ' + [...this.brokenFollows].join(', '));
+    return out;
+  }
+  private posKeyAt(a: Actor, t: number): THREE.Vector3 {
+    const k = a.posKeys;
+    if (!k.length) return a.pos.clone();
+    const f = t * this.fps;
+    if (f <= k[0].f) return k[0].pos.clone();
+    if (f >= k[k.length - 1].f) return k[k.length - 1].pos.clone();
+    let i = 0; while (i < k.length - 1 && k[i + 1].f <= f) i++;
+    const k0 = k[i], k1 = k[i + 1];
+    const span = k1.f - k0.f, u = span > 1e-9 ? (f - k0.f) / span : 0;
+    if (k0.ease === 'smooth' || k1.ease === 'smooth') {
+      const p0 = k[Math.max(0, i - 1)].pos, p3 = k[Math.min(k.length - 1, i + 2)].pos;
+      return catmullRom(p0, k0.pos, k1.pos, p3, u);
+    }
+    return k0.pos.clone().lerp(k1.pos, u);
+  }
+  private yawOf(a: Actor, t: number): number { return (a.autoFace ? this.travelYawOf(a, t) : a.facing) + this.spin; }
+  /** Where an actor is at scene time t: its follow target sampled at t - lag plus a facing-space offset,
+   *  with its own position keys added on top. Pure, so scrub and export resolve exactly like playback. */
+  private actorWorldAt(a: Actor, t: number, depth: number): THREE.Vector3 {
+    const own = this.posKeyAt(a, t);
+    const f = a.follow;
+    if (!f || depth > 8 || this.brokenFollows.has(a.id)) return own;
+    const target = this.actors.find((x) => x.id === f.targetId);
+    if (!target || target === a) return own;
+    const tl = t - f.lagFrames / this.fps;
+    const base = this.actorWorldAt(target, tl, depth + 1);
+    if (f.boneName) { // the posed skeleton only exists for now, so lag covers the root component only
+      const bone = target.bodyBones.get(f.boneName);
+      if (bone) { const w = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld); base.add(w).sub(target.root.position); }
+    }
+    const off = f.offset.clone().applyAxisAngle(UP_AXIS, this.yawOf(target, tl));
+    return base.add(off).add(own).sub(a.pos); // the follower's own keys ride on top of the follow result
+  }
+  private travelYawOf(a: Actor, t: number): number {
+    if (!a.posKeys.length && !a.follow) return a.travelYaw;
+    const h = 1 / this.fps;
+    const p0 = this.actorWorldAt(a, t - h, 0), p1 = this.actorWorldAt(a, t + h, 0);
+    const dx = p1.x - p0.x, dz = p1.z - p0.z;
+    if (dx * dx + dz * dz < 1e-8) return a.travelYaw; // stopped: hold, never snap
+    return Math.atan2(dx, dz) + FORWARD_BIAS;
+  }
+  /** Rest the feet on whatever is directly below. One raycast: the rig-local ground offset already puts
+   *  the posed sole at actor-local y = 0, so the world sole IS root.position.y. */
+  private floorYUnder(a: Actor): number {
+    const o = a.root.position;
+    this.raycaster.set(new THREE.Vector3(o.x, o.y + 3, o.z), DOWN_AXIS);
+    this.raycaster.far = 12;
+    const targets: THREE.Object3D[] = [];
+    for (const p of this.props) if (!(p.attach?.kind === 'bone' && p.attach.actorId === a.id)) targets.push(p.obj);
+    targets.push(this.tileGroup);
+    if (this.floorMesh) targets.push(this.floorMesh);
+    const hit = this.raycaster.intersectObjects(targets, true)[0];
+    this.raycaster.far = Infinity;
+    return hit ? hit.point.y : 0;
+  }
+  /** The one place scene state is resolved. Called from the live loop and from renderFrame(), so an
+   *  exported frame re-follows and re-sticks exactly like the live one. */
+  private solveScene() { this.updateSceneTransforms(); this.updateStickyProps(); }
   private drawFrame() {
     const r = this.renderer, pr = r.getPixelRatio();
     r.setScissorTest(false);
@@ -384,7 +647,7 @@ export class CharacterEngine {
     const b = this.bodyBounds, st = this.orbit.state;
     const cy = b ? (b.minY + b.maxY) / 2 : 0.5, h = b ? b.maxY - b.minY : 1;
     st.theta = Math.PI / 2; st.phi = Math.PI * 0.42; st.radius = Math.max(h, 1) * 1.9;
-    this.orbit.setTarget(new THREE.Vector3(0, cy, 0)); // copies + applies
+    this.orbit.setTarget(new THREE.Vector3(b ? b.cx : 0, cy, b ? b.cz : 0)); // copies + applies
     this.onCamMode?.('orbit');
     if (this.autoFrame && this.bodyMeshes.length) this.frameToBody();
   }
@@ -405,7 +668,11 @@ export class CharacterEngine {
     const STEP = Math.max(1, Math.floor(Math.min(w, h) / 200)); // subsample the scan for speed (~200px)
     // hide everything but the character so the alpha silhouette is the body (+ worn/held) only
     const gV = this.grid.visible, sV = this.shadow?.visible ?? false, fV = this.floorMesh?.visible ?? false;
-    this.grid.visible = false; if (this.shadow) this.shadow.visible = false; if (this.floorMesh) this.floorMesh.visible = false;
+    // Frame the ACTIVE actor only: every other body and every shadow is hidden for the silhouette read.
+    const hidOthers = this.actors.filter((a) => a !== this.active && a.root.visible);
+    for (const a of hidOthers) a.root.visible = false;
+    this.grid.visible = false; for (const a of this.actors) if (a.shadow) a.shadow.visible = false;
+    if (this.floorMesh) this.floorMesh.visible = false;
     const aspect = cam.aspect || 1, fovV = cam.fov * Math.PI / 180;
     const right = new THREE.Vector3(), up = new THREE.Vector3(), tmp = new THREE.Vector3();
     const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -444,12 +711,13 @@ export class CharacterEngine {
       panToCentre(s.cx, s.cy, 0.9);
       orbit.apply();
     }
-    this.grid.visible = gV; if (this.shadow) this.shadow.visible = sV; if (this.floorMesh) this.floorMesh.visible = fV;
+    for (const a of hidOthers) a.root.visible = true;
+    this.grid.visible = gV; for (const a of this.actors) if (a.shadow) a.shadow.visible = sV; if (this.floorMesh) this.floorMesh.visible = fV;
     this.drawFrame();
   }
 
   setTurntable(on: boolean) { this.turntable = on; }
-  setSpinAngle(rad: number) { this.rigs.setFacing(rad); }
+  setSpinAngle(rad: number) { this.spin = rad; for (const a of this.actors) this.applyActorYaw(a); }
 
   // ---- export ----
   get webglCanvas() { return this.renderer.domElement; }
@@ -478,20 +746,20 @@ export class CharacterEngine {
       this.fit();
     };
   }
-  renderFrame() { this.updateStickyProps(); this.drawFrame(); } // export drives frames via seek()+renderFrame() (the live loop is paused), so re-follow sticky props to the posed bones here, exactly like the live loop does
+  renderFrame() { this.solveScene(); this.drawFrame(); } // export drives frames via seek()+renderFrame() (the live loop is paused), so re-follow sticky props to the posed bones here, exactly like the live loop does
 
   /** One-off portrait snapshot (JPEG data-URL) from the Front-35mm preset facing the camera (S),
    *  for a saved-character preview. Restores the live camera, facing and viewport afterwards. */
   snapshotFront(w: number, h: number, bgColor: string): string {
     const cb = this.onCamMode; this.onCamMode = undefined; // don't perturb the UI's camera toggle
     const prev = {
-      camera: this.camera, preset: this.preset, camMode: this.camMode, facing: this.rigs.facing,
+      camera: this.camera, preset: this.preset, camMode: this.camMode, facing: this.actors.map((a) => [a.id, a.facing] as const),
       orbit: { radius: this.orbit.state.radius, theta: this.orbit.state.theta, phi: this.orbit.state.phi, target: this.orbit.state.target.clone() },
     };
     const restore = this.beginExport(w, h);        // sets the export aspect first...
     try {
       this.applyCameraPreset('front');             // ...so the front framing is computed for it
-      this.setFacing(0);                           // S: face the camera
+      for (const a of this.actors) { a.facing = 0; this.applyActorYaw(a); } // S: face the camera
       this.drawFrame();
       const cap = document.createElement('canvas'); cap.width = w; cap.height = h;
       const ctx = cap.getContext('2d')!;
@@ -502,7 +770,7 @@ export class CharacterEngine {
       this.camera = prev.camera; this.preset = prev.preset; this.camMode = prev.camMode;
       this.orbit.state.radius = prev.orbit.radius; this.orbit.state.theta = prev.orbit.theta; this.orbit.state.phi = prev.orbit.phi;
       this.orbit.setTarget(prev.orbit.target);
-      this.rigs.setFacing(prev.facing);
+      for (const [id, f] of prev.facing) { const a = this.actorById(id); if (a) { a.facing = f; this.applyActorYaw(a); } }
       restore();                                   // reinstates viewport + fit() (uses the restored camera)
       this.onCamMode = cb;
     }
@@ -510,7 +778,7 @@ export class CharacterEngine {
 
   // Negate: the compass degrees are mirrored east-west relative to three's Y rotation
   // (N/S sit on the axis, so they're unaffected; E/W and diagonals need the flip).
-  setFacing(deg: number) { this.rigs.setFacing(-deg * Math.PI / 180); }
+  setFacing(deg: number) { const r = -deg * Math.PI / 180; for (const a of this.actors) { a.facing = r; this.applyActorYaw(a); } this.emitActors(); } // the iso compass turns the whole cast, as it always did
   setGridVisible(on: boolean) { if (!this.floorMesh) this.grid.visible = on; }
 
   private floorMesh: THREE.Mesh | null = null;
@@ -572,19 +840,19 @@ export class CharacterEngine {
   private pendingPick: SurfacePick | null = null;    // what the riding prop is currently hovering over (for auto-attach on drop)
   private propMode = false;                    // 3D Props sub-tab active: clicks select props / drag moves them
   private selectedProp: THREE.Object3D | null = null;   // the PRIMARY selection (last picked) - drives the per-prop inspector
-  private selection: PlacedProp[] = [];        // full multi-selection (shift-click / marquee); primary = last
-  private marquee: { x0: number; y0: number; add: boolean; hit: THREE.Object3D | null; moved: boolean; bones?: boolean } | null = null; // shift-drag box select (bones: pose-mode node box instead of props)
-  private dragGroup: { p: PlacedProp; start: THREE.Vector3; before: PropState }[] | null = null; // >1 props dragged together (ground delta)
+  private selection: SceneObject[] = [];       // full multi-selection (shift-click / marquee); primary = last
+  private marquee: { x0: number; y0: number; add: boolean; hit: SceneObject | null; moved: boolean; bones?: boolean } | null = null; // shift-drag box select (bones: pose-mode node box instead of props)
+  private dragGroup: { o: SceneObject; start: THREE.Vector3; before: ObjState }[] | null = null; // >1 objects dragged together (ground delta)
   private dragGround: THREE.Vector3 | null = null;
   private touchGesture: TouchGesture | null = null;   // active two-finger prop transform
   private propPointers = new Map<number, { x: number; y: number }>(); // live touch points while manipulating props
   private camLock = false;                             // mobile: keep two-finger gestures on the camera even with a prop selected
   private selectMode = false;                          // mobile: a tap toggles a prop, a drag draws a marquee (no move/transform)
   private gizmo: TransformControls | null = null;
-  private propDown: { x: number; y: number; obj: THREE.Object3D | null } | null = null;
+  private propDown: { x: number; y: number; sel: SceneObject | null } | null = null;
   private grabOffset = new THREE.Vector3();    // keeps the grab point stable while free-dragging
   private propDragging: THREE.Object3D | null = null; // prop being actively dragged (free-drag/gizmo/modal); sticky follow is suspended for it
-  private dragBeforeState: PropState | null = null;   // prop placement state at the start of a free-drag (for undo)
+  private dragBeforeState: ObjState | null = null;    // placement state at the start of a free-drag (for undo)
   private gizmoBeforeState: PropState | null = null;  // prop placement state at the start of a gizmo drag (for undo)
   private showGizmo = false;                          // Blender-style: gizmo handles hidden by default (a toggle shows them)
   private stickyDefault = true;                        // new props start sticky-armed (user default)
@@ -596,6 +864,10 @@ export class CharacterEngine {
   private outline: { src: THREE.Mesh; out: THREE.Mesh }[] = []; // inverted-hull shell mirroring the selected prop
   private outlineMat: THREE.ShaderMaterial | null = null;
   onPropSelect?: (info: { name: string; count: number; texXf: PropXf; sticky: boolean; align: boolean; attached: string | null; attachments: { slot: string; partName: string }[] } | null) => void;
+  onActorWarn?: (msg: string) => void;          // a rejected follow cycle and similar scene-level complaints
+  onActors?: (list: ActorInfo[], activeId: string) => void;
+  onSceneSelect?: (sel: { actors: string[]; props: number }) => void;
+  onSceneFrame?: (frame: number, total: number) => void;
   onMarquee?: (rect: { x: number; y: number; w: number; h: number } | null) => void; // shift-drag selection box in client px, for React to draw
   onPlacementHint?: (target: 'character' | 'prop' | 'floor' | null) => void; // live hint while a prop rides the cursor
   onPlacing?: (name: string | null) => void; // the prop item being placed (for the grid thumbnail highlight), null when placed/cancelled
@@ -730,14 +1002,20 @@ export class CharacterEngine {
             else this.editToggleOff = h.bone;
           } else if (!this.selectedBones.includes(h.bone)) this.selectBone(h.bone); // grabbing a member of a multi-selection keeps it, so the drag edits them all
           this.startDrag(h, e); this.renderer.domElement.style.cursor = 'grabbing';
-        } else if (e.button === 0 && e.shiftKey) { this.orbit.enabled = false; this.marquee = { x0: e.clientX, y0: e.clientY, add: true, hit: null, moved: false, bones: true }; } // shift-drag on empty space: box-select nodes (additive)
-        else if (e.button === 0) { this.editDownEmpty = { x: e.clientX, y: e.clientY }; } // left-click on empty space: candidate to clear the selection on release
+        } else {
+          // Handles always win the pick above (they draw with depthTest off), so a press here is either
+          // another survivor's body, our own, or empty space.
+          const pick = e.button === 0 ? this.pickSceneObject(e, e.pointerType === 'touch') : null;
+          if (pick?.kind === 'actor' && pick.actor !== this.active) { this.applySelection([pick]); return; } // retarget pose editing, panel stays open
+          if (e.shiftKey) { this.orbit.enabled = false; this.marquee = { x0: e.clientX, y0: e.clientY, add: true, hit: null, moved: false, bones: true }; } // shift-drag on empty space: box-select nodes (additive)
+          else if (e.button === 0) { this.editDownEmpty = { x: e.clientX, y: e.clientY }; } // candidate to clear the bone selection on release
+        }
         return;
       }
       if (this.propMode && !this.brush) { // select a prop (click) or grab it to free-drag on the ground (yields to a tile brush)
         if (this.gizmo?.axis) return; // a gizmo handle: let TransformControls own it
-        const hit = this.raycastProp(e, e.pointerType === 'touch');
-        if (e.shiftKey || this.selectMode) { this.orbit.enabled = false; this.marquee = { x0: e.clientX, y0: e.clientY, add: true, hit, moved: false }; return; } // shift / Select mode: drag a box (or tap a prop to toggle it)
+        const hit = this.pickSceneObject(e, e.pointerType === 'touch');
+        if (e.shiftKey || this.selectMode) { this.orbit.enabled = false; this.marquee = { x0: e.clientX, y0: e.clientY, add: true, hit, moved: false }; return; } // shift / Select mode: drag a box (or tap one to toggle it)
         if (e.pointerType === 'touch') { // track fingers; a 2nd finger starts a twist/pinch transform (or hands both to the camera)
           this.propPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
           if (this.propPointers.size >= 2) {
@@ -746,18 +1024,18 @@ export class CharacterEngine {
             return;
           }
         }
-        this.propDown = { x: e.clientX, y: e.clientY, obj: hit };
-        if (hit) {
+        this.propDown = { x: e.clientX, y: e.clientY, sel: hit };
+        if (hit?.kind === 'actor') this.setActiveActor(hit.actor); // sticky active: set on press, so the tabs retarget immediately
+        if (hit && !(hit.kind === 'actor' && hit.actor.locked)) {
           this.orbit.enabled = false;
-          const rec = this.props.find((r) => r.obj === hit);
-          if (rec && this.selection.length > 1 && this.selection.includes(rec)) { // grab a member of a multi-selection -> move the whole group by the ground delta
+          if (this.selection.length > 1 && this.inSel(hit)) { // grab a member of a multi-selection -> move the whole group by the ground delta
             this.dragGround = this.worldFromClient(e); // captured unlifted: on touch the group hops up to the lifted aim as the drag begins
-            this.dragGroup = this.selection.map((p) => ({ p, start: p.obj.position.clone(), before: this.capturePropState(p) }));
+            this.dragGroup = this.selection.map((o) => ({ o, start: this.objPos(o).clone(), before: this.captureObjState(o) }));
           } else {
-            this.dragBeforeState = rec ? this.capturePropState(rec) : null;
-            const g = this.worldFromClient(e); this.grabOffset.copy(g ? hit.position.clone().sub(g) : new THREE.Vector3()); this.grabOffset.y = 0; // unlifted grab: the prop hops above the finger on the first move
+            this.dragBeforeState = this.captureObjState(hit);
+            const g = this.worldFromClient(e); this.grabOffset.copy(g ? this.objPos(hit).clone().sub(g) : new THREE.Vector3()); this.grabOffset.y = 0; // unlifted grab: it hops above the finger on the first move
           }
-        }
+        } else if (hit) this.propDown.sel = null; // locked actor: select only, orbit stays live
         return; // no hit -> orbit stays enabled and rotates
       }
       if (!this.brush) return;
@@ -800,18 +1078,30 @@ export class CharacterEngine {
         if (this.touchGesture) { const [a, b] = [...this.propPointers.values()]; if (a && b) this.updateTouchGesture(a, b); return; } // two-finger twist/pinch
         if (this.dragGroup && (e.buttons & 1)) { // move every selected prop by the same ground delta
           const g = this.worldFromClient(this.aimClient(e));
-          if (g && this.dragGround) { const dx = g.x - this.dragGround.x, dz = g.z - this.dragGround.z; for (const it of this.dragGroup) { it.p.obj.position.set(it.start.x + dx, it.start.y, it.start.z + dz); this.groundProp(it.p.obj); this.propDragging = it.p.obj; } }
+          if (g && this.dragGround) {
+            const dx = g.x - this.dragGround.x, dz = g.z - this.dragGround.z;
+            for (const it of this.dragGroup) {
+              const np = new THREE.Vector3(it.start.x + dx, it.start.y, it.start.z + dz);
+              if (it.o.kind === 'actor') { this.setObjPos(it.o, np); if (it.o.actor.stickToFloor) { it.o.actor.root.position.y = this.floorYUnder(it.o.actor); it.o.actor.root.updateMatrixWorld(true); } }
+              else { it.o.prop.obj.position.copy(np); this.groundProp(it.o.prop.obj); this.propDragging = it.o.prop.obj; }
+            }
+          }
           return;
         }
-        if (this.propDown?.obj && (e.buttons & 1)) {
-          const o = this.propDown.obj; this.propDragging = o;
-          const rec = this.props.find((r) => r.obj === o);
-          if (rec?.sticky) {
+        if (this.propDown?.sel?.kind === 'actor' && (e.buttons & 1)) { // an actor never uses the sticky-surface path: its height comes from stick-to-floor
+          const a = this.propDown.sel.actor, g = this.worldFromClient(this.aimClient(e));
+          if (g) { a.pos.set(g.x + this.grabOffset.x, a.pos.y, g.z + this.grabOffset.z); this.writeDragPos(a); this.applyActorTransform(a); if (a.stickToFloor) { a.root.position.y = this.floorYUnder(a); a.root.updateMatrixWorld(true); } }
+          this.onPlacementHint?.('floor');
+          return;
+        }
+        if (this.propDown?.sel?.kind === 'prop' && (e.buttons & 1)) {
+          const rec = this.propDown.sel.prop, o = rec.obj; this.propDragging = o;
+          if (rec.sticky) {
             const pick = this.pickSurface(this.aimClient(e), o);
             if (pick) {
               o.position.copy(pick.point);
               const onSurface = pick.onBody || pick.propRoot;
-              if (rec.align) { if (onSurface && pick.normal) o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pick.normal); else if (this.dragBeforeState) o.quaternion.copy(this.dragBeforeState.xform.quat); } // live align preview, reverting off-surface
+              if (rec.align) { if (onSurface && pick.normal) o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pick.normal); else if (this.dragBeforeState?.kind === 'prop') o.quaternion.copy(this.dragBeforeState.xform.quat); } // live align preview, reverting off-surface
               if (!onSurface) this.groundProp(o); else o.updateMatrixWorld(true);
               this.onPlacementHint?.(this.pickHint(pick));
             }
@@ -864,8 +1154,8 @@ export class CharacterEngine {
       }
       if (this.marquee) { // shift-drag box selects everything inside it; a shift-click toggles the one prop under the cursor
         const mq = this.marquee; this.marquee = null; this.orbit.enabled = true; this.onMarquee?.(null);
-        if (mq.moved) this.selectObjs(this.propsInRect(mq.x0, mq.y0, e.clientX, e.clientY), true); // additive: shift was held
-        else if (mq.hit) this.toggleSelectProp(mq.hit);
+        if (mq.moved) this.selectObjs(this.objectsInRect(mq.x0, mq.y0, e.clientX, e.clientY), true); // additive: shift was held
+        else if (mq.hit) this.toggleSelect(mq.hit);
         return;
       }
       if (this.propMode && !this.brush) { // click selects (or deselects on empty); a drag was a free-move / re-stick (keep selection)
@@ -875,19 +1165,19 @@ export class CharacterEngine {
         const moved = d ? Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 5 : false;
         if (grp) { // finish a group move (or a plain click on a member -> reselect just it)
           if (moved) {
-            for (const it of grp) this.rebakeAttach(it.p); // re-bake attached offsets at the new pose
-            this.pushMultiState(grp.map((it) => ({ p: it.p, before: it.before, after: this.capturePropState(it.p) })));
+            for (const it of grp) if (it.o.kind === 'prop') this.rebakeAttach(it.o.prop); // re-bake attached offsets at the new pose
+            this.pushMultiState(grp.map((it) => ({ o: it.o, before: it.before, after: this.captureObjState(it.o) })));
             this.refreshSelPrimary();
-          } else if (d?.obj) this.selectProp(d.obj);
+          } else if (d?.sel) this.applySelection([d.sel]);
           this.dragBeforeState = null;
           return;
         }
         if (d) {
-          if (d.obj && moved) {
-            const rec = this.props.find((r) => r.obj === d.obj);
-            if (rec) { this.resolveStick(rec, this.aimClient(e)); if (this.dragBeforeState) this.pushPropStateHistory(rec, this.dragBeforeState, this.capturePropState(rec)); this.refreshSel(rec); } // one drag = one undo entry
+          if (d.sel && moved) {
+            if (d.sel.kind === 'prop') { const rec = d.sel.prop; this.resolveStick(rec, this.aimClient(e)); if (this.dragBeforeState) this.pushObjStateHistory(d.sel, this.dragBeforeState, this.captureObjState(d.sel)); this.refreshSel(rec); } // one drag = one undo entry
+            else if (this.dragBeforeState) { this.pushObjStateHistory(d.sel, this.dragBeforeState, this.captureObjState(d.sel)); this.emitActors(); }
           }
-          if (!moved || d.obj) this.selectProp(d.obj);
+          if (!moved || d.sel) this.applySelection(d.sel ? [d.sel] : []);
         }
         this.dragBeforeState = null;
         return;
@@ -1057,10 +1347,47 @@ export class CharacterEngine {
   private captureXform(o: THREE.Object3D): Xform { return { pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone() }; }
   private applyXform(o: THREE.Object3D, x: Xform) { o.position.copy(x.pos); o.quaternion.copy(x.quat); o.scale.copy(x.scale); o.updateMatrixWorld(true); }
   private sameXform(a: Xform, b: Xform) { return a.pos.equals(b.pos) && a.quat.equals(b.quat) && a.scale.equals(b.scale); }
-  private cloneAttach(a: PropAttach | null): PropAttach | null { return a ? { kind: a.kind, boneName: a.boneName, targetObj: a.targetObj, offset: a.offset.clone(), charScale: a.charScale } : null; }
-  private sameAttach(a: PropAttach | null, b: PropAttach | null) { if (!a && !b) return true; if (!a || !b) return false; return a.kind === b.kind && a.boneName === b.boneName && a.targetObj === b.targetObj && a.offset.equals(b.offset); }
-  private capturePropState(p: PlacedProp): PropState { return { xform: this.captureXform(p.obj), attach: this.cloneAttach(p.attach) }; }
-  private applyPropState(p: PlacedProp, s: PropState) { p.attach = this.cloneAttach(s.attach); this.applyXform(p.obj, s.xform); if (this.selectedProp === p.obj) this.onPropSelect?.(this.propInfo(p)); }
+  private cloneAttach(a: PropAttach | null): PropAttach | null { return a ? { kind: a.kind, boneName: a.boneName, actorId: a.actorId, targetObj: a.targetObj, offset: a.offset.clone(), charScale: a.charScale } : null; }
+  private sameAttach(a: PropAttach | null, b: PropAttach | null) { if (!a && !b) return true; if (!a || !b) return false; return a.kind === b.kind && a.boneName === b.boneName && a.actorId === b.actorId && a.targetObj === b.targetObj && a.offset.equals(b.offset); }
+  private capturePropState(p: PlacedProp): PropState { return { kind: 'prop', xform: this.captureXform(p.obj), attach: this.cloneAttach(p.attach) }; }
+  private selProps(): PlacedProp[] { return this.selection.filter((o) => o.kind === 'prop').map((o) => (o as { prop: PlacedProp }).prop); }
+  private selActors(): Actor[] { return this.selection.filter((o) => o.kind === 'actor').map((o) => (o as { actor: Actor }).actor); }
+  private sameObj(a: SceneObject, b: SceneObject) { return a.kind === b.kind && (a.kind === 'actor' ? a.actor === (b as { actor: Actor }).actor : a.prop === (b as { prop: PlacedProp }).prop); }
+  private inSel(o: SceneObject) { return this.selection.some((x) => this.sameObj(x, o)); }
+  /** An actor's authored home position, not root.position: updateSceneTransforms rewrites the root
+   *  from this every frame, so a drag that wrote the root would be undone immediately. */
+  private objPos(o: SceneObject): THREE.Vector3 { return o.kind === 'actor' ? o.actor.pos : o.prop.obj.position; }
+  private setObjPos(o: SceneObject, v: THREE.Vector3) {
+    if (o.kind === 'actor') { o.actor.pos.copy(v); this.applyActorTransform(o.actor); }
+    else { o.prop.obj.position.copy(v); o.prop.obj.updateMatrixWorld(true); }
+  }
+  private applyActorTransform(a: Actor) { a.root.position.copy(a.pos); this.applyActorYaw(a); a.root.updateMatrixWorld(true); }
+  private captureObjState(o: SceneObject): ObjState {
+    if (o.kind === 'prop') return this.capturePropState(o.prop);
+    const a = o.actor;
+    return { kind: 'actor', pos: a.pos.clone(), facing: a.facing, charScale: a.charScale, stick: a.stickToFloor, autoFace: a.autoFace, follow: a.follow ? { ...a.follow, offset: a.follow.offset.clone() } : null };
+  }
+  private applyObjState(o: SceneObject, st: ObjState) {
+    if (o.kind === 'prop' && st.kind === 'prop') { this.applyPropState(o.prop, st); return; }
+    if (o.kind !== 'actor' || st.kind !== 'actor') return;
+    const a = o.actor;
+    a.pos.copy(st.pos); a.facing = st.facing; a.stickToFloor = st.stick; a.autoFace = st.autoFace;
+    a.follow = st.follow ? { ...st.follow, offset: st.follow.offset.clone() } : null;
+    this.followOrder = null;
+    if (a.charScale !== st.charScale) this.withActor(a, () => this.setCharScale(st.charScale));
+    this.applyActorTransform(a);
+    this.emitActors();
+  }
+  private sameObjState(a: ObjState, b: ObjState): boolean {
+    if (a.kind === 'prop' && b.kind === 'prop') return this.sameXform(a.xform, b.xform) && this.sameAttach(a.attach, b.attach);
+    if (a.kind === 'actor' && b.kind === 'actor') return a.pos.equals(b.pos) && a.facing === b.facing && a.charScale === b.charScale && a.stick === b.stick && a.autoFace === b.autoFace && JSON.stringify(a.follow) === JSON.stringify(b.follow);
+    return false;
+  }
+  private pushObjStateHistory(o: SceneObject, before: ObjState, after: ObjState) {
+    if (this.sameObjState(before, after)) return;
+    this.pushProp(() => this.applyObjState(o, before), () => this.applyObjState(o, after));
+  }
+  private applyPropState(p: PlacedProp, s: PropState) { void 0; p.attach = this.cloneAttach(s.attach); this.applyXform(p.obj, s.xform); if (this.selectedProp === p.obj) this.onPropSelect?.(this.propInfo(p)); }
   private pushPropStateHistory(p: PlacedProp, before: PropState, after: PropState) {
     if (this.sameXform(before.xform, after.xform) && this.sameAttach(before.attach, after.attach)) return; // no-op
     this.pushProp(() => this.applyPropState(p, before), () => this.applyPropState(p, after));
@@ -1074,12 +1401,19 @@ export class CharacterEngine {
   }
   // --- sticky follow: after the pose updates, drive each attached prop from its target's world matrix ---
   private _followM = new THREE.Matrix4();
-  private boneByName(name: string): THREE.Object3D | null { const skel = this.bodyMeshes[0]?.skeleton; return skel?.bones.find((b) => b.name === name) ?? null; }
-  private attachTarget(a: PropAttach): THREE.Object3D | null { return a.kind === 'bone' ? this.boneByName(a.boneName || '') : (a.targetObj ?? null); }
+  private boneByName(name: string, actor?: Actor): THREE.Object3D | null {
+    const act = actor ?? this.active;
+    return act.bodyBones.get(name) ?? act.bodyMeshes[0]?.skeleton?.bones.find((b) => b.name === name) ?? null;
+  }
+  actorById(id: string | undefined): Actor | null { return id ? (this.actors.find((a) => a.id === id) ?? null) : null; }
+  private attachTarget(a: PropAttach): THREE.Object3D | null {
+    if (a.kind !== 'bone') return a.targetObj ?? null;
+    return this.boneByName(a.boneName || '', this.actorById(a.actorId) ?? this.actors[0]);
+  }
   private updateStickyProps() {
     if (!this.props.length) return;
     for (const p of this.props) {
-      const a = p.attach; if (!a || p.obj === this.propDragging || this.dragGroup?.some((d) => d.p === p) || this.modal?.items.some((it) => it.p === p) || this.touchGesture?.items.some((it) => it.p === p)) continue; // skip props the user is actively moving (drag / group-drag / modal / gesture)
+      const a = p.attach; if (!a || p.obj === this.propDragging || this.dragGroup?.some((d) => d.o.kind === 'prop' && d.o.prop === p) || this.modal?.items.some((it) => it.o.kind === 'prop' && it.o.prop === p) || this.touchGesture?.items.some((it) => it.o.kind === 'prop' && it.o.prop === p)) continue; // skip props the user is actively moving (drag / group-drag / modal / gesture)
       const target = this.attachTarget(a);
       if (!target) continue;
       if (a.kind === 'prop' && !this.props.some((r) => r.obj === target)) continue; // target prop was deleted: freeze until it returns
@@ -1088,7 +1422,8 @@ export class CharacterEngine {
       this._followM.decompose(p.obj.position, p.obj.quaternion, p.obj.scale);
       // A bone offset is baked in the scaled rig's frame. Resizing the character moves the prop in
       // toward the body (right: it stays on the mouth/hip) but must not resize the prop itself.
-      if (a.kind === 'bone' && a.charScale !== this.charScale) p.obj.scale.multiplyScalar(a.charScale / this.charScale);
+      const owner = a.kind === 'bone' ? (this.actorById(a.actorId) ?? this.actors[0]) : null;
+      if (owner && a.charScale !== owner.charScale) p.obj.scale.multiplyScalar(a.charScale / owner.charScale);
       p.obj.updateMatrixWorld(true);
     }
   }
@@ -1108,9 +1443,10 @@ export class CharacterEngine {
     for (const [idx, w] of acc) if (w > bestW) { bestW = w; best = idx; }
     return best >= 0 ? (skel.bones[best] ?? null) : null;
   }
-  private nearestBone(point: THREE.Vector3): THREE.Object3D | null {
-    const skel = this.bodyMeshes[0]?.skeleton; if (!skel) return null;
-    const skipDress = !this.dressVisible(); // with the skirt off, never attach to a dress bone - snap to the nearest real bone instead
+  private nearestBone(point: THREE.Vector3, actor?: Actor): THREE.Object3D | null {
+    const act = actor ?? this.active;
+    const skel = act.bodyMeshes[0]?.skeleton; if (!skel) return null;
+    const skipDress = !act.dressVisibleNow(); // with the skirt off, never attach to a dress bone - snap to the nearest real bone instead
     let best: THREE.Object3D | null = null, bd = Infinity; const wp = new THREE.Vector3();
     for (const b of skel.bones) {
       if (skipDress && CharacterEngine.DRESS_BONES.includes(b.name)) continue;
@@ -1124,7 +1460,7 @@ export class CharacterEngine {
     const a = p.attach; if (!a) return;
     const t = this.attachTarget(a); if (!t) return;
     a.offset.copy(this.offsetFrom(t, p.obj));
-    a.charScale = this.charScale;
+    a.charScale = (a.kind === 'bone' ? this.actorById(a.actorId) : null)?.charScale ?? this.charScale;
   }
   /** Offset that reproduces the prop's current world pose relative to a target (target-local -> prop world). */
   private offsetFrom(target: THREE.Object3D, obj: THREE.Object3D): THREE.Matrix4 {
@@ -1134,20 +1470,28 @@ export class CharacterEngine {
   /** What the cursor is over, in priority order: character body -> another prop -> the ground plane. */
   private pickSurface(e: { clientX: number; clientY: number }, exclude: THREE.Object3D): SurfacePick | null {
     this.setRayClient(e.clientX, e.clientY); // viewRect-aware
-    const targets: THREE.Object3D[] = [...this.bodyMeshes];
+    const bodies: { m: THREE.SkinnedMesh; a: Actor }[] = [];
+    for (const a of this.actors) if (a.visible) for (const m of a.bodyMeshes) bodies.push({ m, a });
+    const targets: THREE.Object3D[] = bodies.map((b) => b.m);
     for (const q of this.props) if (q.obj !== exclude) targets.push(q.obj);
-    const dressHidden = !this.dressVisible(); // when the skirt is off, let the ray pass THROUGH its faces (fused into the body mesh) to the leg behind
-    const hit = this.raycaster.intersectObjects(targets, true).find((h) =>
-      !this.isDescendantOf(h.object, exclude) && !(dressHidden && h.face && this.isDressFace(h.object as THREE.SkinnedMesh, h.face)));
+    // With a survivor's skirt off, let the ray pass THROUGH its dress faces (fused into the body mesh)
+    // to the leg behind. The test is per survivor, since only some of them wear one.
+    const hit = this.raycaster.intersectObjects(targets, true).find((h) => {
+      if (this.isDescendantOf(h.object, exclude)) return false;
+      const owner = bodies.find((b) => this.isDescendantOf(h.object, b.m));
+      if (owner && !owner.a.dressVisibleNow() && h.face && this.withActor(owner.a, () => this.isDressFace(h.object as THREE.SkinnedMesh, h.face!))) return false;
+      return true;
+    });
     if (hit) {
-      const onBody = this.bodyMeshes.some((m) => this.isDescendantOf(hit.object, m));
+      const owner = bodies.find((b) => this.isDescendantOf(hit.object, b.m));
+      const onBody = !!owner;
       let propRoot: THREE.Object3D | null = null;
       if (!onBody) { let root: THREE.Object3D | null = hit.object; while (root && root.parent !== this.propGroup) root = root.parent; propRoot = root; }
       const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize() : null;
-      return { point: hit.point.clone(), onBody, propRoot, normal, mesh: onBody ? (hit.object as THREE.SkinnedMesh) : null, face: hit.face ?? null };
+      return { point: hit.point.clone(), onBody, actor: owner?.a ?? null, propRoot, normal, mesh: onBody ? (hit.object as THREE.SkinnedMesh) : null, face: hit.face ?? null };
     }
     const g = this.worldFromClient(e); // nothing solid under the cursor: fall back to the floor
-    return g ? { point: g, onBody: false, propRoot: null, normal: new THREE.Vector3(0, 1, 0) } : null;
+    return g ? { point: g, onBody: false, actor: null, propRoot: null, normal: new THREE.Vector3(0, 1, 0) } : null;
   }
   private pickHint(pick: SurfacePick | null): 'character' | 'prop' | 'floor' | null { return !pick ? null : pick.onBody ? 'character' : pick.propRoot ? 'prop' : 'floor'; }
   /** Position a prop at a surface pick (optionally surface-aligned) and return the attachment it implies (or null = grounded). */
@@ -1155,7 +1499,7 @@ export class CharacterEngine {
     obj.position.copy(pick.point);
     if (!preserveOrient && align && pick.normal) obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pick.normal); // orient +Y to the surface (skipped when the caller already set the final orientation, e.g. a scroll-rotated placement)
     if (!pick.onBody && !pick.propRoot) this.groundProp(obj); else obj.updateMatrixWorld(true);
-    if (pick.onBody) { const bone = (pick.mesh && pick.face ? this.boneFromFace(pick.mesh, pick.face) : null) ?? this.nearestBone(pick.point); if (bone) return { kind: 'bone', boneName: bone.name, offset: this.offsetFrom(bone, obj), charScale: this.charScale }; }
+    if (pick.onBody && pick.actor) { const bone = (pick.mesh && pick.face ? this.boneFromFace(pick.mesh, pick.face) : null) ?? this.nearestBone(pick.point, pick.actor); if (bone) return { kind: 'bone', boneName: bone.name, actorId: pick.actor.id, offset: this.offsetFrom(bone, obj), charScale: pick.actor.charScale }; }
     if (pick.propRoot) return { kind: 'prop', targetObj: pick.propRoot, offset: this.offsetFrom(pick.propRoot, obj), charScale: this.charScale };
     return null;
   }
@@ -1165,8 +1509,13 @@ export class CharacterEngine {
     const pick = this.pickSurface(e, p.obj);
     p.attach = pick ? this.attachFromPick(p.obj, pick, p.align) : null;
   }
-  private attachLabel(a: PropAttach | null): string | null { return a ? (a.kind === 'bone' ? `bone: ${a.boneName}` : 'another prop') : null; }
-  private propInfo(p: PlacedProp) { return { name: (p.obj.userData.propName as string) || 'prop', count: this.selection.length, texXf: { ...p.uvXf }, sticky: p.sticky, align: p.align, attached: this.attachLabel(p.attach), attachments: p.attachSel ? [...p.attachSel.entries()].map(([slot, o]) => ({ slot, partName: o.partName })) : [] }; }
+  private attachLabel(a: PropAttach | null): string | null {
+    if (!a) return null;
+    if (a.kind !== 'bone') return 'another prop';
+    const who = this.actors.length > 1 ? (this.actorById(a.actorId)?.name ?? '?') + ' / ' : '';
+    return `bone: ${who}${a.boneName}`;
+  }
+  private propInfo(p: PlacedProp) { return { name: (p.obj.userData.propName as string) || 'prop', count: this.selection.length,  texXf: { ...p.uvXf }, sticky: p.sticky, align: p.align, attached: this.attachLabel(p.attach), attachments: p.attachSel ? [...p.attachSel.entries()].map(([slot, o]) => ({ slot, partName: o.partName })) : [] }; }
   private refreshSel(p: PlacedProp) { if (this.selectedProp === p.obj) this.onPropSelect?.(this.propInfo(p)); }
 
   // --- selection outline: a back-face shell, expanded a hair in screen space, drawn as a thin rim ---
@@ -1196,9 +1545,9 @@ export class CharacterEngine {
   }
   private rebuildOutline() {
     this.clearOutline();
-    if (!this.selection.length) return;
+    if (!this.selProps().length) return;
     const mat = this.ensureOutlineMat();
-    for (const rec of this.selection) rec.obj.traverse((o) => {
+    for (const rec of this.selProps()) rec.obj.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !m.geometry.getAttribute('normal')) return;
       const out = new THREE.Mesh(this.smoothNormalsGeometry(m.geometry), mat); // owns a smoothed-normal clone (disposed on clear)
@@ -1242,6 +1591,18 @@ export class CharacterEngine {
     const w0 = P.clone().sub(ray.origin), b = u.dot(ray.direction), d = u.dot(w0), eDot = ray.direction.dot(w0), denom = 1 - b * b;
     return Math.abs(denom) < 1e-6 ? d : (b * eDot - d) / denom;
   }
+  private modalItem(o: SceneObject): ModalItem {
+    const isA = o.kind === 'actor';
+    return {
+      o,
+      startPos: this.objPos(o).clone(),
+      startQuat: isA ? new THREE.Quaternion() : o.prop.obj.quaternion.clone(),
+      startScale: isA ? new THREE.Vector3(1, 1, 1) : o.prop.obj.scale.clone(),
+      startFacing: isA ? o.actor.facing : 0,
+      startCharScale: isA ? o.actor.charScale : 1,
+      before: this.captureObjState(o),
+    };
+  }
   private modalLabel(): string | null {
     const m = this.modal; if (!m) return null;
     const name = m.mode === 'move' ? 'Move' : m.mode === 'rotate' ? 'Rotate' : 'Scale';
@@ -1249,8 +1610,8 @@ export class CharacterEngine {
   }
   startModalTransform(mode: 'move' | 'rotate' | 'scale') {
     if (this.modal || !this.propMode) return;
-    const recs = this.selection; const sp = this.lastPointer; if (!recs.length || !sp) return;
-    const items: ModalItem[] = recs.map((p) => ({ p, startPos: p.obj.position.clone(), startQuat: p.obj.quaternion.clone(), startScale: p.obj.scale.clone(), before: this.capturePropState(p) }));
+    const recs = this.selection.filter((o) => !(o.kind === 'actor' && o.actor.locked)); const sp = this.lastPointer; if (!recs.length || !sp) return;
+    const items: ModalItem[] = recs.map((o) => this.modalItem(o));
     const pivot = new THREE.Vector3();
     for (const it of items) pivot.add(it.startPos);
     pivot.multiplyScalar(1 / items.length);
@@ -1281,45 +1642,52 @@ export class CharacterEngine {
       const delta = new THREE.Vector3();
       if (!m.axis) { this.setRayClient(cx, cy); const pt = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(m.plane, pt)) return; delta.copy(pt).sub(m.planeStart); }
       else { const u = CharacterEngine.MODAL_AXIS[m.axis]; delta.copy(u).multiplyScalar(this.axisParam(m.pivot, u, cx, cy) - m.axisT0); }
-      for (const it of m.items) { it.p.obj.position.copy(it.startPos).add(delta); it.p.obj.updateMatrixWorld(true); }
+      for (const it of m.items) this.setObjPos(it.o, new THREE.Vector3().copy(it.startPos).add(delta));
     } else if (m.mode === 'rotate') {
       const angle = Math.atan2(cy - m.center.y, cx - m.center.x) - m.startAngle;
       const viewDir = this.camera.getWorldDirection(new THREE.Vector3());
       const axisDir = m.axis ? CharacterEngine.MODAL_AXIS[m.axis] : viewDir;
       const sign = m.axis ? (Math.sign(axisDir.dot(viewDir)) || 1) : 1; // keep screen-clockwise = clockwise as seen
       const q = new THREE.Quaternion().setFromAxisAngle(axisDir, angle * sign);
+      const yaw = new THREE.Euler().setFromQuaternion(q, 'YXZ').y;
       for (const it of m.items) {
-        it.p.obj.position.copy(it.startPos).sub(m.pivot).applyQuaternion(q).add(m.pivot); // orbit each around the shared pivot
-        it.p.obj.quaternion.copy(q).multiply(it.startQuat);
-        it.p.obj.updateMatrixWorld(true);
+        const np = new THREE.Vector3().copy(it.startPos).sub(m.pivot).applyQuaternion(q).add(m.pivot); // orbit around the shared pivot
+        // A tipped survivor breaks stick-to-floor and the local-Y ground measure, so an actor takes yaw only.
+        if (it.o.kind === 'actor') { it.o.actor.facing = it.startFacing + yaw; this.setObjPos(it.o, np); }
+        else { it.o.prop.obj.position.copy(np); it.o.prop.obj.quaternion.copy(q).multiply(it.startQuat); it.o.prop.obj.updateMatrixWorld(true); }
       }
     } else {
       const f = Math.hypot(cx - m.center.x, cy - m.center.y) / m.startDist;
       const i = m.axis ? this.axisIndex(m.axis) : -1;
       for (const it of m.items) {
-        const o = it.p.obj;
+        if (it.o.kind === 'actor') { // uniform only: charScale, never the root's scale
+          this.setObjPos(it.o, new THREE.Vector3().copy(it.startPos).sub(m.pivot).multiplyScalar(f).add(m.pivot));
+          const act = it.o.actor; this.withActor(act, () => this.setCharScale(it.startCharScale * f));
+          continue;
+        }
+        const o = it.o.prop.obj;
         if (i < 0) { o.position.copy(it.startPos).sub(m.pivot).multiplyScalar(f).add(m.pivot); o.scale.copy(it.startScale).multiplyScalar(f); }
         else { o.position.copy(it.startPos); o.position.setComponent(i, m.pivot.getComponent(i) + (it.startPos.getComponent(i) - m.pivot.getComponent(i)) * f); o.scale.copy(it.startScale); o.scale.setComponent(i, it.startScale.getComponent(i) * f); }
         o.updateMatrixWorld(true);
       }
     }
   }
-  private pushMultiState(entries: { p: PlacedProp; before: PropState; after: PropState }[]) {
-    const changed = entries.filter((e) => !this.sameXform(e.before.xform, e.after.xform) || !this.sameAttach(e.before.attach, e.after.attach));
+  private pushMultiState(entries: { o: SceneObject; before: ObjState; after: ObjState }[]) {
+    const changed = entries.filter((e) => !this.sameObjState(e.before, e.after));
     if (!changed.length) return;
-    this.pushProp(() => { for (const e of changed) this.applyPropState(e.p, e.before); }, () => { for (const e of changed) this.applyPropState(e.p, e.after); });
+    this.pushProp(() => { for (const e of changed) this.applyObjState(e.o, e.before); }, () => { for (const e of changed) this.applyObjState(e.o, e.after); });
   }
   modalConfirm() {
     const m = this.modal; if (!m) return;
     this.modal = null; this.propDragging = null; this.orbit.enabled = true; if (this.gizmo) this.gizmo.enabled = true;
-    for (const it of m.items) this.rebakeAttach(it.p); // re-bake offsets for attached props
-    this.pushMultiState(m.items.map((it) => ({ p: it.p, before: it.before, after: this.capturePropState(it.p) })));
+    for (const it of m.items) if (it.o.kind === 'prop') this.rebakeAttach(it.o.prop); // re-bake offsets for attached props
+    this.pushMultiState(m.items.map((it) => ({ o: it.o, before: it.before, after: this.captureObjState(it.o) })));
     this.refreshSelPrimary(); this.onModalChange?.(null);
   }
   modalCancel() {
     const m = this.modal; if (!m) return;
     this.modal = null; this.propDragging = null; this.orbit.enabled = true; if (this.gizmo) this.gizmo.enabled = true;
-    for (const it of m.items) this.applyPropState(it.p, it.before);
+    for (const it of m.items) this.applyObjState(it.o, it.before);
     this.refreshSelPrimary(); this.onModalChange?.(null);
   }
 
@@ -1391,7 +1759,7 @@ export class CharacterEngine {
     this.applyBoneOverrides(); // re-pose from the restored edit -> back to the pre-modal pose
     this.onModalChange?.(null);
   }
-  private refreshSelPrimary() { const p = this.selection[this.selection.length - 1]; if (p) this.refreshSel(p); }
+  private refreshSelPrimary() { const ps = this.selProps(); const p = ps[ps.length - 1]; if (p) this.refreshSel(p); }
 
   // --- Two-finger touch transform: twist rotates + pinch scales the whole selection around its centroid ---
   /** Mobile: keep two-finger gestures on the camera even while a prop is selected (frame the shot without deselecting). */
@@ -1399,8 +1767,8 @@ export class CharacterEngine {
   /** Mobile: a tap toggles a prop in/out of the selection and a drag draws a marquee, instead of moving props. */
   setSelectMode(on: boolean) { this.selectMode = on; }
   private startTouchGesture(a: { x: number; y: number }, b: { x: number; y: number }) {
-    const recs = this.selection; if (!recs.length) return;
-    const items: ModalItem[] = recs.map((p) => ({ p, startPos: p.obj.position.clone(), startQuat: p.obj.quaternion.clone(), startScale: p.obj.scale.clone(), before: this.capturePropState(p) }));
+    const recs = this.selection.filter((o) => !(o.kind === 'actor' && o.actor.locked)); if (!recs.length) return;
+    const items: ModalItem[] = recs.map((o) => this.modalItem(o));
     const pivot = new THREE.Vector3();
     for (const it of items) pivot.add(it.startPos);
     pivot.multiplyScalar(1 / items.length);
@@ -1413,19 +1781,26 @@ export class CharacterEngine {
     const f = (Math.hypot(b.x - a.x, b.y - a.y) || 1) / g.startDist;
     const q = new THREE.Quaternion().setFromAxisAngle(this.camera.getWorldDirection(new THREE.Vector3()), angle); // twist about the view axis
     const off = new THREE.Vector3();
+    const yaw = new THREE.Euler().setFromQuaternion(q, 'YXZ').y;
     for (const it of g.items) {
       off.copy(it.startPos).sub(g.pivot).multiplyScalar(f).applyQuaternion(q); // scale + rotate the offset about the shared pivot
-      it.p.obj.position.copy(g.pivot).add(off);
-      it.p.obj.quaternion.copy(q).multiply(it.startQuat);
-      it.p.obj.scale.copy(it.startScale).multiplyScalar(f);
-      it.p.obj.updateMatrixWorld(true);
+      const np = new THREE.Vector3().copy(g.pivot).add(off);
+      if (it.o.kind === 'actor') {
+        it.o.actor.facing = it.startFacing + yaw; this.setObjPos(it.o, np);
+        const act = it.o.actor; this.withActor(act, () => this.setCharScale(it.startCharScale * f));
+        continue;
+      }
+      it.o.prop.obj.position.copy(np);
+      it.o.prop.obj.quaternion.copy(q).multiply(it.startQuat);
+      it.o.prop.obj.scale.copy(it.startScale).multiplyScalar(f);
+      it.o.prop.obj.updateMatrixWorld(true);
     }
   }
   private endTouchGesture() {
     const g = this.touchGesture; if (!g) return;
     this.touchGesture = null; this.orbit.enabled = true;
-    for (const it of g.items) this.rebakeAttach(it.p); // re-bake offsets for attached props
-    this.pushMultiState(g.items.map((it) => ({ p: it.p, before: it.before, after: this.capturePropState(it.p) })));
+    for (const it of g.items) if (it.o.kind === 'prop') this.rebakeAttach(it.o.prop); // re-bake offsets for attached props
+    this.pushMultiState(g.items.map((it) => ({ o: it.o, before: it.before, after: this.captureObjState(it.o) })));
     this.refreshSelPrimary();
   }
   /** Phase-0 helper: drop a prop in a row beside the character (used by the temp calibration buttons). */
@@ -1520,20 +1895,30 @@ export class CharacterEngine {
   private aimClient(e: { clientX: number; clientY: number; pointerType?: string }): { clientX: number; clientY: number } {
     return e.pointerType === 'touch' ? { clientX: e.clientX, clientY: e.clientY - CharacterEngine.TOUCH_AIM } : { clientX: e.clientX, clientY: e.clientY };
   }
-  private raycastProp(e: { clientX: number; clientY: number }, touch = false): THREE.Object3D | null {
-    if (!this.props.length) return null;
-    const targets = this.props.map((p) => p.obj);
+  /** One pick over props and survivors: nearest wins, so a prop in front of a body picks the prop by
+   *  depth rather than by a category rule. Clothing meshes count, or a dressed survivor is unclickable. */
+  private pickSceneObject(e: { clientX: number; clientY: number }, touch = false): SceneObject | null {
+    const hit = this.raycastScene(e, touch);
+    if (!hit) return null;
+    let o: THREE.Object3D | null = hit;
+    while (o) { if (o.parent === this.propGroup) { const rec = this.props.find((r) => r.obj === o); return rec ? { kind: 'prop', prop: rec } : null; } o = o.parent; }
+    o = hit;
+    while (o) { const a = this.actors.find((x) => x.root === o); if (a) return { kind: 'actor', actor: a }; o = o.parent; }
+    return null;
+  }
+  private raycastScene(e: { clientX: number; clientY: number }, touch = false): THREE.Object3D | null {
+    const targets: THREE.Object3D[] = this.props.map((p) => p.obj);
+    for (const a of this.actors) if (a.visible && !a.locked) targets.push(...a.hitMeshes());
+    if (!targets.length) return null;
     const cx = e.clientX, cy = e.clientY; // tap directly on the prop; the fingertip ring below forgives near-misses
     const tryAt = (px: number, py: number): { obj: THREE.Object3D; dist: number } | null => {
       this.setRayClient(px, py); // viewRect-aware
       const hit = this.raycaster.intersectObjects(targets, true)[0];
-      if (!hit) return null;
-      let o: THREE.Object3D | null = hit.object; while (o && o.parent !== this.propGroup) o = o.parent; // walk up to the prop root
-      return o ? { obj: o, dist: hit.distance } : null;
+      return hit ? { obj: hit.object, dist: hit.distance } : null;
     };
     const center = tryAt(cx, cy);
     if (center || !touch) return center?.obj ?? null;
-    let best: { obj: THREE.Object3D; dist: number } | null = null; // touch miss: sample a fingertip-radius ring, take the nearest prop
+    let best: { obj: THREE.Object3D; dist: number } | null = null; // touch miss: sample a fingertip-radius ring, take the nearest
     const R = CharacterEngine.TOUCH_PICK_R;
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; const h = tryAt(cx + Math.cos(a) * R, cy + Math.sin(a) * R); if (h && (!best || h.dist < best.dist)) best = h; }
     return best?.obj ?? null;
@@ -1541,50 +1926,66 @@ export class CharacterEngine {
   /** Replace the selection with a single prop (or clear it). */
   selectProp(obj: THREE.Object3D | null) {
     const rec = obj ? this.props.find((p) => p.obj === obj) : null;
-    this.applySelection(rec ? [rec] : []);
+    this.applySelection(rec ? [{ kind: 'prop', prop: rec }] : []);
   }
+  /** Clear the transform selection. Never touches the active actor: the tabs keep dressing it. */
+  clearSelection() { this.applySelection([]); }
+  selectActor(a: Actor | null) { this.applySelection(a ? [{ kind: 'actor', actor: a }] : []); }
   /** Shift-click: add the prop to the selection, or remove it if already selected. */
   toggleSelectProp(obj: THREE.Object3D) {
     const rec = this.props.find((p) => p.obj === obj); if (!rec) return;
-    this.applySelection(this.selection.includes(rec) ? this.selection.filter((r) => r !== rec) : [...this.selection, rec]);
+    this.toggleSelect({ kind: 'prop', prop: rec });
+  }
+  private toggleSelect(o: SceneObject) {
+    this.applySelection(this.inSel(o) ? this.selection.filter((x) => !this.sameObj(x, o)) : [...this.selection, o]);
   }
   /** Marquee: select these props (additive keeps the current selection). */
-  selectObjs(objs: THREE.Object3D[], additive: boolean) {
-    const recs = objs.map((o) => this.props.find((p) => p.obj === o)).filter(Boolean) as PlacedProp[];
-    if (!additive) { this.applySelection(recs); return; }
+  selectObjs(objs: SceneObject[], additive: boolean) {
+    if (!additive) { this.applySelection(objs); return; }
     const merged = [...this.selection];
-    for (const r of recs) if (!merged.includes(r)) merged.push(r);
+    for (const o of objs) if (!merged.some((x) => this.sameObj(x, o))) merged.push(o);
     this.applySelection(merged);
   }
   /** Props whose bounding-box centre projects to a screen point inside the client-px box. */
-  private propsInRect(x0: number, y0: number, x1: number, y1: number): THREE.Object3D[] {
+  private objectsInRect(x0: number, y0: number, x1: number, y1: number): SceneObject[] {
     const r = this.renderer.domElement.getBoundingClientRect();
     const minX = Math.min(x0, x1), maxX = Math.max(x0, x1), minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
-    const c = new THREE.Vector3(), box = new THREE.Box3(), out: THREE.Object3D[] = [];
-    for (const p of this.props) {
-      box.setFromObject(p.obj); if (box.isEmpty()) continue;
-      box.getCenter(c).project(this.camera); if (c.z >= 1) continue; // behind the camera
+    const c = new THREE.Vector3(), box = new THREE.Box3(), out: SceneObject[] = [];
+    const inBox = (v: THREE.Vector3) => {
+      c.copy(v).project(this.camera); if (c.z >= 1) return false; // behind the camera
       const sx = r.left + (c.x * 0.5 + 0.5) * r.width, sy = r.top + (-c.y * 0.5 + 0.5) * r.height;
-      if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) out.push(p.obj);
+      return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
+    };
+    for (const p of this.props) { box.setFromObject(p.obj); if (!box.isEmpty() && inBox(box.getCenter(new THREE.Vector3()))) out.push({ kind: 'prop', prop: p }); }
+    for (const a of this.actors) {
+      if (!a.visible || a.locked) continue;
+      const b = a.bodyBounds;
+      const mid = new THREE.Vector3(a.root.position.x, a.root.position.y + (b ? (b.maxY - b.minY) * 0.5 : 0.85), a.root.position.z);
+      if (inBox(mid)) out.push({ kind: 'actor', actor: a });
     }
     return out;
   }
-  private applySelection(recs: PlacedProp[]) {
-    this.selection = recs;
-    const primary = recs.length ? recs[recs.length - 1] : null;
-    this.selectedProp = primary ? primary.obj : null;
+  private applySelection(objs: SceneObject[]) {
+    this.selection = objs;
+    const primary = objs.length ? objs[objs.length - 1] : null;
+    const primProp = [...objs].reverse().find((o) => o.kind === 'prop') as { prop: PlacedProp } | undefined;
+    this.selectedProp = primProp ? primProp.prop.obj : null;
+    if (primary?.kind === 'actor') this.setActiveActor(primary.actor);
     const g = this.ensureGizmo();
-    if (primary && recs.length === 1 && this.showGizmo) g.attach(primary.obj); else g.detach(); // draggable handles are single-select only
+    if (primProp && objs.length === 1 && this.showGizmo) g.attach(primProp.prop.obj); else g.detach(); // draggable handles are single-select only
     this.rebuildOutline();
-    this.onPropSelect?.(primary ? this.propInfo(primary) : null);
+    for (const a of this.actors) if (a.ring) a.ring.visible = objs.some((o) => o.kind === 'actor' && o.actor === a);
+    this.onPropSelect?.(primProp ? this.propInfo(primProp.prop) : null);
+    this.onSceneSelect?.({ actors: this.selActors().map((a) => a.id), props: this.selProps().length });
   }
   deleteSelectedProp() {
-    const recs = this.selection.slice(); if (!recs.length) return;
+    for (const a of this.selActors()) if (this.actors.length > 1) this.removeActor(a);
+    const recs = this.selProps(); if (!recs.length) { this.applySelection([]); return; }
     this.applySelection([]);
     for (const rec of recs) { this.propGroup.remove(rec.obj); const i = this.props.indexOf(rec); if (i >= 0) this.props.splice(i, 1); } // detached, not disposed, so undo can restore them
     this.pushProp(
       () => { for (const rec of recs) { this.propGroup.add(rec.obj); if (this.props.indexOf(rec) < 0) this.props.push(rec); } },
-      () => { for (const rec of recs) { this.propGroup.remove(rec.obj); const j = this.props.indexOf(rec); if (j >= 0) this.props.splice(j, 1); } this.applySelection(this.selection.filter((r) => !recs.includes(r))); },
+      () => { for (const rec of recs) { this.propGroup.remove(rec.obj); const j = this.props.indexOf(rec); if (j >= 0) this.props.splice(j, 1); } this.applySelection(this.selection.filter((o) => o.kind !== 'prop' || !recs.includes(o.prop))); },
     );
   }
   /** Live-rescale every placed prop (calibration slider). */
@@ -1625,17 +2026,163 @@ export class CharacterEngine {
     if (src.attachSel?.size) { const sel = [...src.attachSel.entries()]; void (async () => { for (const [slot, opt] of sel) await this.mountPropPart(rec, slot, opt); if (this.selectedProp === rec.obj) { this.rebuildOutline(); this.refreshSel(rec); } })(); }
     return rec;
   }
+  // --- survivors in the scene -----------------------------------------------------------------------
+  private emitActors() {
+    this.onActors?.(this.actors.map((a) => this.actorInfo(a)), this.active.id);
+  }
+  actorInfo(a: Actor): ActorInfo {
+    return {
+      id: a.id, name: a.name, gender: a.gender, scale: a.charScale, heldWorldSize: a.heldWorldSize,
+      pos: [a.pos.x, a.pos.y, a.pos.z], facing: a.facing,
+      hidden: !a.visible, locked: a.locked, stick: a.stickToFloor, autoFace: a.autoFace,
+      follow: a.follow ? { target: a.follow.targetId, bone: a.follow.boneName, offset: [a.follow.offset.x, a.follow.offset.y, a.follow.offset.z], lag: a.follow.lagFrames } : null,
+      clip: { name: a.editClipName, start: a.startOffset, speed: a.clipSpeed, loop: a.clipLoop },
+      keys: a.posKeys.length,
+    };
+  }
+  listActors(): ActorInfo[] { return this.actors.map((a) => this.actorInfo(a)); }
+  activeActorId() { return this.active.id; }
+  addActor(name?: string): Actor {
+    const id = 'a' + (++this.actorSeq + 1);
+    const a = new Actor(id, name || 'Survivor ' + (this.actors.length + 1), this.scene);
+    this.actors.push(a);
+    this.followOrder = null;
+    a.pos.set((this.actors.length - 1) * 0.7, 0, 0);
+    this.withActor(a, () => { this.addShadow(); this.buildActorRing(a); });
+    this.applyActorTransform(a);
+    this.setActiveActor(a);
+    this.emitActors();
+    return a;
+  }
+  removeActor(a: Actor) {
+    if (this.actors.length <= 1) return;                    // a scene always keeps one survivor
+    const i = this.actors.indexOf(a); if (i < 0) return;
+    for (const p of this.props) if (p.attach?.kind === 'bone' && p.attach.actorId === a.id) p.attach = null; // its attached props stay where they are
+    for (const x of this.actors) if (x.follow?.targetId === a.id) x.follow = null;
+    const line = this.pathLines.get(a.id);
+    if (line) { this.scene.remove(line); line.geometry.dispose(); this.pathLines.delete(a.id); }
+    this.actors.splice(i, 1);
+    this.followOrder = null;
+    this.applySelection(this.selection.filter((o) => !(o.kind === 'actor' && o.actor === a)));
+    if (this.active === a) this.setActiveActor(this.actors[Math.min(i, this.actors.length - 1)]);
+    for (const kind of [...new Set(a.rigs.rigs.map((r) => r.kind))]) a.rigs.removeKind(kind);
+    a.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+    this.scene.remove(a.root);
+    this.emitActors();
+  }
+  setActiveActor(a: Actor) {
+    if (a === this.active || !this.actors.includes(a)) return;
+    const prev = this.active;
+    if (this.editMode || this.withActor(prev, () => this.previewActive())) this.withActor(prev, () => this.restoreBase());
+    this.active = a;
+    if (this.editMode) this.retargetEditTo(a);
+    else if (this.previewActive()) { this.buildBoneMap(); this.captureBoneBase(); this.applyBoneOverrides(); }
+    this.refreshRingColors();
+    this.onClipName?.(a.editClipName ?? '');
+    this.onBoneSelect?.(a.selectedBones);
+    this.onDressState?.({ worn: a.dressWorn, shown: a.dressVisibleNow() });
+    this.onEditState?.({ active: this.editMode, clip: a.editClipName, editable: !!a.editText, bones: this.editMode ? this.handleList().map((h) => h.bone) : [] });
+    this.emitActors();
+  }
+  setActiveActorId(id: string) { const a = this.actorById(id); if (a) this.setActiveActor(a); }
+  renameActor(id: string, name: string) { const a = this.actorById(id); if (!a) return; a.name = name; this.emitActors(); }
+  setActorHidden(id: string, on: boolean) {
+    const a = this.actorById(id); if (!a) return;
+    a.visible = !on; a.root.visible = !on;
+    if (on) this.applySelection(this.selection.filter((o) => !(o.kind === 'actor' && o.actor === a)));
+    this.emitActors();
+  }
+  setActorLocked(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.locked = on; this.emitActors(); }
+  setActorPos(id: string, x: number, y: number, z: number) {
+    const a = this.actorById(id); if (!a) return;
+    a.pos.set(x, y, z); this.writeDragPos(a); this.applyActorTransform(a); this.emitActors();
+  }
+  setActorFacingDeg(id: string, deg: number) {
+    const a = this.actorById(id); if (!a) return;
+    a.facing = -deg * Math.PI / 180; this.applyActorTransform(a); this.emitActors();
+  }
+  setActorStick(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.stickToFloor = on; this.emitActors(); }
+  setActorAutoFace(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.autoFace = on; this.emitActors(); }
+  setActorClipTiming(id: string, start: number, speed: number, loop: boolean) {
+    const a = this.actorById(id); if (!a) return;
+    a.startOffset = start; a.clipSpeed = Math.max(0.05, speed); a.clipLoop = loop;
+    a.rigs.setLoop(loop); a.finished = false;
+    this.emitActors();
+  }
+  /** target '' clears the constraint. offset is in the TARGET's facing space, so "behind" stays behind. */
+  setActorFollow(id: string, cfg: { target: string; bone: string | null; offset: [number, number, number]; lag: number } | null) {
+    const a = this.actorById(id); if (!a) return;
+    a.follow = cfg && cfg.target ? { targetId: cfg.target, boneName: cfg.bone, offset: new THREE.Vector3(...cfg.offset), lagFrames: Math.max(0, cfg.lag) } : null;
+    this.followOrder = null;
+    this.emitActors();
+  }
+  /** A flat ring under the feet. The prop outline shader has no skinning, so a hull shell on a
+   *  SkinnedMesh would render in bind pose: a T-posed ghost beside the animating body. */
+  private buildActorRing(a: Actor) {
+    if (a.ring) return;
+    const geo = new THREE.RingGeometry(0.30, 0.345, 48);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x5b8cff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.0075; m.renderOrder = 3; m.visible = false;
+    a.root.add(m); a.ring = m;
+  }
+  private refreshRingColors() {
+    for (const a of this.actors) if (a.ring) (a.ring.material as THREE.MeshBasicMaterial).color.setHex(a === this.active ? 0xffb034 : 0x5b8cff);
+  }
+  /** A drag on an actor that already carries position keys writes the key at the playhead instead of
+   *  its home position, or the drag would be discarded the moment the keys are sampled again. */
+  private writeDragPos(a: Actor) {
+    if (!a.posKeys.length) return;
+    this.setPosKey(a, Math.round(this.t * this.fps), a.pos.clone());
+  }
+  setPosKey(a: Actor, frame: number, pos: THREE.Vector3, ease: 'linear' | 'smooth' = 'linear') {
+    const i = a.posKeys.findIndex((k) => k.f === frame);
+    if (i >= 0) a.posKeys[i] = { f: frame, pos, ease: a.posKeys[i].ease };
+    else { a.posKeys.push({ f: frame, pos, ease }); a.posKeys.sort((x, y) => x.f - y.f); }
+    this.rebuildPathLine(a);
+  }
+  private rebuildPathLine(a: Actor) {
+    const old = this.pathLines.get(a.id);
+    if (old) { this.scene.remove(old); old.geometry.dispose(); this.pathLines.delete(a.id); }
+    if (a.posKeys.length < 2 || !this.showPaths) return;
+    const pts: THREE.Vector3[] = [];
+    const f0 = a.posKeys[0].f, f1 = a.posKeys[a.posKeys.length - 1].f;
+    const steps = Math.max(2, Math.min(240, f1 - f0));
+    for (let i = 0; i <= steps; i++) { const t = (f0 + (f1 - f0) * (i / steps)) / this.fps; pts.push(this.actorWorldAt(a, t, 0).setY(0.02)); }
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xffb034, transparent: true, opacity: 0.7, depthWrite: false }));
+    line.renderOrder = 2;
+    this.scene.add(line); this.pathLines.set(a.id, line);
+  }
+  setShowPaths(on: boolean) { this.showPaths = on; for (const a of this.actors) this.rebuildPathLine(a); }
+  /** React owns the asset catalog, so it performs the clone (buildPreset + applyPresetLook) and we
+   *  only carry the placement across. */
+  onDuplicateActor?: (srcId: string) => void;
+  /** Placement + timing copied onto a freshly added survivor, offset so the copy is not inside the original. */
+  copyPlacement(srcId: string, dstId: string) {
+    const src = this.actorById(srcId), dst = this.actorById(dstId);
+    if (!src || !dst) return;
+    dst.pos.copy(src.pos).add(new THREE.Vector3(0.7, 0, 0));
+    dst.facing = src.facing; dst.stickToFloor = src.stickToFloor; dst.autoFace = src.autoFace;
+    dst.startOffset = src.startOffset; dst.clipSpeed = src.clipSpeed; dst.clipLoop = src.clipLoop;
+    dst.posKeys = src.posKeys.map((k) => ({ f: k.f, pos: k.pos.clone(), ease: k.ease }));
+    this.applyActorTransform(dst); this.rebuildPathLine(dst); this.emitActors();
+  }
+  activeHasBody() { return !!this.rigs.bodyRig(); }
+  activeHasClip() { return !!this.rigs.clip; }
+  /** React calls this once its callbacks are wired, so the first cast list is not lost. */
+  refreshActors() { this.emitActors(); this.onSceneSelect?.({ actors: [], props: 0 }); }
   /** Duplicate every selected prop and select the copies. */
   duplicateSelectedProp() {
-    const srcs = this.selection.slice(); if (!srcs.length) return;
+    for (const a of this.selActors()) this.onDuplicateActor?.(a.id);
+    const srcs = this.selProps(); if (!srcs.length) return;
     const primary = srcs[srcs.length - 1];
     if (srcs.length === 1 && (primary.sticky || primary.attach)) { this.beginDuplicatePlacement(primary); return; } // sticky/attached: the copy rides the cursor and re-attaches the same way on drop
     const copies = srcs.map((src) => this.cloneProp(src));
     this.pushProp(
-      () => { for (const rec of copies) { this.propGroup.remove(rec.obj); const i = this.props.indexOf(rec); if (i >= 0) this.props.splice(i, 1); } this.applySelection(this.selection.filter((r) => !copies.includes(r))); },
+      () => { for (const rec of copies) { this.propGroup.remove(rec.obj); const i = this.props.indexOf(rec); if (i >= 0) this.props.splice(i, 1); } this.applySelection(this.selection.filter((o) => o.kind !== 'prop' || !copies.includes(o.prop))); },
       () => { for (const rec of copies) { this.propGroup.add(rec.obj); if (this.props.indexOf(rec) < 0) this.props.push(rec); } },
     );
-    this.applySelection(copies);
+    this.applySelection(copies.map((prop) => ({ kind: 'prop', prop }) as SceneObject));
   }
   /** Duplicate a sticky/attached prop into cursor-placement mode: the clone rides the cursor and, on drop,
    *  attaches + aligns the same way the source did (like first placing a prop). */
@@ -1659,19 +2206,19 @@ export class CharacterEngine {
   }
   /** Reset every selected prop's rotation to 0 and scale to its calibrated default, keeping its footprint position. */
   resetSelectedProp() {
-    const recs = this.selection.slice(); if (!recs.length) return;
+    const recs = this.selProps(); if (!recs.length) return;
     const entries = recs.map((p) => {
-      const before = this.capturePropState(p);
+      const before = this.captureObjState({ kind: 'prop', prop: p });
       p.obj.rotation.set(0, 0, 0); p.obj.scale.setScalar(p.baseScale * this.propMult); this.groundProp(p.obj);
       this.rebakeAttach(p); // keep following at the reset pose
-      return { p, before, after: this.capturePropState(p) };
+      return { o: { kind: 'prop', prop: p } as SceneObject, before, after: this.captureObjState({ kind: 'prop', prop: p }) };
     });
     this.pushMultiState(entries);
     this.refreshSelPrimary();
   }
   /** Inspector: arm/disarm sticky on every selected prop. Disarming detaches. */
   setSelectedPropSticky(on: boolean) {
-    const recs = this.selection.filter((p) => p.sticky !== on); if (!recs.length) return;
+    const recs = this.selProps().filter((p) => p.sticky !== on); if (!recs.length) return;
     const prev = recs.map((p) => ({ p, attach: this.cloneAttach(p.attach) }));
     for (const p of recs) { p.sticky = on; if (!on) p.attach = null; }
     this.pushProp(
@@ -1682,14 +2229,14 @@ export class CharacterEngine {
   }
   /** Inspector: whether the next attach orients each selected prop to the surface normal (vs keeps its rotation). */
   setSelectedPropAlign(on: boolean) {
-    const recs = this.selection.filter((p) => p.align !== on); if (!recs.length) return;
+    const recs = this.selProps().filter((p) => p.align !== on); if (!recs.length) return;
     for (const p of recs) p.align = on;
     this.pushProp(() => { for (const p of recs) p.align = !on; this.refreshSelPrimary(); }, () => { for (const p of recs) p.align = on; this.refreshSelPrimary(); });
     this.refreshSelPrimary();
   }
   /** Inspector: release the attachment on every selected prop; the props stay where they are. */
   detachSelectedProp() {
-    const recs = this.selection.filter((p) => p.attach); if (!recs.length) return;
+    const recs = this.selProps().filter((p) => p.attach); if (!recs.length) return;
     const prev = recs.map((p) => ({ p, attach: this.cloneAttach(p.attach) }));
     for (const p of recs) p.attach = null;
     this.pushProp(() => { for (const e of prev) e.p.attach = this.cloneAttach(e.attach); this.refreshSelPrimary(); }, () => { for (const e of prev) e.p.attach = null; this.refreshSelPrimary(); });
@@ -1750,7 +2297,7 @@ export class CharacterEngine {
       pos: p.obj.position.toArray(), quat: p.obj.quaternion.toArray(), scl: p.obj.scale.toArray(),
       uvXf: { ...p.uvXf }, sticky: p.sticky, align: p.align,
       attach: !p.attach ? null : p.attach.kind === 'bone'
-        ? { kind: 'bone', boneName: p.attach.boneName ?? '', offset: p.attach.offset.toArray() }
+        ? { kind: 'bone', boneName: p.attach.boneName ?? '', actorId: p.attach.actorId, offset: p.attach.offset.toArray() }
         : { kind: 'prop', targetId: idOf(p.attach.targetObj), offset: p.attach.offset.toArray() },
       attachments: p.attachSel ? [...p.attachSel.entries()].map(([slot, o]) => ({ slot, partName: o.partName })) : [],
     }));
@@ -1767,7 +2314,8 @@ export class CharacterEngine {
     if (save.uvXf.flipU || save.uvXf.flipV || save.uvXf.rot) this.applyUvXf(uvMeshes, rec.uvXf);
     this.props.push(rec);
     const n = parseInt(save.id.replace(/\D/g, ''), 10); if (n > this.propSeq) this.propSeq = n; // don't reuse a loaded id
-    if (save.attach?.kind === 'bone') rec.attach = { kind: 'bone', boneName: save.attach.boneName, offset: new THREE.Matrix4().fromArray(save.attach.offset), charScale: this.charScale };
+    // A v1 save has no actorId: it predates multiple survivors, so it belongs to the first one.
+    if (save.attach?.kind === 'bone') { const owner = this.actorById(save.attach.actorId) ?? this.actors[0]; rec.attach = { kind: 'bone', boneName: save.attach.boneName, actorId: owner.id, offset: new THREE.Matrix4().fromArray(save.attach.offset), charScale: owner.charScale }; }
     else if (save.attach?.kind === 'prop') { rec.attach = { kind: 'prop', targetObj: null, offset: new THREE.Matrix4().fromArray(save.attach.offset), charScale: this.charScale }; this.pendingPropLinks.push({ rec, targetId: save.attach.targetId }); }
     for (const a of attachments) await this.mountPropPart(rec, a.slot, a.option);
   }
@@ -1921,10 +2469,11 @@ export class CharacterEngine {
     mesh.position.y = 0.006; // just above the floor to avoid z-fighting
     mesh.renderOrder = 1;
     mesh.scale.setScalar(this.charScale);
-    this.scene.add(mesh);
+    mesh.visible = this.shadowOn;
+    this.active.root.add(mesh);
     this.shadow = mesh;
   }
-  setShadowVisible(on: boolean) { if (this.shadow) this.shadow.visible = on; }
+  setShadowVisible(on: boolean) { this.shadowOn = on; for (const a of this.actors) if (a.shadow) a.shadow.visible = on; }
 
   lightingObj() {
     const l = this.light;
@@ -1938,9 +2487,11 @@ export class CharacterEngine {
       u.keyColour?.value.set(this.light.keyBright, this.light.keyBright, this.light.keyBright);
       u.keyDir?.value.set(this.light.keyDir[0], this.light.keyDir[1], this.light.keyDir[2]);
     };
-    for (const rig of this.rigs.rigs) rig.root.traverse(set);
-    for (const s of this.statics.values()) s.traverse(set);
-    for (const h of this.held.values()) h.holder.traverse(set);
+    for (const a of this.actors) {
+      for (const rig of a.rigs.rigs) rig.root.traverse(set);
+      for (const st of a.statics.values()) st.traverse(set);
+      for (const h of a.held.values()) h.holder.traverse(set);
+    }
     if (this.floorMat) this.floorMat.color.setScalar(this.light.ambient); // floor tracks ambient only
     // placed tiles are unlit sprites like the floor - tint them by ambient too (and the hover ghost)
     for (const c of this.cells.values()) for (const m of [c.floor, c.rug, ...c.walls, ...c.furniture]) if (m) (m.material as THREE.MeshBasicMaterial).color.setScalar(this.light.ambient);
@@ -1957,6 +2508,17 @@ export class CharacterEngine {
   }
 
   // ---- transport ----
+  /** Scrub the master playhead. Every actor re-poses and the scene re-resolves, so a scrub, a live
+   *  frame and an exported frame all land identically. */
+  seekScene(frame: number) {
+    this.t = Math.max(0, Math.min(this.sceneFrameCount(), frame)) / this.fps;
+    this.poseAllActors();
+    this.solveScene();
+    this.onSceneFrame?.(this.t * this.fps, this.sceneFrameCount());
+  }
+  sceneFrame() { return this.t * this.fps; }
+  setSceneFps(n: number) { this.fps = Math.max(1, Math.min(120, Math.round(n))); for (const a of this.actors) a.spanSecCache = null; }
+  setSceneFrames(n: number | null) { this.sceneFramesOverride = n == null ? null : Math.max(2, Math.round(n)); }
   seek(frac: number) {
     const posing = this.editMode || this.previewActive(); // an edit riding normal playback (edit mode exited) must still re-pose each seek, so exports match the editor - not just while the pose editor is open
     const [lo, hi] = this.clipTickRange(), se = this.scaledEnd(), dur = this.rigs.duration();
@@ -1982,14 +2544,21 @@ export class CharacterEngine {
   seekClipEdge(end: boolean) { const [lo, hi] = this.clipTickRange(); this.pausePlayback(); this.seekTick(end ? hi : lo); }
   getTime() { return this.rigs.time(); }
   getDuration() { return this.rigs.duration(); }
-  setLoop(on: boolean) { this.looping = on; this.rigs.setLoop(on); if (on && this.finished) this.replay(); } // turning loop back on revives a stopped clip
+  setLoop(on: boolean) { for (const a of this.actors) { a.clipLoop = on; a.rigs.setLoop(on); } if (on && this.finished) this.replay(); } // turning loop back on revives a stopped clip
   /** Rewind to the first frame and play again (one-shot or looping). */
-  replay() { this.finished = false; this.holdTick = null; this.rigs.restart(); this.playing = true; this.onPlaying?.(true); }
+  replay() { this.t = 0; for (const a of this.actors) { a.finished = false; a.holdTick = null; a.rigs.restart(); } this.playing = true; this.poseAllActors(); this.solveScene(); this.onPlaying?.(true); }
   setSpeed(s: number) { this.speed = s; }
 
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    for (const a of this.actors) {
+      for (const kind of [...new Set(a.rigs.rigs.map((r) => r.kind))]) a.rigs.removeKind(kind);
+      a.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+      this.scene.remove(a.root);
+    }
+    for (const l of this.pathLines.values()) { this.scene.remove(l); l.geometry.dispose(); }
+    this.pathLines.clear();
     this.orbit.dispose();
     this.renderer.dispose();
   }
@@ -2087,9 +2656,9 @@ export class CharacterEngine {
     root.updateMatrixWorld(true);
     const box = this.measureBodyBounds()!;
     const c = box.getCenter(new THREE.Vector3());
-    if (!hadBody) {
+    if (!hadBody && this.actors.length === 1) { // only the first survivor in the scene claims the camera
       const s = box.getSize(new THREE.Vector3());
-      this.orbit.setTarget(new THREE.Vector3(0, c.y, 0));
+      this.orbit.setTarget(new THREE.Vector3(c.x, c.y, c.z));
       this.orbit.state.radius = Math.max(s.y, 1) * 1.9;
       this.orbit.apply();
     }
@@ -2148,7 +2717,9 @@ export class CharacterEngine {
     }
     if (hasClip) { this.rigs.setTime(saved); body.root.updateMatrixWorld(true); }
     if (!Number.isFinite(minY)) return;
-    this.rigs.setGroundOffset(this.rigs.groundOffset - minY); // lowest skinned point -> y=0
+    // skinnedMinY measures WORLD y, which now composes the actor root. That root only ever carries a Y
+    // translation and a Y rotation, so subtracting its y recovers the actor-local sole exactly.
+    this.rigs.setGroundOffset(this.rigs.groundOffset - (minY - this.active.root.position.y)); // sole -> actor-local y=0
   }
 
   /** Re-measure the body's box (what the camera presets and recenter frame from). Null with no body. */
@@ -2179,6 +2750,7 @@ export class CharacterEngine {
     this.charScale = s;
     this.rigs.setScale(s);
     this.shadow?.scale.setScalar(s);
+    this.active.ring?.scale.setScalar(s);
     this.applyHeldScales();
     // Re-ground in closed form instead of re-running groundToClip, which rescans every skinned vertex
     // over ten clip samples and would do it on every tick of a dragged slider. The rig root scales
@@ -2217,6 +2789,7 @@ export class CharacterEngine {
   }
 
   async playClip(clip: Clip) {
+    this.active.spanSecCache = null;
     this.syncCurrentToProject(); // stash the outgoing clip's edits so switching clips never loses them
     if (this.editMode) this.exitEditMode(); // picking a new clip drops any in-progress edit
     // Put the bones back on the outgoing clip's clean pose before binding the new one. The mixer only
@@ -2232,7 +2805,7 @@ export class CharacterEngine {
     const r = await resolveClip(this.ctx, clip);
     if (r.error) throw new Error(r.error);
     this.editText = clip.format === 'x' && r.src ? new TextDecoder().decode(r.src) : null; // kept for the pose editor
-    this.framesCache = null;
+    this.framesCache = null; this.active.spanSecCache = null;
     this.editClipName = clip.name;
     this.editClipKey = clip.rel || clip.name; this.currentClip = clip;
     const saved = this.project.get(this.editClipKey); // restore any prior edits for this clip
@@ -2276,13 +2849,31 @@ export class CharacterEngine {
     this.captureBoneBase();
     this.applyBoneOverrides();
     this.setupOverlay(true);
+    this.editActor = this.active;
     this.updateBoneHighlight();
     this.onEditState?.({ active: true, clip: this.editClipName, editable: true, bones: this.handleList().map((h) => h.bone) });
+  }
+  /** Switch pose editing to another survivor without leaving edit mode: its own bone edits are intact,
+   *  since every actor owns its own project. Called when a click lands on another body (pointerdown 3b). */
+  private retargetEditTo(a: Actor) {
+    this.setupOverlay(false);
+    this.hoverBone = null; this.drag = null; this.dragBefore = null;
+    if (!a.editText) { this.editMode = false; this.editActor = null; return; } // that survivor has no editable clip loaded
+    this.buildBoneMap();
+    if (this.boneBase.size) this.restoreBase();
+    this.rigs.setTime(this.rigs.time());
+    this.propClipRel.clear();
+    this.captureBoneBase();
+    this.applyBoneOverrides();
+    this.setupOverlay(true);
+    this.editActor = a;
+    this.updateBoneHighlight();
   }
   exitEditMode() {
     if (!this.editMode) return;
     if (this.boneModal) { this.boneModal = null; this.orbit.enabled = true; this.dragBefore = null; this.onModalChange?.(null); } // drop any in-progress modal
     this.editMode = false;
+    this.editActor = null;
     this.setupOverlay(false);
     this.hoverBone = null; this.drag = null; this.renderer.domElement.style.cursor = '';
     if (this.marquee?.bones) { this.marquee = null; this.onMarquee?.(null); this.orbit.enabled = true; } // a node box-select in flight: drop it, don't leave it to the prop path
@@ -2454,7 +3045,7 @@ export class CharacterEngine {
     }
     this.posePropFollow(); // updates the world matrices itself (start + after posing props)
     this.syncEditRigsToBody();
-    this.updateBoneHighlight();
+    if (!this.editActor || this.editActor === this.active) this.updateBoneHighlight(); // the overlay tracks one survivor only
   }
   /** In edit mode the body is posed directly (clip + overrides), but the clothing/hair rigs each play the clip
    *  on their OWN skeleton and never see the overrides. Mirror the posed body bones onto them by name so a
@@ -2810,7 +3401,7 @@ export class CharacterEngine {
    *  has the override on its bones (the preview path stops running, so nothing puts them back), and a
    *  clip that GAINED them may never have had a bone map built at all. */
   private refreshCurrentPose() {
-    this.framesCache = null; this.holdTick = null; // lengthScale / clipEnd may have moved with the edits
+    this.framesCache = null; this.active.spanSecCache = null; this.holdTick = null; // lengthScale / clipEnd may have moved with the edits
     if (this.editMode) { this.applyBoneOverrides(); return; }
     if (this.clipHasBoneEdits()) {
       if (!this.bodyBones.size) this.buildBoneMap();
@@ -2911,7 +3502,7 @@ export class CharacterEngine {
   setClipEnd(tick: number | null) {
     if (tick == null) this.clipEnd = null;
     else { const [lo] = this.origTickRange(), frames = this.clipFramesUnfiltered(); const minEnd = frames.length > 1 ? frames[1] : lo + 1; this.clipEnd = Math.max(minEnd, Math.round(tick)); }
-    this.holdTick = null; this.framesCache = null; // the range changed - re-derive the playhead + frame grid
+    this.holdTick = null; this.framesCache = null; this.active.spanSecCache = null; // the range changed - re-derive the playhead + frame grid
     if (this.editMode) this.applyBoneOverrides();
     this.onBoneEdit?.();
   }
@@ -2920,7 +3511,7 @@ export class CharacterEngine {
   setLengthScale(s: number) {
     const ns = Math.max(0.1, Math.min(8, +s.toFixed(3))), ratio = ns / this.lengthScale, [lo] = this.origTickRange();
     this.lengthScale = ns; // set first so snapTick uses the new frame grid
-    this.holdTick = null; this.framesCache = null; // the range changed - re-derive the playhead + frame grid
+    this.holdTick = null; this.framesCache = null; this.active.spanSecCache = null; // the range changed - re-derive the playhead + frame grid
     if (ratio !== 1) { for (const list of this.boneKeys.values()) { for (const k of list) k.tick = this.snapTick(Math.round(lo + (k.tick - lo) * ratio)); const seen = new Set<number>(); const dedup = list.filter((k) => !seen.has(k.tick) && seen.add(k.tick)); list.length = 0; list.push(...dedup.sort((a, b) => a.tick - b.tick)); } }
     if (this.editMode) this.applyBoneOverrides();
     this.onBoneEdit?.();

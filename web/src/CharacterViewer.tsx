@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
 import { SLOTS, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
-import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave } from './render/character-engine';
+import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo } from './render/character-engine';
 import { Dopesheet, keyId, parseKeySel } from './Dopesheet';
 import { usePoseEditor, type PoseData } from './usePoseEditor';
 import { PoseEditorPanel } from './PoseEditorPanel';
+import { ModelPanel } from './ModelPanel';
 import { AnimEditsModal } from './AnimEditsModal';
 import { AnimExportModal } from './AnimExportModal';
 import { WorklistModal } from './WorklistModal';
@@ -169,6 +170,9 @@ type Tab = 'animate' | 'clothing' | 'held' | 'character' | 'build' | 'export';
 type FavKind = 'clothing' | 'held' | 'hair' | 'beard';
 type ExportOpts = { pngRes: number; gifRes: number; gifColors: number; gifFps: number; mp4Res: number; mp4Fps: number; mp4Codec: VideoCodec; mp4Quality: VideoQuality };
 type Light = { ambient: number; keyBright: number; kx: number; ky: number; kz: number };
+// The React-side look of one survivor. Nothing here drives an engine effect: the setters push to the
+// engine imperatively, so swapping these on an actor switch is a display sync, never a reload.
+type LookMirror = { gender: 'male' | 'female'; skin: string; charScale: number; heldWorldSize: boolean; hairSel: string; beardSel: string; hairColor: string; beardColor: string; currentClipId: string | null };
 type ScenePreset = { bg: BgConfig; turntable: boolean; camPreset: CamPreset; studioAspect: number | null; facing: number | null; floor: string | null; light: Light; grid: boolean; shadow: boolean };
 type CharPreset = {
   name: string; gender: 'male' | 'female'; skin: string; thumb?: string; // thumb = data-URL preview
@@ -525,6 +529,16 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   type PropRec = { item: string; variant: string; mesh: string | null; hasModelBlock: boolean; displayCategory?: string; textureName: string | null; scale: number };
   const [buildTab, setBuildTab] = useState<'2d' | '3d'>('2d'); // Build sub-tab: 2D tile builder vs 3D-props browser
   const [inspectorOpen, setInspectorOpen] = useState(false);   // selected-prop controls popover (anchored to the Props button)
+  const [actors, setActors] = useState<ActorInfo[]>([]);       // the cast, mirrored from the engine
+  const [activeId, setActiveId] = useState('a1');              // sticky active survivor: every tab targets it
+  const [sceneSel, setSceneSel] = useState<{ actors: string[]; props: number }>({ actors: [], props: 0 });
+  const [modelOpen, setModelOpen] = useState(false);
+  // Per-survivor look mirrors. These states drive no engine effect on their own (the setters push
+  // imperatively), so switching survivors is a pure display swap, not a reload.
+  const lookByActor = useRef(new Map<string, LookMirror>());
+  const buildPresetRef = useRef<((name: string) => CharPreset) | null>(null);
+  const loadedSig = useRef(new Map<string, string>());         // actorId -> the body signature already loaded for it
+  const prevActiveRef = useRef('a1');
   const [propMore, setPropMore] = useState(false);             // mobile prop sheet: reveal texture + attachments
   const propRecords = useMemo<PropRec[]>(() => { try { return (parseMod(index as never).records as PropRec[]).filter((r) => r.variant === 'base' && !!r.mesh && r.hasModelBlock); } catch { return []; } }, [index]);
   // Browser = every held item / weapon (their 3D model, categorised by held group) UNION the world-object props,
@@ -659,8 +673,8 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const pickPiece = (name: string) => { setSelectedTile(name); }; // stay put; the picker is always in reach
   // R / Shift+R step through the open set's pieces; number keys 1-9 jump straight to one. A ref keeps the
   // key handler (registered once) reading the current set/selection without re-binding on every change.
-  const kb = useRef<{ buildMode: 'place' | 'erase'; set: TileSet | null; tile: string | null; hasProp: boolean; tilesActive: boolean; editing: boolean; anim: boolean }>({ buildMode, set: selectedSetObj, tile: selectedTile, hasProp: !!selectedProp, tilesActive: tab === 'build' && buildTab === '2d', editing: editState.active, anim: tab === 'animate' });
-  kb.current = { buildMode, set: selectedSetObj, tile: selectedTile, hasProp: !!selectedProp, tilesActive: tab === 'build' && buildTab === '2d', editing: editState.active, anim: tab === 'animate' };
+  const kb = useRef<{ buildMode: 'place' | 'erase'; set: TileSet | null; tile: string | null; hasSel: boolean; tilesActive: boolean; editing: boolean; anim: boolean }>({ buildMode, set: selectedSetObj, tile: selectedTile, hasSel: sceneSel.actors.length + sceneSel.props > 0, tilesActive: tab === 'build' && buildTab === '2d', editing: editState.active, anim: tab === 'animate' });
+  kb.current = { buildMode, set: selectedSetObj, tile: selectedTile, hasSel: sceneSel.actors.length + sceneSel.props > 0, tilesActive: tab === 'build' && buildTab === '2d', editing: editState.active, anim: tab === 'animate' };
   const cyclePiece = (dir: number) => {
     const s = kb.current.set; if (!s || s.pieces.length < 2) return;
     const i = s.pieces.findIndex((p) => p.tile.name === kb.current.tile); const n = s.pieces.length;
@@ -706,7 +720,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
       const eng = engineRef.current; if (!eng) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      const hasProp = kb.current.hasProp, tiles = kb.current.tilesActive, editing = kb.current.editing;
+      const hasSel = kb.current.hasSel, tiles = kb.current.tilesActive, editing = kb.current.editing;
       const kbd = settingsRef.current.keys; // user-configurable binds
       // Clip transport (animate tab or pose editor): space play/pause, arrows step a frame, shift+arrows to the ends.
       if ((kb.current.anim || editing) && !eng.boneModalActive()) {
@@ -716,17 +730,17 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         if (matchBind(e, kbd.stepPrev)) { e.preventDefault(); eng.stepFrame(-1); return; }
         if (matchBind(e, kbd.stepNext)) { e.preventDefault(); eng.stepFrame(1); return; }
       }
-      if (!hasProp && !tiles && !editing) return; // no build/edit context: leave the remaining keys alone
+      if (!hasSel && !tiles && !editing) return; // no build/edit context: leave the remaining keys alone
       // Deselect / cancel: clear a keyframe selection first, else drop a modal transform / placement.
-      if (matchBind(e, kbd.deselect)) { if (eng.boneModalActive()) { e.preventDefault(); eng.cancelBoneModal(); return; } if (editing && keySelRef.current.size) { e.preventDefault(); setKeySel(new Set()); return; } eng.modalCancel(); eng.cancelPropPlacement(); return; }
+      if (matchBind(e, kbd.deselect)) { if (eng.boneModalActive()) { e.preventDefault(); eng.cancelBoneModal(); return; } if (editing && keySelRef.current.size) { e.preventDefault(); setKeySel(new Set()); return; } eng.modalCancel(); eng.cancelPropPlacement(); eng.clearSelection(); return; } // never clears the ACTIVE survivor, only the transform selection
       // Delete: selected keyframes, else the selected prop. Backspace stays an alias while Delete is the default bind.
       if (matchBind(e, kbd.delete) || (kbd.delete?.key === 'Delete' && e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey)) {
         if (editing && keySelRef.current.size) { e.preventDefault(); eng.deleteKeys(parseKeySel(keySelRef.current)); setKeySel(new Set()); setBoneTick((t) => t + 1); return; }
-        if (hasProp) { e.preventDefault(); eng.deleteSelectedProp(); return; }
+        if (hasSel) { e.preventDefault(); eng.deleteSelectedProp(); return; }
         return;
       }
       if (editing && matchBind(e, kbd.savePose)) { e.preventDefault(); quickSaveRef.current(); return; } // save the current pose
-      if (hasProp && matchBind(e, kbd.duplicate)) { e.preventDefault(); eng.duplicateSelectedProp(); return; } // duplicate selected prop
+      if (hasSel && matchBind(e, kbd.duplicate)) { e.preventDefault(); eng.duplicateSelectedProp(); return; } // duplicate selected prop
       if (editing && matchBind(e, kbd.copyKeys) && keySelRef.current.size) { e.preventDefault(); eng.copyKeys(parseKeySel(keySelRef.current)); return; } // copy selected keyframes
       if (editing && matchBind(e, kbd.pasteKeys) && eng.keyClipboardSize()) { e.preventDefault(); const p = eng.pasteKeysAt(eng.currentTick()); setKeySel(new Set(p.map((m) => keyId(m.bone, m.tick)))); setBoneTick((t) => t + 1); return; } // paste at playhead
       if (matchBind(e, kbd.undo)) { e.preventDefault(); eng.undo(); return; }
@@ -743,7 +757,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         if (gk === 'g') { e.preventDefault(); eng.startBoneModal('move'); return; }
         if (gk === 'r' && !eng.isDraggingBone()) { e.preventDefault(); eng.startBoneModal('rotate'); return; }
       }
-      if (hasProp) { // a selected prop (any tab): Blender-style G move, R rotate, S scale, X/Y/Z lock axis, Enter confirm
+      if (hasSel) { // a selected model or prop (any tab): Blender-style G move, R rotate, S scale, X/Y/Z lock axis, Enter confirm
         if (e.key === 'Enter') { e.preventDefault(); eng.modalConfirm(); return; }
         const gk = e.key.toLowerCase();
         if (gk === 'g') { e.preventDefault(); eng.startModalTransform('move'); return; }
@@ -791,6 +805,10 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     eng.onViewfinder = setViewfinder; // studio letterbox rect (CSS px)
     eng.onHistory = (u, r) => { setCanUndo(u); setCanRedo(r); }; // enable/disable undo+redo affordances
     eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) setDrawerOpen(false); else setInspectorOpen(true); setSceneOpen(false); setEquipOpen(false); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
+    eng.onActors = (list, id) => { setActors(list); setActiveId(id); };
+    eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length) { setModelOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); } };
+    eng.onActorWarn = (m) => setNowPlaying(m);
+    eng.onDuplicateActor = (srcId) => { void addSurvivorRef.current?.('duplicate', undefined, srcId); };
     eng.onMarquee = (r) => setMarqueeRect(r); // shift-drag box: draw it over the canvas
     eng.onTwist = (info) => setTwistInfo(info); // scroll-rotate: show the live angle + active axis over the bone
     eng.onEditState = (s) => { setEditState(s); setEditOpen(s.active); if (s.active) { setSaveAsName(s.clip ? s.clip + '_Edited' : ''); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); } else { setSelectedBones([]); setBoneSearch(''); } };
@@ -804,6 +822,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     eng.onModalChange = setModalLabel; // Blender-style modal-transform status ("Move X")
     eng.setPropMode(true); // prop clicks enabled on every tab (the engine yields to an active tile brush)
     engineRef.current = eng;
+    eng.refreshActors();
     const applyEngineSettings = (st: Settings) => { eng.setCameraControls(st.camera); eng.setNodeStyle({ scale: st.nodes.scale, opacity: st.nodes.opacity, selectedOpacity: st.nodes.selectedOpacity, colors: Object.fromEntries(Object.entries(st.nodes.colors).map(([k, v]) => [k, hexToInt(v)])) }); };
     applyEngineSettings(getSettings());
     const unsubSettings = subscribeSettings(applyEngineSettings); // live camera-control + node-style updates from the settings modal
@@ -831,11 +850,28 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   // On mobile, keep the whole body auto-framed as the canvas/layout/device-mode changes (until the user
   // adjusts the camera or picks a preset). Off on desktop. Re-applies when the form factor flips.
   useEffect(() => { engineRef.current?.setAutoFrame(isMobile); }, [isMobile]);
+  // Active survivor changed: stash the outgoing look and restore the incoming one.
+  useEffect(() => {
+    const prev = prevActiveRef.current;
+    if (prev === activeId) return;
+    lookByActor.current.set(prev, { gender, skin, charScale, heldWorldSize, hairSel, beardSel, hairColor, beardColor, currentClipId });
+    prevActiveRef.current = activeId;
+    const n = lookByActor.current.get(activeId);
+    if (!n) return;   // a brand new survivor keeps the defaults its body load will apply
+    setGender(n.gender); setSkin(n.skin); setCharScale(n.charScale); setHeldWorldSize(n.heldWorldSize);
+    setHairSel(n.hairSel); setBeardSel(n.beardSel); setHairColor(n.hairColor); setBeardColor(n.beardColor);
+    setCurrentClipId(n.currentClipId);
+    setEquipTick((t) => t + 1);
+  }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const eng = engineRef.current; if (!eng) return;
+      // One signature per survivor: switching back to one already loaded must not reload it (which
+      // would clear its body attachments and reset its skin through the fresh-gender branch below).
+      const sig = `${gender}|${bodySourceId ?? ''}|${idleClip?.id ?? ''}`;
+      if (loadedSig.current.get(activeId) === sig && eng.activeHasBody() && !pendingImportRef.current && !pendingPresetRef.current) return;
       setStatus('loading body…');
       try {
         // a picked body-model source (a body mod that replaced the default) - discover it fresh for the
@@ -857,7 +893,8 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         else if (initedGenderRef.current !== gender) setSkin((SKIN_TONES as Record<string, string[]>)[gender][0]); // fresh gender -> default tone
         // (same gender re-run, e.g. when the idle clip finishes loading, leaves the current look alone)
         initedGenderRef.current = gender; bootedRef.current = true;
-        if (!startedRef.current && idleClip) {
+        loadedSig.current.set(activeId, sig);
+        if ((!startedRef.current || !eng.activeHasClip()) && idleClip) { // every survivor needs a clip of its own
           startedRef.current = true;
           try { await eng.playClip(idleClip); setPlaying(true); setCurrentClipId(idleClip.id); setEditState({ active: false, clip: idleClip.name, editable: !!eng.canEditClip(), bones: [] }); } catch { /* non-fatal */ }
         }
@@ -867,7 +904,23 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
       } catch (e) { if (!cancelled) setStatus('body error: ' + (e instanceof Error ? e.message : String(e))); }
     })();
     return () => { cancelled = true; };
-  }, [gender, idleClip, bodySourceId]);
+  }, [gender, idleClip, bodySourceId, activeId]);
+
+  // Add a survivor. A duplicate or a saved preset rides pendingPresetRef, which the body-load effect
+  // already consumes: the same path loading a preset has always taken.
+  const addSurvivor = async (kind: 'blank' | 'preset' | 'duplicate', presetName?: string, srcId?: string) => {
+    const eng = engineRef.current; if (!eng) return;
+    const src = srcId ?? activeId;
+    let preset: CharPreset | null = null;
+    if (kind === 'duplicate') { if (src !== activeId) eng.setActiveActorId(src); preset = buildPresetRef.current?.(eng.actorById(src)?.name + ' copy') ?? null; }
+    else if (kind === 'preset' && presetName) preset = presets[presetName] ?? null;
+    const before = eng.activeActorId();
+    const a = eng.addActor(preset?.name);
+    if (kind === 'duplicate') eng.copyPlacement(before, a.id);
+    if (preset) { pendingPresetRef.current = preset; setGender(preset.gender); }
+    setModelOpen(true);
+  };
+  const addSurvivorRef = useRef(addSurvivor); addSurvivorRef.current = addSurvivor;
 
   async function guard(fn: () => Promise<unknown>) {
     try { await fn(); } catch (e) { setNowPlaying('error: ' + (e instanceof Error ? e.message : String(e))); }
@@ -1190,6 +1243,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     tiles: engineRef.current?.tilesState() ?? [],
     scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow },
   });
+  buildPresetRef.current = buildPreset;
   // Front-35mm portrait snapshot of the current character (facing the camera), for the preset card.
   // Switch which body model to use (Vanilla vs a body mod's). Capture the current look first so the
   // body-reload effect re-applies clothing/held/attachments/skin onto the freshly-loaded body.
@@ -1651,20 +1705,27 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         </div>
         <div style={{ position: 'absolute', right: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <button className="secondary" title="Equipped items" aria-label="Equipped items" onClick={() => { setEquipOpen((v) => !v); setSceneOpen(false); setInspectorOpen(false); setEditOpen(false); }}
+            <button className="secondary" title="Equipped items" aria-label="Equipped items" onClick={() => { setEquipOpen((v) => !v); setSceneOpen(false); setInspectorOpen(false); setEditOpen(false); setModelOpen(false); }}
               style={{ position: 'relative', borderRadius: 6, padding: isMobile ? 0 : '7px 12px', width: isMobile ? 36 : undefined, height: isMobile ? 36 : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: equipOpen ? 'var(--accent)' : 'var(--panel)', color: equipOpen ? '#fff' : 'var(--text)' }}>
               {isMobile ? (<><ShirtIcon />{(equipList.length + bodyEquip.length) > 0 && <span style={{ position: 'absolute', top: -6, right: -6, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 999, background: 'var(--accent)', color: '#fff', fontSize: 10.5, fontWeight: 700, display: 'grid', placeItems: 'center', border: '1.5px solid #0e0e13' }}>{equipList.length + bodyEquip.length}</span>}</>) : `Equipped${(equipList.length + bodyEquip.length) ? ` (${equipList.length + bodyEquip.length})` : ''}`}
             </button>
-            <button data-tour="scenebtn" className="secondary" title="Scene, lighting & floor" aria-label="Scene, lighting and floor" onClick={() => { setSceneOpen((v) => !v); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); }}
+            <button data-tour="scenebtn" className="secondary" title="Scene, lighting & floor" aria-label="Scene, lighting and floor" onClick={() => { setSceneOpen((v) => !v); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); setModelOpen(false); }}
               style={{ borderRadius: 6, padding: isMobile ? 0 : '7px 12px', width: isMobile ? 36 : undefined, height: isMobile ? 36 : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: sceneOpen ? 'var(--accent)' : 'var(--panel)', color: sceneOpen ? '#fff' : 'var(--text)' }}>
               {isMobile ? <SunIcon /> : 'Scene'}
             </button>
             {!isMobile && (
-              <button title="Pose editor - edit the current animation and browse clips" aria-label="Pose editor" onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active && editOpen) { e.exitEditMode(); return; } if (editState.active) { setEditOpen(true); return; } setTab('animate'); setDrawerOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); if (editState.editable) { e.enterEditMode(); setEditOpen(true); } }}
+              <button title="Pose editor - edit the current animation and browse clips" aria-label="Pose editor" onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active && editOpen) { e.exitEditMode(); return; } if (editState.active) { setEditOpen(true); return; } setTab('animate'); setDrawerOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setModelOpen(false); if (editState.editable) { e.enterEditMode(); setEditOpen(true); } }}
                 style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: `1px solid ${editState.active ? 'var(--accent)' : 'var(--line)'}`, background: editState.active ? 'var(--accent)' : 'var(--panel)', color: editState.active ? '#fff' : 'var(--text)' }}>Pose</button>
             )}
+            {!isMobile && (
+              <button title="Survivors in the scene: move, stick to the floor, follow another" aria-label="Model panel"
+                onClick={() => { setModelOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); }}
+                style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: modelOpen ? 'var(--accent)' : 'var(--panel)', color: modelOpen ? '#fff' : 'var(--text)' }}>
+                {actors.length > 1 ? `Models (${actors.length})` : 'Model'}
+              </button>
+            )}
             {selectedProp && !isMobile && (
-              <button title="Selected prop controls" aria-label="Selected prop controls" onClick={() => { setInspectorOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setEditOpen(false); }}
+              <button title="Selected prop controls" aria-label="Selected prop controls" onClick={() => { setInspectorOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setEditOpen(false); setModelOpen(false); }}
                 style={{ borderRadius: 6, padding: isMobile ? 0 : '7px 12px', width: isMobile ? 36 : undefined, height: isMobile ? 36 : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: inspectorOpen ? 'var(--accent)' : 'var(--panel)', color: inspectorOpen ? '#fff' : 'var(--text)' }}>
                 {isMobile ? <BoxIcon /> : (selectedProp.count > 1 ? `Props (${selectedProp.count})` : 'Prop')}
               </button>
@@ -1697,6 +1758,11 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
             </div>
           )}
         </div>
+        {modelOpen && !isMobile && (
+          <ModelPanel engine={engineRef.current} actors={actors} activeId={activeId} selActors={sceneSel.actors} selProps={sceneSel.props}
+            isMobile={isMobile} bottomBarH={bottomBarH} boneTick={boneTick} presetNames={Object.keys(presets)}
+            onAdd={(kind, name) => { void addSurvivor(kind, name); }} bump={() => setBoneTick((t) => t + 1)} onClose={() => setModelOpen(false)} />
+        )}
         {equipOpen && (
           <div data-tour="equipmenu" style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, width: isMobile ? 'min(340px, calc(100% - 12px))' : 264, maxHeight: isMobile ? '76%' : '68%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: isMobile ? 10 : 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>

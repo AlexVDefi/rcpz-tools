@@ -6,7 +6,7 @@ import type { NormalisedClip } from './anim';
 interface Rig { kind: string; root: THREE.Object3D; mixer: THREE.AnimationMixer | null; action: THREE.AnimationAction | null; }
 
 export class RigSet {
-  scene: THREE.Scene;
+  scene: THREE.Object3D;  // an actor's root group, or a bare Scene for the single-rig preview renderers
   rigs: Rig[] = [];
   clip: NormalisedClip | null = null;
   loop = true;
@@ -14,7 +14,7 @@ export class RigSet {
   groundOffset = 0; // vertical shift applied to every rig so the feet rest on y=0
   scale = 1; // uniform size of the whole character, matching the game's FinalScale render uniform
 
-  constructor(scene: THREE.Scene) { this.scene = scene; }
+  constructor(scene: THREE.Object3D) { this.scene = scene; }
 
   add(kind: string, root: THREE.Object3D): Rig {
     root.rotation.x = this.clip ? this.clip.rootRotationX : 0;
