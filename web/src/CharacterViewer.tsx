@@ -883,12 +883,13 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         initedGenderRef.current = gender; bootedRef.current = true;
         loadedSig.current.set(activeId, sig);
         bodyWaiters.current.splice(0).forEach((f) => f());
-        // The rest of a saved cast loads one at a time, each waiting on this same effect.
-        if (!sceneRestoredRef.current) { sceneRestoredRef.current = true; const d = bootScene.current; if (d) void restoreRef.current(d); }
         if ((!startedRef.current || !eng.activeHasClip()) && idleClip) { // every survivor needs a clip of its own
           startedRef.current = true;
           try { await eng.playClip(idleClip); setPlaying(true); setCurrentClipId(idleClip.id); setEditState({ active: false, clip: idleClip.name, editable: !!eng.canEditClip(), bones: [] }); } catch { /* non-fatal */ }
         }
+        // Only once this survivor is fully set up: the restore adds the next one and makes it active,
+        // so starting it any earlier hands this one's clip to its successor.
+        if (!sceneRestoredRef.current) { sceneRestoredRef.current = true; const d = bootScene.current; if (d && d.characters.length > 1) void restoreRef.current(d); }
         // Frame the POSED character on mobile: wait two frames so the idle clip's pose is actually
         // applied (the silhouette fit measures the rendered body, not the un-posed bind geometry).
         if (isMobileRef.current) requestAnimationFrame(() => requestAnimationFrame(() => { if (!cancelled) engineRef.current?.frameToBody(); }));

@@ -243,6 +243,8 @@ export class CharacterEngine {
   actors: Actor[] = [];
   active: Actor;                       // the sticky active survivor: every UI-facing method below targets it
   private actorSeq = 0;
+  private loadDepth = 0;                // > 0 while a body or clip is loading
+  private pendingActive: Actor | null = null; // a switch asked for during a load, applied when it settles
   // The whole single-character surface of this class reads through the active actor. Per-frame work that
   // must touch every actor wraps itself in withActor(), so no method needs an explicit actor argument.
   private get rigs() { return this.active.rigs; }
@@ -289,6 +291,18 @@ export class CharacterEngine {
   private withActor<T>(a: Actor, fn: () => T): T {
     const prev = this.active; this.active = a;
     try { return fn(); } finally { this.active = prev; }
+  }
+  /** withActor for a body that awaits. The survivor stays active across every await, so a load cannot
+   *  have its writes redirected part way, and a switch asked for meanwhile is applied once it settles
+   *  rather than landing half of the load on the wrong survivor. */
+  private async withActorAsync<T>(a: Actor, fn: () => Promise<T>): Promise<T> {
+    const prev = this.active;
+    this.active = a; this.loadDepth++;
+    try { return await fn(); } finally {
+      this.loadDepth--;
+      if (this.loadDepth === 0 && this.pendingActive) { const n = this.pendingActive; this.pendingActive = null; this.active = prev; this.setActiveActor(n); }
+      else this.active = this.actors.includes(prev) ? prev : a;
+    }
   }
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -1575,7 +1589,10 @@ export class CharacterEngine {
   private _followM = new THREE.Matrix4();
   private boneByName(name: string, actor?: Actor): THREE.Object3D | null {
     const act = actor ?? this.active;
-    return act.bodyBones.get(name) ?? act.bodyMeshes[0]?.skeleton?.bones.find((b) => b.name === name) ?? null;
+    // The bone map is only built once a survivor is posed, and prop bones are plain nodes rather than
+    // skin joints, so fall back to its own rig subtree rather than to whoever happens to be active.
+    return act.bodyBones.get(name) ?? act.bodyMeshes[0]?.skeleton?.bones.find((b) => b.name === name)
+      ?? act.bodyRoot()?.getObjectByName(name) ?? null;
   }
   actorById(id: string | undefined): Actor | null { return id ? (this.actors.find((a) => a.id === id) ?? null) : null; }
   private attachTarget(a: PropAttach): THREE.Object3D | null {
@@ -2246,7 +2263,9 @@ export class CharacterEngine {
     this.emitActors();
   }
   setActiveActor(a: Actor) {
-    if (a === this.active || !this.actors.includes(a)) return;
+    if (!this.actors.includes(a)) return;
+    if (this.loadDepth > 0) { this.pendingActive = a === this.active ? null : a; return; } // a load owns the active slot until it finishes
+    if (a === this.active) return;
     const prev = this.active;
     if (this.editMode || this.withActor(prev, () => this.previewActive())) this.withActor(prev, () => this.restoreBase());
     this.active = a;
@@ -2819,6 +2838,9 @@ export class CharacterEngine {
   uvVerdict(): { score: number; compatible: boolean } | null { return this.uvVerdictVal; }
 
   async loadBody(gender: 'male' | 'female' = this.gender, bodySource?: unknown) {
+    return this.withActorAsync(this.active, () => this.loadBodyInner(gender, bodySource));
+  }
+  private async loadBodyInner(gender: 'male' | 'female', bodySource?: unknown) {
     this.gender = gender;
     const body = await resolveBody(this.ctx, { gender, bodySource, textureSource: this.textureSource });
     this.currentBody = { skinTexture: body.skinTexture };
@@ -2978,6 +3000,9 @@ export class CharacterEngine {
   }
 
   async playClip(clip: Clip) {
+    return this.withActorAsync(this.active, () => this.playClipInner(clip));
+  }
+  private async playClipInner(clip: Clip) {
     this.active.spanSecCache = null;
     this.syncCurrentToProject(); // stash the outgoing clip's edits so switching clips never loses them
     if (this.editMode) this.exitEditMode(); // picking a new clip drops any in-progress edit
