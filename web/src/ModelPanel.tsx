@@ -123,7 +123,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
                 <select value={fl.bone ?? ''} onChange={(e) => setFollow({ bone: e.target.value || null })} style={selStyle}
                   title="Follow one bone of the target (a hand, for carrying or dragging shots) instead of its root.">
                   <option value="">Whole body</option>
-                  {(eng?.handleList() ?? []).map((h) => <option key={h.bone} value={h.bone}>{h.label}</option>)}
+                  {(eng?.followBoneOptions(fl.target) ?? []).map((h) => <option key={h.bone} value={h.bone}>{h.label}</option>)}
                 </select>
               </div>
               <div style={{ ...secLabel, marginTop: 8 }} title="Measured in the target's own facing, so 'behind' stays behind as it turns.">Offset (target's facing)</div>

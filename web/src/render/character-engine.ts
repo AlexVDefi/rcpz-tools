@@ -593,7 +593,7 @@ export class CharacterEngine {
     if (v.follow !== undefined) a.follow = v.follow ? { targetId: v.follow.target, boneName: v.follow.bone, offset: new THREE.Vector3(...v.follow.offset), lagFrames: v.follow.lag } : null;
     this.followOrder = null;
     a.spanSecCache = null;
-    this.applyActorTransform(a); this.rebuildPathLine(a); this.emitActors();
+    this.applyActorTransform(a); this.solveScene(); this.rebuildPathLine(a); this.emitActors();
   }
   /** Clothing, held items and body attachments of a survivor that is not the active one. */
   lookStateOf(id: string) {
@@ -621,13 +621,16 @@ export class CharacterEngine {
   /** Resolve every actor's world transform for the master playhead: follow, own keys, auto-face, floor.
    *  Runs before updateStickyProps, or a bone-attached prop lags its actor by a frame. */
   private updateSceneTransforms() {
+    // A full updateMatrixWorld walks every bone of every rig, and the renderer does it again a moment
+    // later, so only pay for it when a bone-follow actually needs a leader's posed skeleton.
+    const deepMatrices = this.actors.some((x) => x.follow?.boneName);
     for (const a of this.followOrderCached()) {
       const p = this.actorWorldAt(a, this.t, 0);
       a.root.position.set(p.x, p.y, p.z);
       if (a.autoFace) a.travelYaw = this.travelYawOf(a, this.t);
       this.applyActorYaw(a);
-      a.root.updateMatrixWorld(true); // a chained bone-follower reads this actor's skeleton next
-      if (a.stickToFloor) { a.root.position.y = this.floorYUnder(a); a.root.updateMatrixWorld(true); }
+      if (a.stickToFloor) a.root.position.y = this.floorYUnder(a);
+      if (deepMatrices) a.root.updateMatrixWorld(true); else a.root.updateWorldMatrix(false, false);
       if (a.ring) a.ring.visible = a.visible && this.selection.some((o) => o.kind === 'actor' && o.actor === a);
     }
   }
@@ -1251,7 +1254,7 @@ export class CharacterEngine {
             const dx = g.x - this.dragGround.x, dz = g.z - this.dragGround.z;
             for (const it of this.dragGroup) {
               const np = new THREE.Vector3(it.start.x + dx, it.start.y, it.start.z + dz);
-              if (it.o.kind === 'actor') { this.setObjPos(it.o, np); if (it.o.actor.stickToFloor) { it.o.actor.root.position.y = this.floorYUnder(it.o.actor); it.o.actor.root.updateMatrixWorld(true); } }
+              if (it.o.kind === 'actor') { this.setObjPos(it.o, np, true); if (it.o.actor.stickToFloor) { it.o.actor.root.position.y = this.floorYUnder(it.o.actor); it.o.actor.root.updateMatrixWorld(true); } }
               else { it.o.prop.obj.position.copy(np); this.groundProp(it.o.prop.obj); this.propDragging = it.o.prop.obj; }
             }
           }
@@ -1526,9 +1529,9 @@ export class CharacterEngine {
   /** An actor's authored home position, not root.position: updateSceneTransforms rewrites the root
    *  from this every frame, so a drag that wrote the root would be undone immediately. */
   private objPos(o: SceneObject): THREE.Vector3 { return o.kind === 'actor' ? o.actor.pos : o.prop.obj.position; }
-  private setObjPos(o: SceneObject, v: THREE.Vector3) {
-    if (o.kind === 'actor') { o.actor.pos.copy(v); this.applyActorTransform(o.actor); }
-    else { o.prop.obj.position.copy(v); o.prop.obj.updateMatrixWorld(true); }
+  private setObjPos(o: SceneObject, v: THREE.Vector3, key = false) {
+    if (o.kind === 'actor') { o.actor.pos.copy(v); if (key) this.writeDragPos(o.actor); this.applyActorTransform(o.actor); }
+    else { o.prop.obj.position.copy(v); if (key) this.writePropDragKey(o.prop); o.prop.obj.updateMatrixWorld(true); }
   }
   private applyActorTransform(a: Actor) { a.root.position.copy(a.pos); this.applyActorYaw(a); a.root.updateMatrixWorld(true); }
   private captureObjState(o: SceneObject): ObjState {
@@ -1812,7 +1815,7 @@ export class CharacterEngine {
       const delta = new THREE.Vector3();
       if (!m.axis) { this.setRayClient(cx, cy); const pt = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(m.plane, pt)) return; delta.copy(pt).sub(m.planeStart); }
       else { const u = CharacterEngine.MODAL_AXIS[m.axis]; delta.copy(u).multiplyScalar(this.axisParam(m.pivot, u, cx, cy) - m.axisT0); }
-      for (const it of m.items) this.setObjPos(it.o, new THREE.Vector3().copy(it.startPos).add(delta));
+      for (const it of m.items) this.setObjPos(it.o, new THREE.Vector3().copy(it.startPos).add(delta), true);
     } else if (m.mode === 'rotate') {
       const angle = Math.atan2(cy - m.center.y, cx - m.center.x) - m.startAngle;
       const viewDir = this.camera.getWorldDirection(new THREE.Vector3());
@@ -1823,7 +1826,7 @@ export class CharacterEngine {
       for (const it of m.items) {
         const np = new THREE.Vector3().copy(it.startPos).sub(m.pivot).applyQuaternion(q).add(m.pivot); // orbit around the shared pivot
         // A tipped survivor breaks stick-to-floor and the local-Y ground measure, so an actor takes yaw only.
-        if (it.o.kind === 'actor') { it.o.actor.facing = it.startFacing + yaw; this.setObjPos(it.o, np); }
+        if (it.o.kind === 'actor') { it.o.actor.facing = it.startFacing + yaw; this.setObjPos(it.o, np, true); }
         else { it.o.prop.obj.position.copy(np); it.o.prop.obj.quaternion.copy(q).multiply(it.startQuat); it.o.prop.obj.updateMatrixWorld(true); }
       }
     } else {
@@ -1831,7 +1834,7 @@ export class CharacterEngine {
       const i = m.axis ? this.axisIndex(m.axis) : -1;
       for (const it of m.items) {
         if (it.o.kind === 'actor') { // uniform only: charScale, never the root's scale
-          this.setObjPos(it.o, new THREE.Vector3().copy(it.startPos).sub(m.pivot).multiplyScalar(f).add(m.pivot));
+          this.setObjPos(it.o, new THREE.Vector3().copy(it.startPos).sub(m.pivot).multiplyScalar(f).add(m.pivot), true);
           const act = it.o.actor; this.withActor(act, () => this.setCharScale(it.startCharScale * f));
           continue;
         }
@@ -1852,13 +1855,14 @@ export class CharacterEngine {
     this.modal = null; this.propDragging = null; this.orbit.enabled = true; if (this.gizmo) this.gizmo.enabled = true;
     for (const it of m.items) if (it.o.kind === 'prop') this.rebakeAttach(it.o.prop); // re-bake offsets for attached props
     this.pushMultiState(m.items.map((it) => ({ o: it.o, before: it.before, after: this.captureObjState(it.o) })));
-    this.refreshSelPrimary(); this.onModalChange?.(null);
+    this.refreshSelPrimary(); this.emitActors(); this.onModalChange?.(null);
   }
   modalCancel() {
     const m = this.modal; if (!m) return;
     this.modal = null; this.propDragging = null; this.orbit.enabled = true; if (this.gizmo) this.gizmo.enabled = true;
     for (const it of m.items) this.applyObjState(it.o, it.before);
     this.refreshSelPrimary(); this.onModalChange?.(null);
+    this.emitActors();
   }
 
   // --- Blender-style modal transform for pose nodes (G move / R rotate, X/Y/Z axis lock) ---
@@ -1956,7 +1960,7 @@ export class CharacterEngine {
       off.copy(it.startPos).sub(g.pivot).multiplyScalar(f).applyQuaternion(q); // scale + rotate the offset about the shared pivot
       const np = new THREE.Vector3().copy(g.pivot).add(off);
       if (it.o.kind === 'actor') {
-        it.o.actor.facing = it.startFacing + yaw; this.setObjPos(it.o, np);
+        it.o.actor.facing = it.startFacing + yaw; this.setObjPos(it.o, np, true);
         const act = it.o.actor; this.withActor(act, () => this.setCharScale(it.startCharScale * f));
         continue;
       }
@@ -1971,7 +1975,7 @@ export class CharacterEngine {
     this.touchGesture = null; this.orbit.enabled = true;
     for (const it of g.items) if (it.o.kind === 'prop') this.rebakeAttach(it.o.prop); // re-bake offsets for attached props
     this.pushMultiState(g.items.map((it) => ({ o: it.o, before: it.before, after: this.captureObjState(it.o) })));
-    this.refreshSelPrimary();
+    this.refreshSelPrimary(); this.emitActors();
   }
   /** Phase-0 helper: drop a prop in a row beside the character (used by the temp calibration buttons). */
   async addProp(glb: Uint8Array, texture: Uint8Array | null, baseScale: number, name: string, subMesh?: string | null): Promise<void> {
@@ -2267,14 +2271,14 @@ export class CharacterEngine {
   setActorPos(id: string, x: number, y: number, z: number) {
     const a = this.actorById(id); if (!a) return;
     if (a.posKeys.length) { this.setPosKey(a, Math.round(this.t * this.fps), new THREE.Vector3(x, y, z)); this.solveScene(); this.emitActors(); return; }
-    a.pos.set(x, y, z); this.applyActorTransform(a); this.emitActors();
+    a.pos.set(x, y, z); this.solveScene(); this.emitActors();
   }
   setActorFacingDeg(id: string, deg: number) {
     const a = this.actorById(id); if (!a) return;
-    a.facing = -deg * Math.PI / 180; this.applyActorTransform(a); this.emitActors();
+    a.facing = -deg * Math.PI / 180; this.solveScene(); this.emitActors();
   }
-  setActorStick(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.stickToFloor = on; this.emitActors(); }
-  setActorAutoFace(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.autoFace = on; this.emitActors(); }
+  setActorStick(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.stickToFloor = on; this.solveScene(); this.emitActors(); }
+  setActorAutoFace(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.autoFace = on; this.solveScene(); this.emitActors(); }
   setActorClipTiming(id: string, start: number, speed: number, loop: boolean) {
     const a = this.actorById(id); if (!a) return;
     a.startOffset = start; a.clipSpeed = Math.max(0.05, speed); a.clipLoop = loop;
@@ -2286,6 +2290,7 @@ export class CharacterEngine {
     const a = this.actorById(id); if (!a) return;
     a.follow = cfg && cfg.target ? { targetId: cfg.target, boneName: cfg.bone, offset: new THREE.Vector3(...cfg.offset), lagFrames: Math.max(0, cfg.lag) } : null;
     this.followOrder = null;
+    this.solveScene(); // resolve where everyone now stands, so the panel reports it rather than last frame
     this.emitActors();
   }
   /** A flat ring under the feet. The prop outline shader has no skinning, so a hull shell on a
@@ -4118,6 +4123,12 @@ export class CharacterEngine {
     for (const h of this.activeHandles()) if (this.bodyBones.has(h.bone) && !seen.has(h.bone)) { seen.add(h.bone); list.push({ bone: h.bone, label: h.label }); }
     for (const p of [...CharacterEngine.PROP_BONES, ...CharacterEngine.FINGER_HANDLES]) if (this.bodyBones.has(p.bone) && !seen.has(p.bone)) { seen.add(p.bone); list.push({ bone: p.bone, label: p.label }); } // props + fingers stay in the list even when their nodes are hidden
     return list;
+  }
+  /** Bones of ANOTHER survivor that a follow constraint can target. Its bone map is only built on
+   *  demand, since nothing else needs it until that survivor is posed. */
+  followBoneOptions(targetId: string): { bone: string; label: string }[] {
+    const a = this.actorById(targetId); if (!a || !a.rigs.bodyRig()) return [];
+    return this.withActor(a, () => { if (!a.bodyBones.size) this.buildBoneMap(); return this.handleList(); });
   }
   isPropBone(name: string): boolean { return CharacterEngine.PROP_BONES.some((p) => p.bone === name); }
   propNodesOn(): boolean { return this.showPropNodes; }
