@@ -1,5 +1,4 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { nativeBridge } from './platform/native-fs';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
@@ -9,22 +8,21 @@ type PoseEditorPanelProps = {
   engine: CharacterEngine | null;
   editState: { clip: string | null; bones: string[] };
   selectedBones: string[];
-  saveAsName: string;
-  setSaveAsName: (v: string) => void;
   boneSearch: string;
   isMobile: boolean;
   bottomBarH: number;
   boneTick: number;         // re-read engine values after each edit
+  onBrowseAnims: () => void; // open the animations browser (bulk node-edit paste)
+  onExport: () => void;      // open the save & bulk-export modal
   bump: () => void;
 };
 
-export function PoseEditorPanel({ pose, engine, editState, selectedBones, saveAsName, setSaveAsName, boneSearch, isMobile, bottomBarH, boneTick, bump }: PoseEditorPanelProps) {
+export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSearch, isMobile, bottomBarH, boneTick, onBrowseAnims, onExport, bump }: PoseEditorPanelProps) {
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
   const [panelCollapsed, setPanelCollapsed] = useState(false); // chevron collapses the panel to just its header
   const [helpOpen, setHelpOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
-  const { collapsed, setCollapsed, posePresets, setPosesOpen, savePose, requestSave, saveOpen, setSaveOpen, saveName, setSaveName, dirty, downloadEditedX, saveToFolder, downloadAllEdited } = pose;
+  const { collapsed, setCollapsed, posePresets, setPosesOpen, savePose, requestSave, saveOpen, setSaveOpen, saveName, setSaveName, dirty } = pose;
   const primary = selectedBones.length ? selectedBones[selectedBones.length - 1] : null;
   const cur = primary && eng ? eng.boneEditOf(primary) : null;
   const edited = new Set(eng?.editedBoneNames() || []);
@@ -32,6 +30,8 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, saveAs
   const savable = edited.size > 0 || retimed;
   const clip = eng?.clipboardSize() ?? 0;
   const editedClips = eng?.editedClips() ?? []; // all clips (this session) that carry edits
+  const copyable = eng?.copyableNodeCount() ?? 0;  // nodes a Copy would take (the selection, else every edited node)
+  const xfer = eng?.nodeXferInfo() ?? null;        // what the cross-clip node clipboard holds
   const bones = editState.bones.filter((b) => b.toLowerCase().includes(boneSearch.toLowerCase()));
   const secLabel: CSSProperties = { fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 4 };
   const setRot = (i: number, v: number) => { if (!primary || !cur) return; const eu = [...cur.euler] as [number, number, number]; eu[i] = v; eng!.setBoneEdit(primary, eu, cur.pos); bump(); };
@@ -64,11 +64,12 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, saveAs
           <IconToggle active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Show prop (hand-attachment) nodes"><IcoSword /></IconToggle>
           <IconToggle active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger & thumb nodes"><IcoHand /></IconToggle>
           <span style={{ flex: 1 }} />
-          <IconAction onClick={() => setExportOpen(true)} title="Save & export the edited animation"><IcoDownload /></IconAction>
+          <IconAction onClick={onExport} title="Save & export animations"><IcoDownload /></IconAction>
           <span style={{ position: 'relative', display: 'inline-flex' }}>
             <IconAction onClick={requestSave} disabled={!savable} title={dirty && savable ? 'Save the current pose (Ctrl+S) - unsaved changes' : 'Save the current pose (Ctrl+S)'}><IcoSave /></IconAction>
             {dirty && savable && <span title="Unsaved pose changes" style={{ position: 'absolute', top: -2, right: -2, width: 7, height: 7, borderRadius: 999, background: '#ffd23f', border: '1px solid #0e0e13', pointerEvents: 'none' }} />}
           </span>
+          <IconAction onClick={onBrowseAnims} title="Browse animations - open another one, or paste copied node edits onto many at once" label={editedClips.length > 1 ? String(editedClips.length) : undefined}><IcoStack /></IconAction>
           <IconAction onClick={() => setPosesOpen(true)} title="Browse saved poses" label={Object.keys(posePresets).length ? String(Object.keys(posePresets).length) : undefined}><IcoBookmark /></IconAction>
         </div>
       )}
@@ -129,6 +130,35 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, saveAs
       ) : (
         <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 8 }}>Click a joint on the character or a bone above to select it. Scrub to pose at a frame.</div>
       )}
+      {eng && (
+        <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 8 }}>
+          {secHead('xfer', 'Reuse on other animations')}
+          {!collapsed.xfer && (<>
+            <button className="secondary" disabled={!copyable} onClick={() => { eng.copyNodeEdits(); bump(); }}
+              title={copyable
+                ? (selectedBones.length ? 'Copy the edits on the selected node(s), ready to paste onto other animations' : 'Copy every edited node on this animation, ready to paste onto other animations')
+                : 'Edit a node first (or select a node that carries an edit)'}
+              style={{ width: '100%', marginTop: 6, padding: '6px 10px', fontSize: 11.5, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: copyable ? 'var(--text)' : 'var(--muted)', cursor: copyable ? 'pointer' : 'default', opacity: copyable ? 1 : 0.55 }}>
+              Copy {selectedBones.length ? 'selected' : 'edited'} node{copyable === 1 ? '' : 's'}{copyable ? ` (${copyable})` : ''}
+            </button>
+            {xfer && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 10.5, color: 'var(--muted)' }}>
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${xfer.nodes.map((n) => n.label).join(', ')} - copied from ${xfer.clip}`}>
+                  <b style={{ color: '#33cc66' }}>{xfer.nodes.map((n) => n.label).join(', ')}</b>{xfer.clip ? ` from ${xfer.clip}` : ''}
+                </span>
+                <span role="button" onClick={() => { eng.clearNodeXfer(); bump(); }} title="Forget the copied edits" style={{ cursor: 'pointer', padding: '0 2px' }}>✕</span>
+              </div>
+            )}
+            <button onClick={onBrowseAnims} title={xfer ? 'Pick the animations to paste these node edits onto' : 'Browse animations - open another one, or bulk-paste node edits'}
+              style={{ width: '100%', marginTop: 7, padding: '7px 10px', fontSize: 11.5, borderRadius: 6, cursor: 'pointer', border: `1px solid ${xfer ? 'var(--accent)' : 'var(--line)'}`, background: xfer ? 'var(--accent)' : 'var(--panel)', color: xfer ? '#fff' : 'var(--text)' }}>
+              {xfer ? 'Paste onto animations…' : 'Browse animations…'}
+            </button>
+            <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
+              Edits are offsets from each animation's own pose, so the same node tweak reads correctly on every clip you paste it onto.
+            </div>
+          </>)}
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, fontSize: 10.5, color: 'var(--muted)' }}>
         <span>{edited.size} bone{edited.size === 1 ? '' : 's'} edited</span>
         {edited.size > 0 && <div style={{ display: 'flex', gap: 6 }}>
@@ -136,27 +166,6 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, saveAs
         </div>}
       </div>
       </>)}
-      {exportOpen && (
-        <ModalShell title="Save & export animation" onClose={() => setExportOpen(false)}>
-          <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 10 }}>Name the AnimationSet so vanilla is never overwritten. Clear the name to overwrite <b>{editState.clip}</b> in place.</div>
-          <input value={saveAsName} onChange={(e) => setSaveAsName(e.target.value)} placeholder={editState.clip || 'AnimationSet name'}
-            style={{ width: '100%', boxSizing: 'border-box', fontSize: 13, padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: '#14141a', color: 'var(--text)' }} />
-          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button disabled={!savable} onClick={() => { downloadEditedX(); setExportOpen(false); }} title={savable ? 'Bake the edits into an .x and download it' : 'Edit a bone or retime the clip first'}
-              style={{ flex: 1, padding: '9px 12px', fontSize: 13, borderRadius: 6, cursor: savable ? 'pointer' : 'default', border: `1px solid ${savable ? 'var(--accent)' : 'var(--line)'}`, background: savable ? 'var(--accent)' : 'var(--panel)', color: savable ? '#fff' : 'var(--muted)' }}>Download .x</button>
-            {!!nativeBridge()?.writeFile && (
-              <button className="secondary" disabled={!savable} onClick={() => { saveToFolder(); setExportOpen(false); }} title="Write the edited .x into a mod folder you pick"
-                style={{ flex: 1, padding: '9px 12px', fontSize: 13, borderRadius: 6, cursor: savable ? 'pointer' : 'default', border: '1px solid var(--line)', background: 'var(--panel)', color: savable ? 'var(--text)' : 'var(--muted)' }}>Save to folder...</button>
-            )}
-          </div>
-          {editedClips.length > 1 && (<>
-            <div style={{ borderTop: '1px solid var(--line)', margin: '14px 0 12px' }} />
-            <button className="secondary" onClick={() => { downloadAllEdited(); setExportOpen(false); }} title="Bake all edited clips to renamed .x and download as a zip"
-              style={{ width: '100%', padding: '9px 12px', fontSize: 13, borderRadius: 6, cursor: 'pointer', border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }}>Download all {editedClips.length} edited clips (.zip)</button>
-            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>Edits persist as you switch clips this session. Each is baked with an _Edited AnimationSet name.</div>
-          </>)}
-        </ModalShell>
-      )}
       {saveOpen && (
         <ModalShell title="Save pose" onClose={() => setSaveOpen(false)}>
           <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 10 }}>Save the current edits as a reusable pose (stored locally). Load it later from the saved poses browser.</div>
@@ -212,11 +221,26 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         </ul>
         <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Handling</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          <li>Shift-click handles (or bones in the list) to select several, then drag one to move them all.</li>
+          <li>Shift-click handles (or bones in the list) to select several, then drag one to move them all. Shift-click a selected handle again to drop it.</li>
+          <li>Shift-drag a box on empty space to add every handle inside it to the selection.</li>
           <li>Click empty space to deselect. Right-click a handle to reset that limb.</li>
           <li>With a node selected, press <b>G</b> to move it or <b>R</b> to rotate it with the mouse, then <b>X</b> / <b>Y</b> / <b>Z</b> to lock the axis. Click or Enter confirms, Esc cancels.</li>
           <li>Scroll while holding a node to rotate it; press R to switch the rotation axis (screen / X / Y / Z).</li>
           <li>Toggle the prop and finger node buttons in the panel to show those handles.</li>
+        </ul>
+        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Reusing an edit on other animations</div>
+        <ul style={{ margin: 0, paddingLeft: 18 }}>
+          <li>Select the nodes you changed and hit <b>Copy selected nodes</b>, then <b>Paste onto animations</b> to pick the targets. With nothing selected, Copy takes every edited node.</li>
+          <li>In that browser, click a row to open that animation and tick rows to paste onto them (shift-click a tick box for a range). The chips under the search jump to every animation sharing a word with the one you copied from &mdash; "Rifle", "Reload".</li>
+          <li><b>Pose offset</b> holds the copied pose for the target's whole length, whatever its timing. <b>Full timeline</b> copies the keyframes instead, stretched onto each target's own length.</li>
+          <li>Edits are offsets from each animation's own pose, so a paste never flattens the target's motion &mdash; it rides on top. Every animation keeps its edits as you switch between them, and <b>Undo</b> reverses the last bulk paste.</li>
+          <li>Export bakes every edited animation at once from the save &amp; export dialog.</li>
+        </ul>
+        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Project</div>
+        <ul style={{ margin: 0, paddingLeft: 18 }}>
+          <li>Every animation you edit is part of one <b>project</b>. It autosaves to this browser a second or so after each change, and is offered back the next time you open the studio.</li>
+          <li>The project bar at the top of the animations browser saves it to a <b>.json</b> file &mdash; back up a session, move it to another machine, or keep variants side by side. Loading one replaces the edits in the session (and is undoable).</li>
+          <li>A project holds edits, not baked animations: export the .x files separately when you want them in a mod.</li>
         </ul>
         <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Hotkeys</div>
         {row('Undo / Redo', `${bindLabel(k.undo)} / ${bindLabel(k.redo)}`)}
@@ -249,4 +273,5 @@ const IcoSword = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="non
 const IcoHand = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V11" /><path d="M10 11V4.5a1.5 1.5 0 0 1 3 0V11" /><path d="M13 11V5.5a1.5 1.5 0 0 1 3 0V12" /><path d="M16 12v-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a5 5 0 0 1-3.6-1.5L4 15.6a1.6 1.6 0 0 1 2.3-2.2L7.5 14" /></svg>;
 const IcoDownload = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M4 20h16" /></svg>;
 const IcoSave = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8" /><path d="M7 3v5h8" /></svg>;
+const IcoStack = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z" /><path d="m3 12.5 9 4.5 9-4.5" /><path d="m3 17 9 4.5L21 17" /></svg>;
 const IcoBookmark = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" /></svg>;

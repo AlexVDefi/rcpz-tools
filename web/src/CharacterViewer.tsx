@@ -5,6 +5,11 @@ import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type 
 import { Dopesheet, keyId, parseKeySel } from './Dopesheet';
 import { usePoseEditor, type PoseData } from './usePoseEditor';
 import { PoseEditorPanel } from './PoseEditorPanel';
+import { AnimEditsModal } from './AnimEditsModal';
+import { AnimExportModal } from './AnimExportModal';
+import { WorklistModal } from './WorklistModal';
+import { STATUS_COLOR, STATUS_LABEL, STATUS_MARK, nextStatus, worklistProgress } from './anim-worklist';
+import { useAnimProject, type AnimProjectApi } from './useAnimProject';
 
 type AttachSlot = { slot: string; options: AttachOption[] };
 import { ThumbnailProvider } from './render/thumbnail-provider';
@@ -167,6 +172,9 @@ type Light = { ambient: number; keyBright: number; kx: number; ky: number; kz: n
 type ScenePreset = { bg: BgConfig; turntable: boolean; camPreset: CamPreset; studioAspect: number | null; facing: number | null; floor: string | null; light: Light; grid: boolean; shadow: boolean };
 type CharPreset = {
   name: string; gender: 'male' | 'female'; skin: string; thumb?: string; // thumb = data-URL preview
+  // Character size (1 = the vanilla adult) and whether held items keep their real size in a scaled
+  // hand. Absent on presets saved before body scale existed, which read back as a normal adult.
+  scale?: number; heldWorldSize?: boolean;
   hair: { sel: string; color: string }; beard: { sel: string; color: string };
   clothing: { name: string; tint: number[] | null; hidden: boolean }[];
   held: { name: string; hand: 'right' | 'left'; hidden: boolean; attachments: { slot: string; option: AttachOption }[] }[];
@@ -198,6 +206,11 @@ const FLOOR_PRESETS: [string, string[]][] = [
   ['Asphalt', P('floors_exterior_street_01', 0, 1, 2, 3, 4, 5, 6, 7, 8)],
   ['Wood', P('floors_interior_tilesandwood_01', 47)],
 ];
+// Named size anchors. The child/teen figures are the height curve child mods build on (a PZ child
+// reads at about three quarters of an adult, a mid-teen at about nine tenths); the slider covers
+// everything between and either side of them.
+const SCALE_PRESETS: [string, number][] = [['Child', 0.75], ['Teen', 0.9], ['Adult', 1]];
+const SCALE_MIN = 0.4, SCALE_MAX = 1.3;
 interface Clip { id: string; name: string; actor: string; format: string; isMod: boolean; rel: string; modName?: string | null }
 interface HairStyle { name: string; model?: string; texture?: string; isMod?: boolean; modName?: string | null }
 interface HairData { hair: { male: HairStyle[]; female: HairStyle[] }; beards: HairStyle[] }
@@ -270,6 +283,10 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const bootChar = useRef<CharPreset | null>(readAutosave());
   const [gender, setGender] = useState<'male' | 'female'>(bootChar.current?.gender || 'male');
   const [skin, setSkin] = useState<string>(bootChar.current?.skin || (SKIN_TONES as Record<string, string[]>)[bootChar.current?.gender || 'male'][0]);
+  // Character size. Seeded from the autosave so a scaled-down character comes back scaled down, and
+  // pushed into the engine through applyCharScale so the two never drift.
+  const [charScale, setCharScale] = useState<number>(bootChar.current?.scale ?? 1);
+  const [heldWorldSize, setHeldWorldSize] = useState<boolean>(bootChar.current?.heldWorldSize ?? true);
   const tones = (SKIN_TONES as Record<string, string[]>)[gender];
   // Zombie ("Zed") body skins, discovered from the assets (vanilla + mods) for the current gender.
   const [zombieSkins, setZombieSkins] = useState<string[]>([]);
@@ -308,6 +325,11 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   };
   const [status, setStatus] = useState('loading body…');
   const [nowPlaying, setNowPlaying] = useState('');
+  const [animBrowser, setAnimBrowser] = useState(false); // animations browser: hop between clips + bulk-paste copied node edits
+  const [worklistOpen, setWorklistOpen] = useState(false); // the clips-to-author list and its progress
+  const [exportOpen, setExportOpen] = useState(false);     // save & bulk-export
+  const [animScope, setAnimScope] = useState<'all' | 'worklist'>('all'); // which set the Animate tab lists
+  const [restoreDismissed, setRestoreDismissed] = useState(false); // hides the restore nag for this session; the offer stays in the animations browser
   const [resetConfirm, setResetConfirm] = useState<{ name: string } | null>(null); // "save edited animation before resetting to idle?" prompt
   const [loadConfirm, setLoadConfirm] = useState<{ clip: Clip; name: string } | null>(null); // "save edits before loading a different animation?" prompt
   const [playing, setPlaying] = useState(true);
@@ -385,6 +407,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
 
   const clips: Clip[] = useMemo(() => listClips(index), [index]);
   const clipItems = useMemo(() => clips.map((c) => ({ ...c, key: c.id, label: c.name, facet: clipCategory(c.name), source: c.modName || 'Vanilla' })), [clips]);
+  const clipNames = useMemo(() => clips.map((c) => c.name), [clips]);
   const [currentClipId, setCurrentClipId] = useState<string | null>(null);
   // Each item's shown label is its translated display name when one is available (else the raw
   // item/model name). `search` keeps the raw name (and mod) matchable so people can still search by
@@ -573,7 +596,27 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const [boneSearch, setBoneSearch] = useState('');
   const [saveAsName, setSaveAsName] = useState('');
   const capturePreview = (): string | undefined => { try { return engineRef.current?.snapshotFront(260, 340, '#1b1d24'); } catch { return undefined; } };
-  const pose = usePoseEditor({ engineRef, editState, saveAsName, clips, capture: capturePreview, bump: () => setBoneTick((t) => t + 1), toast: setNowPlaying });
+  const pose = usePoseEditor({ engineRef, editState, saveAsName, capture: capturePreview, bump: () => setBoneTick((t) => t + 1), toast: setNowPlaying });
+  const animProject = useAnimProject({ engineRef, boneTick, bump: () => setBoneTick((t) => t + 1), toast: setNowPlaying });
+
+  // Animation-browsing state read back out of the engine after every edit: which clips carry edits,
+  // when each was last touched (the "last modified" sort), and the worklist slice of the clip list.
+  const clipEditMap = useMemo(() => engineRef.current?.clipEditMap() ?? new Map<string, string[]>(), [boneTick, index]); // eslint-disable-line react-hooks/exhaustive-deps
+  const editedCount = useMemo(() => engineRef.current?.editedClipRels().size ?? 0, [boneTick, index]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clipEditedAt = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of engineRef.current?.editedClips() ?? []) m.set(c.rel, c.editedAt);
+    return m;
+  }, [boneTick, index]); // eslint-disable-line react-hooks/exhaustive-deps
+  const animClips = useMemo(() => {
+    const eng = engineRef.current;
+    if (animScope !== 'worklist' || !eng?.worklist()) return clipItems;
+    // in worklist mode the list's own groups replace the name-derived category, so the facet dropdown
+    // becomes the tier picker
+    const out: typeof clipItems = [];
+    for (const c of clipItems) { const w = eng.worklistItem(c.name); if (w) out.push({ ...c, facet: w.group }); }
+    return out;
+  }, [clipItems, animScope, boneTick]); // eslint-disable-line react-hooks/exhaustive-deps
   quickSaveRef.current = pose.requestSave;
   markDirtyRef.current = pose.markDirty; // onBoneEdit (set once) flags the pose dirty through this
   poseDirtyRef.current = pose.dirty;      // read by the beforeunload guard (registered once)
@@ -755,6 +798,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     eng.onDressState = setDressState; // skirt/dress toggle reflects worn-garment auto-show
     setDressState({ worn: eng.dressWornNow(), shown: eng.dressVisible() }); // seed from the already-loaded body
     eng.onBoneEdit = () => { setBoneTick((t) => t + 1); markDirtyRef.current(); }; // a gizmo drag changed a bone: refresh the panel readouts + flag unsaved
+    eng.onProjectChange = () => setBoneTick((t) => t + 1); // worklist progress: re-render + autosave, without flagging the pose unsaved
     eng.onPlacementHint = setPlaceHint; // live "will drop on: character/prop/floor" hint while placing
     eng.onPlacing = setPlacingProp; // highlight the placing item's thumbnail until it drops
     eng.onModalChange = setModalLabel; // Blender-style modal-transform status ("Move X")
@@ -815,7 +859,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         initedGenderRef.current = gender; bootedRef.current = true;
         if (!startedRef.current && idleClip) {
           startedRef.current = true;
-          try { await eng.playClip(idleClip); setPlaying(true); setEditState({ active: false, clip: idleClip.name, editable: !!eng.canEditClip(), bones: [] }); } catch { /* non-fatal */ }
+          try { await eng.playClip(idleClip); setPlaying(true); setCurrentClipId(idleClip.id); setEditState({ active: false, clip: idleClip.name, editable: !!eng.canEditClip(), bones: [] }); } catch { /* non-fatal */ }
         }
         // Frame the POSED character on mobile: wait two frames so the idle clip's pose is actually
         // applied (the silhouette fit measures the rendered body, not the un-posed bind geometry).
@@ -1132,8 +1176,12 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
 
   const findHairByName = (name: string, g: 'male' | 'female') => (g === 'female' ? hairData.hair.female : hairData.hair.male).find((s) => s.name === name);
   const findBeardByName = (name: string) => hairData.beards.find((s) => s.name === name);
+  // Character size + the held-item exemption. The engine owns the clamp, so read back what it
+  // actually applied rather than trusting the slider value.
+  const applyCharScale = (v: number) => { const eng = engineRef.current; eng?.setCharScale(v); setCharScale(eng ? eng.charScaleValue() : v); };
+  const applyHeldWorldSize = (on: boolean) => { engineRef.current?.setHeldWorldSize(on); setHeldWorldSize(on); };
   const buildPreset = (name: string): CharPreset => ({
-    name, gender, skin,
+    name, gender, skin, scale: charScale, heldWorldSize,
     hair: { sel: hairSel, color: hairColor }, beard: { sel: beardSel, color: beardColor },
     clothing: engineRef.current?.clothingState() ?? [],
     held: engineRef.current?.heldState() ?? [],
@@ -1180,7 +1228,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     }, 500);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gender, skin, hairSel, hairColor, beardSel, beardColor, equipTick, bg, turntable, camPreset, studioAspect, facing, floorSel, light, grid, shadow, status]);
+  }, [gender, skin, charScale, heldWorldSize, hairSel, hairColor, beardSel, beardColor, equipTick, bg, turntable, camPreset, studioAspect, facing, floorSel, light, grid, shadow, status]);
   // Clear the current character to a clean default (keeps gender + scene): the "New character" button.
   const newCharacter = async () => {
     const eng = engineRef.current; if (!eng) return;
@@ -1196,6 +1244,8 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   };
   const applyPresetLook = async (preset: CharPreset) => {
     const eng = engineRef.current; if (!eng) return;
+    applyHeldWorldSize(preset.heldWorldSize ?? true);
+    applyCharScale(preset.scale ?? 1); // before the props load: their bone offsets bake against the scaled rig
     setSkin(preset.skin); await eng.setSkin(preset.skin).catch(() => {});
     const hs = findHairByName(preset.hair.sel, preset.gender);
     setHairSel(preset.hair.sel); setHairColor(preset.hair.color);
@@ -1261,26 +1311,39 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
 
   // the active tab's content - rendered in the side panel on desktop, in a bottom drawer on mobile
   const panelBody = (
-    // Each tab stays MOUNTED and is toggled with display (contents when active, none when hidden) rather
-    // than conditionally rendered, so its AssetGrid keeps its search/facet/sort/scroll when you leave and
-    // come back. `display: contents` means the active pane lays out exactly as if the wrapper weren't there.
+    // Each tab stays MOUNTED and is toggled with display rather than conditionally rendered, so its
+    // AssetGrid keeps its search/facet/sort/scroll when you leave and come back.
     <div style={{ flex: 1, minHeight: 0 }}>
-      <div style={{ display: tab === 'animate' ? 'contents' : 'none' }}>{(
+      <div style={{ display: tab === 'animate' ? 'flex' : 'none', flexDirection: 'column', minHeight: 0, height: '100%' }}>
+        <WorklistBar engine={engineRef.current} boneTick={boneTick} scope={animScope} setScope={setAnimScope} onOpen={() => setWorklistOpen(true)} project={animProject} />
         <AssetGrid<typeof clipItems[number] & GridItem>
-          items={clipItems as (typeof clipItems[number] & GridItem)[]}
-          facetLabel="categories"
+          key={animScope}
+          items={animClips as (typeof clipItems[number] & GridItem)[]}
+          facetLabel={animScope === 'worklist' ? 'groups' : 'categories'}
+          viewKey="anim"
           active={(it) => it.id === currentClipId}
           onPick={(it) => tryLoadClip(it)}
+          modifiedOf={(it) => clipEditedAt.get(it.rel)}
+          badge={(it) => <ClipStatusMark engine={engineRef.current} name={it.name} boneTick={boneTick} bump={() => setBoneTick((t) => t + 1)} />}
+          listExtra={(it) => { const n = clipEditMap.get(it.rel)?.length; return n ? <span style={{ fontSize: 10.5, color: '#33cc66', border: '1px solid #33cc6655', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap' }}>{n} node{n === 1 ? '' : 's'}</span> : null; }}
           extraControls={(
-            <button className="secondary" onClick={() => pose.setPosesOpen(true)}
-              title="Browse and apply your custom saved poses"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '0 10px', height: 30, borderRadius: 6, border: '1px solid var(--line)', whiteSpace: 'nowrap' }}>
-              <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z" /><circle cx={12} cy={12} r={3} /></svg>
-              Saved poses{Object.keys(pose.posePresets).length ? ` (${Object.keys(pose.posePresets).length})` : ''}
-            </button>
+            <>
+              <button className="secondary" onClick={() => setExportOpen(true)}
+                title="Save the open animation, or bulk-export any number of edited ones"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '0 10px', height: 30, borderRadius: 6, border: '1px solid var(--line)', whiteSpace: 'nowrap' }}>
+                <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>
+                Export{editedCount ? ` (${editedCount})` : ''}
+              </button>
+              <button className="secondary" onClick={() => pose.setPosesOpen(true)}
+                title="Browse and apply your custom saved poses"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '0 10px', height: 30, borderRadius: 6, border: '1px solid var(--line)', whiteSpace: 'nowrap' }}>
+                <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z" /><circle cx={12} cy={12} r={3} /></svg>
+                Saved poses{Object.keys(pose.posePresets).length ? ` (${Object.keys(pose.posePresets).length})` : ''}
+              </button>
+            </>
           )}
           renderThumb={(it) => <ClipThumb clip={it} thumbs={thumbs} preview={preview} />} />
-      )}</div>
+      </div>
       <div style={{ display: tab === 'clothing' ? 'contents' : 'none' }}>{(
         <AssetGrid<typeof clothing[number] & GridItem>
           items={clothingShown as (typeof clothing[number] & GridItem)[]}
@@ -1445,7 +1508,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
           </div>
         </div>
       </div>
-      <div style={{ display: tab === 'character' ? 'contents' : 'none' }}><CharacterTab hairData={hairData} gender={gender} setGender={setGender} skin={skin} tones={tones} zombieSkins={zombieSkins} skinThumbUrl={skinThumbUrl} bodyOptions={bodySources.map((b) => ({ id: b.id, label: b.label }))} bodySel={bodySourceId || bodySources[0]?.id || ''} onBody={changeBody} uvVerdict={uvVerdict} textureOptions={texSources.map((t) => ({ id: t.id, label: t.label }))} textureSel={texSourceId || texSources[0]?.id || ''} onTexture={changeTexture} onSkin={(t) => { setSkin(t); engineRef.current?.setSkin(t); }} thumbs={thumbs} hairSel={hairSel} beardSel={beardSel} hairColor={hairColor} beardColor={beardColor} matchBeard={matchBeard} onToggleMatchBeard={toggleMatchBeard} onPickPart={applyHairPart} onRecolour={recolourPart} favs={favs} onToggleFav={toggleFav} onImport={() => setImportOpen(true)} onNew={() => { void newCharacter(); }}
+      <div style={{ display: tab === 'character' ? 'contents' : 'none' }}><CharacterTab hairData={hairData} gender={gender} setGender={setGender} charScale={charScale} onCharScale={applyCharScale} heldWorldSize={heldWorldSize} onHeldWorldSize={applyHeldWorldSize} skin={skin} tones={tones} zombieSkins={zombieSkins} skinThumbUrl={skinThumbUrl} bodyOptions={bodySources.map((b) => ({ id: b.id, label: b.label }))} bodySel={bodySourceId || bodySources[0]?.id || ''} onBody={changeBody} uvVerdict={uvVerdict} textureOptions={texSources.map((t) => ({ id: t.id, label: t.label }))} textureSel={texSourceId || texSources[0]?.id || ''} onTexture={changeTexture} onSkin={(t) => { setSkin(t); engineRef.current?.setSkin(t); }} thumbs={thumbs} hairSel={hairSel} beardSel={beardSel} hairColor={hairColor} beardColor={beardColor} matchBeard={matchBeard} onToggleMatchBeard={toggleMatchBeard} onPickPart={applyHairPart} onRecolour={recolourPart} favs={favs} onToggleFav={toggleFav} onImport={() => setImportOpen(true)} onNew={() => { void newCharacter(); }}
         savedCount={Object.keys(presets).length} onOpenSaved={() => setPresetsOpen(true)}
         dressShown={dressState.shown} dressWorn={dressState.worn} onToggleDress={(on) => engineRef.current?.setDressVisible(on)} /></div>
       <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>{(
@@ -1489,6 +1552,46 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         </div>
       )}
       {presetsOpen && <PresetsModal presets={presets} onClose={() => setPresetsOpen(false)} onSave={savePreset} onLoad={(p) => { void applyPreset(p); setPresetsOpen(false); }} onDelete={deletePreset} onDuplicate={duplicatePreset} />}
+      {animBrowser && engineRef.current && (
+        <AnimEditsModal
+          engine={engineRef.current}
+          items={clipItems}
+          currentClipId={currentClipId}
+          boneTick={boneTick}
+          onOpen={(c) => playClip(c)}
+          onClose={() => setAnimBrowser(false)}
+          project={animProject}
+          bump={() => setBoneTick((t) => t + 1)}
+          toast={setNowPlaying}
+        />
+      )}
+      {exportOpen && engineRef.current && (
+        <AnimExportModal
+          engine={engineRef.current}
+          clips={clipItems}
+          currentClip={editState.clip}
+          saveAsName={saveAsName}
+          setSaveAsName={setSaveAsName}
+          savable={!!engineRef.current.hasCurrentEdits()}
+          boneTick={boneTick}
+          renderThumb={(it) => <ClipThumb clip={it} thumbs={thumbs} preview={preview} />}
+          onDownloadX={pose.downloadEditedX}
+          onSaveToFolder={() => void pose.saveToFolder()}
+          onClose={() => setExportOpen(false)}
+          bump={() => setBoneTick((t) => t + 1)}
+          toast={setNowPlaying}
+        />
+      )}
+      {worklistOpen && engineRef.current && (
+        <WorklistModal
+          engine={engineRef.current}
+          clipNames={clipNames}
+          boneTick={boneTick}
+          onClose={() => setWorklistOpen(false)}
+          bump={() => setBoneTick((t) => t + 1)}
+          toast={setNowPlaying}
+        />
+      )}
       {pose.posesOpen && <PosesModal poses={pose.posePresets} currentClip={editState.clip} clips={clipItems} preview={preview} onClose={() => pose.setPosesOpen(false)} onSave={(n) => pose.savePose(n)} onLoad={(n) => pose.loadPose(n)} onDelete={(n) => pose.deletePose(n)} />}
       {/* Held-browser location popout: a small menu anchored to the card's attach badge. Fixed-position
           so it never clips inside the grid; a backdrop catches outside clicks. */}
@@ -1534,6 +1637,14 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
           {(() => { void boneTick; return !editState.active && pose.dirty && engineRef.current?.hasCurrentEdits(); })() && (
             <span title="This animation has unsaved pose edits. Save it from the pose editor, or Idle will offer to save before it resets." style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#ffd23f', background: '#00000099', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
               <span style={{ width: 7, height: 7, borderRadius: 999, background: '#ffd23f', flexShrink: 0 }} />Unsaved edits
+            </span>
+          )}
+          {animProject.restorable && !restoreDismissed && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#ffd23f', background: '#00000099', padding: '4px 6px 4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
+              <span role="button" onClick={() => animProject.restore()} title={`Load the ${animProject.restorable.clips} animations you had edited last time`} style={{ cursor: 'pointer' }}>
+                ↻ Restore {animProject.restorable.clips}{isMobile ? '' : ` edited animation${animProject.restorable.clips === 1 ? '' : 's'}`}
+              </span>
+              <span role="button" onClick={() => setRestoreDismissed(true)} title="Not now (still available from the animations browser)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 2px' }}>✕</span>
             </span>
           )}
           {idleClip && <button data-tour="idle" className="secondary" title="Reset to idle animation" onClick={() => { const e = engineRef.current; if (e?.hasCurrentEdits()) setResetConfirm({ name: (editState.clip || 'anim') + '_Edited' }); else { e?.forgetClipEdits(idleClip); playClip(idleClip); } }} style={{ padding: isMobile ? '9px 14px' : '4px 10px', fontSize: isMobile ? 14 : 12, lineHeight: 1, flexShrink: 0 }}>↺ Idle</button>}
@@ -1812,12 +1923,12 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
             engine={engineRef.current}
             editState={editState}
             selectedBones={selectedBones}
-            saveAsName={saveAsName}
-            setSaveAsName={setSaveAsName}
             boneSearch={boneSearch}
             isMobile={isMobile}
             bottomBarH={bottomBarH}
             boneTick={boneTick}
+            onBrowseAnims={() => setAnimBrowser(true)}
+            onExport={() => setExportOpen(true)}
             bump={() => setBoneTick((t) => t + 1)}
           />
         )}
@@ -2164,6 +2275,52 @@ function TabStrip({ tabs, active, onSelect }: { tabs: [Tab, string][]; active: T
 }
 
 // Clip grid cell: static thumbnail + hover to play the animation live over the cell.
+// The Animate tab's worklist header: which set the grid lists, and how far through it you are.
+function WorklistBar({ engine, boneTick, scope, setScope, onOpen, project }: {
+  engine: CharacterEngine | null; boneTick: number; scope: 'all' | 'worklist'; setScope: (s: 'all' | 'worklist') => void; onOpen: () => void; project: AnimProjectApi;
+}) {
+  void boneTick;
+  const work = engine?.worklist() ?? null;
+  const p = worklistProgress(work);
+  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+  const chip = (on: boolean) => ({ padding: '4px 10px', fontSize: 11, borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap' as const, border: `1px solid ${on ? 'var(--accent)' : 'var(--line)'}`, background: on ? 'var(--accent)' : 'var(--panel)', color: on ? '#fff' : 'var(--text)' });
+  if (!work) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 8px', borderBottom: '1px solid var(--line)' }}>
+        <span style={{ fontSize: 11, color: 'var(--muted)', flex: 1 }}>
+          {project.restorable?.items ? `A ${project.restorable.items}-clip worklist is autosaved from last session.` : 'No worklist. Import one to track a set of clips through to done.'}
+        </span>
+        {!!project.restorable?.items && <button className="secondary" onClick={project.restore} title="Load the autosaved project, worklist progress and all" style={chip(true)}>↻ restore</button>}
+        <button className="secondary" onClick={onOpen} style={chip(false)}>Import worklist…</button>
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 8px', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
+      <button className="secondary" onClick={() => setScope('all')} style={chip(scope === 'all')}>All clips</button>
+      <button className="secondary" onClick={() => setScope('worklist')} title={work.name} style={chip(scope === 'worklist')}>Worklist ({p.total})</button>
+      <div style={{ flex: '1 1 60px', height: 5, borderRadius: 999, background: '#ffffff14', overflow: 'hidden', minWidth: 40 }}>
+        <div style={{ width: `${pct}%`, height: '100%', background: STATUS_COLOR.done, transition: 'width .2s' }} />
+      </div>
+      <span role="button" onClick={onOpen} title="Worklist progress, import, reset" style={{ fontSize: 11, color: 'var(--muted)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+        <b style={{ color: STATUS_COLOR.done }}>{p.done}</b>/{p.total} done{p.wip ? ` · ${p.wip} wip` : ''}
+      </span>
+    </div>
+  );
+}
+
+// The worklist status mark beside a clip's name. Click cycles to do -> in progress -> done.
+function ClipStatusMark({ engine, name, boneTick, bump }: { engine: CharacterEngine | null; name: string; boneTick: number; bump: () => void }) {
+  void boneTick;
+  const w = engine?.worklistItem(name);
+  if (!w) return null;
+  return (
+    <span role="button" title={`${STATUS_LABEL[w.status]} - click to cycle`}
+      onClick={(e) => { e.stopPropagation(); e.preventDefault(); engine!.setClipStatus(name, nextStatus(w.status)); bump(); }}
+      style={{ color: STATUS_COLOR[w.status], fontSize: 12, lineHeight: 1, cursor: 'pointer', flexShrink: 0 }}>{STATUS_MARK[w.status]}</span>
+  );
+}
+
 function ClipThumb({ clip, thumbs, preview }: { clip: { id: string; rel: string; format: string }; thumbs: ThumbnailProvider; preview: ClipPreview }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
@@ -2639,10 +2796,14 @@ const NONE_HAIR: HairItem = { name: 'None', key: 'None', label: 'None', facet: '
 // Character tab: identity (gender + skin texture) as a compact header, then a browsable
 // thumbnail grid for the active appearance kind (Hair or Beard) filling the rest. Selection
 // and colour are lifted to the parent so the Favorites tab stays in sync.
-function CharacterTab({ hairData, gender, setGender, skin, tones, zombieSkins, skinThumbUrl, bodyOptions, bodySel, onBody, uvVerdict, textureOptions, textureSel, onTexture, onSkin, thumbs, hairSel, beardSel, hairColor, beardColor, matchBeard, onToggleMatchBeard, onPickPart, onRecolour, favs, onToggleFav, onImport, onNew, savedCount, onOpenSaved, dressShown, dressWorn, onToggleDress }: {
+function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, heldWorldSize, onHeldWorldSize, skin, tones, zombieSkins, skinThumbUrl, bodyOptions, bodySel, onBody, uvVerdict, textureOptions, textureSel, onTexture, onSkin, thumbs, hairSel, beardSel, hairColor, beardColor, matchBeard, onToggleMatchBeard, onPickPart, onRecolour, favs, onToggleFav, onImport, onNew, savedCount, onOpenSaved, dressShown, dressWorn, onToggleDress }: {
   hairData: HairData;
   gender: 'male' | 'female';
   setGender: (g: 'male' | 'female') => void;
+  charScale: number;
+  onCharScale: (v: number) => void;
+  heldWorldSize: boolean;
+  onHeldWorldSize: (on: boolean) => void;
   skin: string;
   tones: string[];
   zombieSkins: string[];
@@ -2728,6 +2889,27 @@ function CharacterTab({ hairData, gender, setGender, skin, tones, zombieSkins, s
           <input type="checkbox" checked={dressShown} disabled={dressWorn} onChange={(e) => onToggleDress(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
           Show dress / skirt bones + mesh
           {dressWorn && <span style={{ fontSize: 10.5, color: 'var(--muted)' }}>(auto: dress worn)</span>}
+        </label>
+        {/* Character size, applied the way the game applies it: one uniform factor over the whole
+            model. The floor, tiles and placed props stay world-size, so a scaled character can be
+            posed and animated against real furniture and doorways. */}
+        <label style={{ color: 'var(--muted)', fontSize: 12 }}>Body scale</label>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 6px' }}>
+          <input type="range" min={SCALE_MIN} max={SCALE_MAX} step={0.005} value={charScale}
+            onChange={(e) => onCharScale(Number(e.target.value))} title="Size of the whole character, 1.00 being a normal adult"
+            style={{ flex: 1, accentColor: 'var(--accent)' }} />
+          <span style={{ width: 44, fontSize: 11.5, textAlign: 'right', fontFamily: 'monospace', color: charScale === 1 ? 'var(--muted)' : 'var(--text)' }}>{charScale.toFixed(3)}</span>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 8px' }}>
+          {SCALE_PRESETS.map(([name, v]) => (
+            <button key={name} className="secondary" title={`${name}: ${v.toFixed(2)}x`} onClick={() => onCharScale(v)}
+              style={{ ...chip(Math.abs(charScale - v) < 1e-6), minWidth: 0, padding: '7px 10px' }}>{name} {v.toFixed(2)}</button>
+          ))}
+        </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 7, margin: '0 0 12px', fontSize: 12.5, color: charScale === 1 ? 'var(--muted)' : 'var(--text)', cursor: 'pointer' }}
+          title="On: a held item keeps its real size in a scaled hand, so a small character carries a full-size axe. Off: the item shrinks with whoever is holding it.">
+          <input type="checkbox" checked={heldWorldSize} onChange={(e) => onHeldWorldSize(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
+          Held items keep their real size
         </label>
         {bodyOptions.length > 1 && (
           <>

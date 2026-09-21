@@ -4,6 +4,17 @@ export type ChangelogEntry = { date?: string; title: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-09-20',
+    title: 'Animation worklists, a bigger export window and a list view',
+    items: [
+      'Worklists: import a list of clips you mean to author (paste it, or open a markdown or text file) and the Animate tab gets a Worklist view holding just those, grouped the way your document groups them. Series like "Bob_IdleExt01 .. Bob_IdleExt05" expand on the way in.',
+      'Track progress: every clip on the list carries a mark you click to cycle between to do, in progress and done, with a progress bar on the Animate tab and a per-group breakdown in the worklist window. It saves with the project, so a long job survives closing the tab.',
+      'Bulk export: the export window is much bigger and now lists every animation you have edited, with tick boxes. Pick as many as you like and download them as one zip, or (in the desktop app) write them straight into a folder.',
+      'Name your exports: rename each baked AnimationSet with a prefix or a suffix of your choosing, so forked clips never overwrite vanilla.',
+      'Browse as a list: every asset grid can switch between thumbnails and a compact list, and animations can now be sorted by name (either direction) or by when you last edited them.',
+    ],
+  },
+  {
     date: '2026-08-14',
     title: 'Resizable dopesheet, steadier camera and posing fixes',
     items: [

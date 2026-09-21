@@ -479,6 +479,14 @@ export async function listZombieSkins(ctx, gender = 'male') {
 }
 
 /** Convert one clip to glb bytes on demand. */
+/** Just the clip's raw source bytes - no glb conversion. Reading many clips' tick spans (the pose
+ *  editor's bulk node-edit paste) would otherwise pay assimp's conversion cost per file for nothing. */
+export async function resolveClipSource(ctx, clip) {
+  const hit = await ctx.resolver.locate(clip.rel.toLowerCase());
+  if (!hit) return { error: `clip not found: ${clip.rel}` };
+  return { id: clip.id, name: clip.name, format: clip.format, src: await readResolved(hit) };
+}
+
 export async function resolveClip(ctx, clip) {
   const hit = await ctx.resolver.locate(clip.rel.toLowerCase());
   if (!hit) return { error: `clip not found: ${clip.rel}` };

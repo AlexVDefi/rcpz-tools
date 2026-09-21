@@ -249,6 +249,35 @@ Only human and zombie clips are loaded, since animal skeletons do not retarget t
 player body. Held items follow the hand's prop bone, so a weapon sits and swings the
 way the game holds it.
 
+## Worklists: authoring a whole set of clips
+
+A big animation job is a list of clips, not one clip. Import that list and the studio
+carries it for you.
+
+- **Import** a list by pasting it, or by opening a markdown or plain-text file. Only
+  fenced code blocks are read, so a document that also *discusses* clips contributes
+  just the blocks that list them. The nearest heading above names the group, a heading
+  or lead-in saying `Optional` / `Deferred` / `Skip` splits those names into a group of
+  their own, and series (`Bob_IdleExt01 .. Bob_IdleExt05`, `Bob_Turn45L/R`) expand.
+- **Work through it** in the Animate tab: a Worklist view lists only those clips, and
+  the category dropdown becomes your document's own groups.
+- **Mark progress** with the dot beside each clip name, which cycles to do, in progress
+  and done. A bar on the tab shows the total, and the worklist window breaks it down per
+  group. Progress is part of the project, so it autosaves and travels in the project
+  `.json`.
+
+## Exporting animations
+
+The export window saves the clip you have open, and bulk-bakes any number of others.
+
+- **Pick what to export** from a grid of thumbnails or a compact list, filtered to what
+  you have edited, to the worklist, or to everything, and sorted by name or by when you
+  last touched each clip. Shift-click ticks a range.
+- **Rename every baked AnimationSet** with a prefix or a suffix of your choosing, so a
+  forked clip never overwrites the vanilla one it came from.
+- **Take delivery** as a single `.zip`, or (desktop app) written straight into a folder
+  you pick.
+
 ## Item names
 
 Clothing and items are labelled with their in-game display names, read from the game's
