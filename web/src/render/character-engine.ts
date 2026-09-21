@@ -108,6 +108,17 @@ type PropState = { kind: 'prop'; xform: Xform; attach: PropAttach | null };
 // never carry scale (stick-to-floor and the closed-form re-ground both read local Y off it).
 type ActorState = { kind: 'actor'; pos: THREE.Vector3; facing: number; charScale: number; stick: boolean; autoFace: boolean; follow: FollowCfg | null };
 type ObjState = PropState | ActorState;
+/** The engine-owned half of one survivor in a saved scene: where it stands and how it moves. */
+export type ActorPlacement = {
+  id: string; name: string;
+  pos: [number, number, number]; facing: number;
+  hidden: boolean; locked: boolean; stick: boolean; autoFace: boolean;
+  follow: { target: string; bone: string | null; offset: [number, number, number]; lag: number } | null;
+  startOffset: number; clipSpeed: number; clipLoop: boolean;
+  clip: { id: string; name: string; format: string; rel: string } | null;
+  posKeys: { f: number; p: [number, number, number]; e: 'linear' | 'smooth' }[];
+  anim: AnimProject;
+};
 export type ActorInfo = {
   id: string; name: string; gender: 'male' | 'female'; scale: number; heldWorldSize: boolean;
   pos: [number, number, number]; driven: boolean; facing: number;
@@ -549,6 +560,61 @@ export class CharacterEngine {
   }
   clearSceneKeys(kind: 'actor' | 'prop', id: string) { const k = this.laneKeys(kind, id); if (k) { k.length = 0; this.laneChanged(kind, id); } }
   showPathsOn() { return this.showPaths; }
+  // --- scene document ------------------------------------------------------------------------------
+  /** One survivor's placement, timing, constraints and position keys. The look half of the document
+   *  is a plain CharPreset, built and applied by React, which owns the asset catalog. */
+  actorPlacement(id: string): ActorPlacement | null {
+    const a = this.actorById(id); if (!a) return null;
+    return {
+      id: a.id, name: a.name,
+      pos: [a.pos.x, a.pos.y, a.pos.z], facing: a.facing,
+      hidden: !a.visible, locked: a.locked, stick: a.stickToFloor, autoFace: a.autoFace,
+      follow: a.follow ? { target: a.follow.targetId, bone: a.follow.boneName, offset: [a.follow.offset.x, a.follow.offset.y, a.follow.offset.z], lag: a.follow.lagFrames } : null,
+      startOffset: a.startOffset, clipSpeed: a.clipSpeed, clipLoop: a.clipLoop,
+      clip: a.currentClip ? { ...a.currentClip } : null,
+      posKeys: a.posKeys.map((k) => ({ f: k.f, p: [k.pos.x, k.pos.y, k.pos.z] as [number, number, number], e: k.ease })),
+      anim: this.withActor(a, () => this.exportProject()),
+    };
+  }
+  applyActorPlacement(id: string, v: Partial<ActorPlacement>) {
+    const a = this.actorById(id); if (!a) return;
+    if (v.name) a.name = v.name;
+    if (v.pos) a.pos.set(v.pos[0], v.pos[1], v.pos[2]);
+    if (v.facing != null) a.facing = v.facing;
+    if (v.hidden != null) { a.visible = !v.hidden; a.root.visible = !v.hidden; }
+    if (v.locked != null) a.locked = v.locked;
+    if (v.stick != null) a.stickToFloor = v.stick;
+    if (v.autoFace != null) a.autoFace = v.autoFace;
+    if (v.startOffset != null) a.startOffset = v.startOffset;
+    if (v.clipSpeed != null) a.clipSpeed = Math.max(0.05, v.clipSpeed);
+    if (v.clipLoop != null) { a.clipLoop = v.clipLoop; a.rigs.setLoop(v.clipLoop); }
+    if (v.posKeys) a.posKeys = v.posKeys.map((k) => ({ f: k.f, pos: new THREE.Vector3(k.p[0], k.p[1], k.p[2]), ease: k.e ?? 'linear' }));
+    if (v.anim) this.withActor(a, () => this.importProject(v.anim!));
+    if (v.follow !== undefined) a.follow = v.follow ? { targetId: v.follow.target, boneName: v.follow.bone, offset: new THREE.Vector3(...v.follow.offset), lagFrames: v.follow.lag } : null;
+    this.followOrder = null;
+    a.spanSecCache = null;
+    this.applyActorTransform(a); this.rebuildPathLine(a); this.emitActors();
+  }
+  /** Clothing, held items and body attachments of a survivor that is not the active one. */
+  lookStateOf(id: string) {
+    const a = this.actorById(id); if (!a) return null;
+    return this.withActor(a, () => ({
+      clothing: this.clothingState(),
+      held: this.heldState(),
+      bodyAttachments: this.bodyAttachState().map((b) => ({ slot: b.slotType, name: b.itemName })),
+    }));
+  }
+  sceneFramesValue() { return this.sceneFramesOverride; }
+  /** Strip the scene back to one empty survivor, ready for a document to load into. */
+  resetActors() {
+    for (const a of this.actors.slice(1)) this.removeActor(a);
+    const a = this.actors[0];
+    a.pos.set(0, 0, 0); a.facing = 0; a.travelYaw = 0; a.posKeys = []; a.follow = null;
+    a.stickToFloor = false; a.autoFace = false; a.locked = false; a.visible = true; a.root.visible = true;
+    a.startOffset = 0; a.clipSpeed = 1; a.clipLoop = true;
+    this.followOrder = null;
+    this.applyActorTransform(a); this.rebuildPathLine(a); this.emitActors();
+  }
   sceneFps() { return this.fps; }
   sceneFrameCount(): number { return this.sceneFramesOverride ?? Math.max(1, Math.round(this.sceneDuration() * this.fps)); }
   private applyActorYaw(a: Actor) { a.root.rotation.y = (a.autoFace ? a.travelYaw : a.facing) + this.spin; }
@@ -825,7 +891,7 @@ export class CharacterEngine {
   /** Resize the renderer to a full-frame (w,h) export target and pause the live loop so the
    *  caller can drive frames. Returns a restore fn that reinstates the viewport + loop. */
   beginExport(w: number, h: number): () => void {
-    const prev = { vw: this.vw, vh: this.vh, rect: this.viewRect, aspect: this.perspCam.aspect, pr: this.renderer.getPixelRatio(), playing: this.playing, turntable: this.turntable };
+    const prev = { vw: this.vw, vh: this.vh, rect: this.viewRect, aspect: this.perspCam.aspect, pr: this.renderer.getPixelRatio(), playing: this.playing, turntable: this.turntable, t: this.t, spin: this.spin };
     this.paused = true;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
@@ -841,7 +907,9 @@ export class CharacterEngine {
       this.perspCam.aspect = prev.aspect; this.perspCam.updateProjectionMatrix();
       this.isoCam.__aspect = prev.aspect;
       this.playing = prev.playing; this.turntable = prev.turntable;
+      this.t = prev.t; this.spin = prev.spin;
       this.paused = false;
+      this.poseAllActors(); this.solveScene();
       this.fit();
     };
   }
@@ -2630,7 +2698,11 @@ export class CharacterEngine {
   sceneFrame() { return this.t * this.fps; }
   setSceneFps(n: number) { this.fps = Math.max(1, Math.min(120, Math.round(n))); for (const a of this.actors) a.spanSecCache = null; }
   setSceneFrames(n: number | null) { this.sceneFramesOverride = n == null ? null : Math.max(2, Math.round(n)); }
-  seek(frac: number) {
+  /** Scrub the whole scene from a 0..1 fraction. The exporters call this, so an exported frame is
+   *  the live frame: every survivor re-poses, follows resolve and stick-to-floor re-solves. */
+  seek(frac: number) { this.seekScene(Math.max(0, Math.min(1, frac)) * this.sceneFrameCount()); }
+  /** Scrub just the ACTIVE survivor's clip (the pose editor's own frame stepping). */
+  private seekClip(frac: number) {
     const posing = this.editMode || this.previewActive(); // an edit riding normal playback (edit mode exited) must still re-pose each seek, so exports match the editor - not just while the pose editor is open
     const [lo, hi] = this.clipTickRange(), se = this.scaledEnd(), dur = this.rigs.duration();
     const tick = lo + Math.max(0, Math.min(1, frac)) * (hi - lo);
@@ -2641,7 +2713,7 @@ export class CharacterEngine {
     if (posing) { if (this.editMode) this.liveEdits.clear(); this.captureBoneBase(); this.applyBoneOverrides(); }
   }
   /** Move the scrub bar to a specific edit-timeline tick (dopesheet click). */
-  seekTick(tick: number) { const [lo, hi] = this.clipTickRange(); this.seek(hi > lo ? (tick - lo) / (hi - lo) : 0); this.onFrame?.(this.rigs.time(), this.rigs.duration()); }
+  seekTick(tick: number) { const [lo, hi] = this.clipTickRange(); this.seekClip(hi > lo ? (tick - lo) / (hi - lo) : 0); this.solveScene(); this.onFrame?.(this.rigs.time(), this.rigs.duration()); }
   private pausePlayback() { if (this.playing || this.finished) { this.playing = false; this.finished = false; this.onPlaying?.(false); } } // stepping/seeking always pauses first
   /** Step one frame along the clip's frame grid (dir < 0 back, > 0 forward). Pauses playback. */
   stepFrame(dir: number) {
@@ -2653,8 +2725,9 @@ export class CharacterEngine {
   }
   /** Jump to the first or last frame of the clip. Pauses playback. */
   seekClipEdge(end: boolean) { const [lo, hi] = this.clipTickRange(); this.pausePlayback(); this.seekTick(end ? hi : lo); }
-  getTime() { return this.rigs.time(); }
-  getDuration() { return this.rigs.duration(); }
+  getTime() { return this.t; }
+  getDuration() { return this.sceneDuration(); }
+  seekFrame(frame: number) { this.seekScene(frame); }
   setLoop(on: boolean) { for (const a of this.actors) { a.clipLoop = on; a.rigs.setLoop(on); } if (on && this.finished) this.replay(); } // turning loop back on revives a stopped clip
   /** Rewind to the first frame and play again (one-shot or looping). */
   replay() { this.t = 0; for (const a of this.actors) { a.finished = false; a.holdTick = null; a.rigs.restart(); } this.playing = true; this.poseAllActors(); this.solveScene(); this.onPlaying?.(true); }

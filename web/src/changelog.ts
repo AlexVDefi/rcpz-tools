@@ -4,6 +4,21 @@ export type ChangelogEntry = { date?: string; title: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-09-21',
+    title: 'Several survivors in one scene, and a timeline to move them on',
+    items: [
+      'Put more than one survivor in the scene. The new Model panel (top right) holds the cast: add a blank one, add one from a saved preset, or duplicate whoever is active, with their clothing, held items and pose edits.',
+      'Click a survivor in the view to select it and drag it around the floor. Click empty space to deselect. Whoever you clicked last stays the active one, so the Character, Clothing, Held and Animate tabs, the pose editor and any prop you stick on all keep working on that survivor until you pick another.',
+      'Stick to floor: with it on, a survivor rests on whatever is directly under it, a crate, a floor tile or the ground, and keeps doing so while the scene plays.',
+      'Follow another survivor: pick a target (and one of its bones if you want, for carrying or dragging shots), set the offset in the target\'s own facing so "behind" stays behind as it turns, and give it a few frames of lag to trail along. Chains work, and a loop is refused rather than hanging.',
+      'A scene timeline under the view: keyframe where each survivor stands, scrub between the keys, and choose straight or smoothed segments. Turn on auto-face and a survivor turns to face the way it is walking, and the path preview draws its route on the floor.',
+      'Each survivor has its own animation, with a start offset, a speed and a loop toggle, all playing off one scene playhead, so one can walk while another idles without the two being in lockstep.',
+      'Pose edits belong to the survivor, not just to the clip: two survivors can play the same animation and be posed differently.',
+      'PNG, GIF and MP4 exports now play the scene timeline, so movement, follow constraints and floor sticking all end up in the file.',
+      'Your whole scene autosaves and comes back next time, and an older single-character autosave still opens (as a one-survivor scene). Saved character presets are unchanged.',
+    ],
+  },
+  {
     date: '2026-09-20',
     title: 'Animation worklists, a bigger export window and a list view',
     items: [

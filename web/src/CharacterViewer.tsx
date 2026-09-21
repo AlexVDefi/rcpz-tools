@@ -6,6 +6,7 @@ import { Dopesheet, keyId, splitKeySel } from './Dopesheet';
 import { usePoseEditor, type PoseData } from './usePoseEditor';
 import { PoseEditorPanel } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
+import { readScene, writeScene, type SceneDoc, type ActorSave, type CharPreset, type ScenePreset } from './scene-doc';
 import { AnimEditsModal } from './AnimEditsModal';
 import { AnimExportModal } from './AnimExportModal';
 import { WorklistModal } from './WorklistModal';
@@ -173,28 +174,10 @@ type Light = { ambient: number; keyBright: number; kx: number; ky: number; kz: n
 // The React-side look of one survivor. Nothing here drives an engine effect: the setters push to the
 // engine imperatively, so swapping these on an actor switch is a display sync, never a reload.
 type LookMirror = { gender: 'male' | 'female'; skin: string; charScale: number; heldWorldSize: boolean; hairSel: string; beardSel: string; hairColor: string; beardColor: string; currentClipId: string | null };
-type ScenePreset = { bg: BgConfig; turntable: boolean; camPreset: CamPreset; studioAspect: number | null; facing: number | null; floor: string | null; light: Light; grid: boolean; shadow: boolean };
-type CharPreset = {
-  name: string; gender: 'male' | 'female'; skin: string; thumb?: string; // thumb = data-URL preview
-  // Character size (1 = the vanilla adult) and whether held items keep their real size in a scaled
-  // hand. Absent on presets saved before body scale existed, which read back as a normal adult.
-  scale?: number; heldWorldSize?: boolean;
-  hair: { sel: string; color: string }; beard: { sel: string; color: string };
-  clothing: { name: string; tint: number[] | null; hidden: boolean }[];
-  held: { name: string; hand: 'right' | 'left'; hidden: boolean; attachments: { slot: string; option: AttachOption }[] }[];
-  // items attached to the body (gun in a holster, weapon on back/belt, light on webbing, ...). Stored
-  // minimally as slot+name; the exact location/transform is recomputed from the item + worn clothing on load.
-  bodyAttachments?: { slot: string; name: string }[];
-  // placed 3D props (build tab): serialised by item name + transform + sticky-attach + weapon parts, re-resolved on load.
-  props?: PropSave[];
-  // placed 2D tiles (build tab): serialised by tile name + cell + slot, textures re-resolved on load.
-  tiles?: TileSave[];
-  scene: ScenePreset;
-};
+// ScenePreset and CharPreset now live in scene-doc.ts, which the autosave document shares.
 // Auto-saved working character (localStorage). Stored WITHOUT the thumb data-URL, so it stays a few
 // KB - no bloat - and a single key that's overwritten, never accumulated. Restored on next open.
-const AUTOSAVE_KEY = 'pz-char-autosave';
-const readAutosave = (): CharPreset | null => { try { const r = localStorage.getItem(AUTOSAVE_KEY); return r ? (JSON.parse(r) as CharPreset) : null; } catch { return null; } };
+const readAutosaveScene = (): SceneDoc | null => readScene();
 const favKey = (kind: FavKind, name: string) => `${kind}:${name}`;
 // Curated material presets: each scatters random variants into a baked, non-repetitive floor.
 // blends_natural_01 is grouped in 16-index material blocks; the SOLID tiles are at offsets
@@ -284,7 +267,8 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const [importOpen, setImportOpen] = useState(false);
   // Restore the last worked-on character: seed gender/skin from the autosave so the first body load
   // frames the right body, and queue the full look as a pending preset the load effect applies.
-  const bootChar = useRef<CharPreset | null>(readAutosave());
+  const bootScene = useRef<SceneDoc | null>(readAutosaveScene());
+  const bootChar = useRef<ActorSave | null>(bootScene.current?.characters[0] ?? null);
   const [gender, setGender] = useState<'male' | 'female'>(bootChar.current?.gender || 'male');
   const [skin, setSkin] = useState<string>(bootChar.current?.skin || (SKIN_TONES as Record<string, string[]>)[bootChar.current?.gender || 'male'][0]);
   // Character size. Seeded from the autosave so a scaled-down character comes back scaled down, and
@@ -538,6 +522,8 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const lookByActor = useRef(new Map<string, LookMirror>());
   const buildPresetRef = useRef<((name: string) => CharPreset) | null>(null);
   const loadedSig = useRef(new Map<string, string>());         // actorId -> the body signature already loaded for it
+  const sceneRestoredRef = useRef(false);                      // the saved cast is restored once, after the first body lands
+  const bodyWaiters = useRef<(() => void)[]>([]);              // resolved when a body load settles, so a scene restore can sequence
   const prevActiveRef = useRef('a1');
   const [propMore, setPropMore] = useState(false);             // mobile prop sheet: reveal texture + attachments
   const propRecords = useMemo<PropRec[]>(() => { try { return (parseMod(index as never).records as PropRec[]).filter((r) => r.variant === 'base' && !!r.mesh && r.hasModelBlock); } catch { return []; } }, [index]);
@@ -896,6 +882,9 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         // (same gender re-run, e.g. when the idle clip finishes loading, leaves the current look alone)
         initedGenderRef.current = gender; bootedRef.current = true;
         loadedSig.current.set(activeId, sig);
+        bodyWaiters.current.splice(0).forEach((f) => f());
+        // The rest of a saved cast loads one at a time, each waiting on this same effect.
+        if (!sceneRestoredRef.current) { sceneRestoredRef.current = true; const d = bootScene.current; if (d) void restoreRef.current(d); }
         if ((!startedRef.current || !eng.activeHasClip()) && idleClip) { // every survivor needs a clip of its own
           startedRef.current = true;
           try { await eng.playClip(idleClip); setPlaying(true); setCurrentClipId(idleClip.id); setEditState({ active: false, clip: idleClip.name, editable: !!eng.canEditClip(), bones: [] }); } catch { /* non-fatal */ }
@@ -903,7 +892,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         // Frame the POSED character on mobile: wait two frames so the idle clip's pose is actually
         // applied (the silhouette fit measures the rendered body, not the un-posed bind geometry).
         if (isMobileRef.current) requestAnimationFrame(() => requestAnimationFrame(() => { if (!cancelled) engineRef.current?.frameToBody(); }));
-      } catch (e) { if (!cancelled) setStatus('body error: ' + (e instanceof Error ? e.message : String(e))); }
+      } catch (e) { bodyWaiters.current.splice(0).forEach((f) => f()); if (!cancelled) setStatus('body error: ' + (e instanceof Error ? e.message : String(e))); }
     })();
     return () => { cancelled = true; };
   }, [gender, idleClip, bodySourceId, activeId]);
@@ -1246,6 +1235,63 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow },
   });
   buildPresetRef.current = buildPreset;
+  // One survivor's full save: the look half comes from React (the active one's live state, or the
+  // stashed mirror for anyone else) and the placement half from the engine.
+  const buildActorSave = (id: string): ActorSave => {
+    const eng = engineRef.current!;
+    const live = { gender, skin, charScale, heldWorldSize, hairSel, beardSel, hairColor, beardColor };
+    const l = id === activeId ? live : (lookByActor.current.get(id) ?? live);
+    const st = eng.lookStateOf(id);
+    const place = eng.actorPlacement(id);
+    return {
+      name: place?.name ?? '', gender: l.gender, skin: l.skin, scale: l.charScale, heldWorldSize: l.heldWorldSize,
+      hair: { sel: l.hairSel, color: l.hairColor }, beard: { sel: l.beardSel, color: l.beardColor },
+      clothing: st?.clothing ?? [], held: st?.held ?? [], bodyAttachments: st?.bodyAttachments ?? [],
+      scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow },
+      ...(place ?? {}),
+    } as ActorSave;
+  };
+  const buildScene = (): SceneDoc => {
+    const eng = engineRef.current!;
+    return {
+      version: 2,
+      characters: eng.listActors().map((a) => buildActorSave(a.id)),
+      activeId,
+      props: eng.propsState(), tiles: eng.tilesState(),
+      scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow },
+      timeline: { fps: eng.sceneFps(), frames: eng.sceneFramesValue() },
+    };
+  };
+  /** Wait for the body-load effect to settle for whichever survivor is active. */
+  const waitBody = () => new Promise<void>((res) => {
+    bodyWaiters.current.push(res);
+    setTimeout(() => { const i = bodyWaiters.current.indexOf(res); if (i >= 0) { bodyWaiters.current.splice(i, 1); res(); } }, 25000);
+  });
+  /** Restore every survivor after the first, which the normal boot path already loaded. */
+  const restoreRestOfScene = async (doc: SceneDoc) => {
+    const eng = engineRef.current; if (!eng) return;
+    if (doc.timeline) { eng.setSceneFps(doc.timeline.fps); eng.setSceneFrames(doc.timeline.frames); }
+    const first = doc.characters[0];
+    if (first) eng.applyActorPlacement(eng.activeActorId(), { ...first, id: eng.activeActorId() });
+    for (const c of doc.characters.slice(1)) {
+      const a = eng.addActor(c.name);
+      pendingPresetRef.current = c as CharPreset;
+      setGender(c.gender);
+      await waitBody();
+      eng.applyActorPlacement(a.id, { ...c, id: a.id });
+    }
+    // Follow targets are ids from the saved document, and addActor mints fresh ones, so re-point them.
+    const idMap = new Map(doc.characters.map((c, i) => [c.id ?? '', eng.listActors()[i]?.id ?? '']));
+    for (let i = 0; i < doc.characters.length; i++) {
+      const c = doc.characters[i], live = eng.listActors()[i];
+      if (!c.follow || !live) continue;
+      const target = idMap.get(c.follow.target);
+      eng.setActorFollow(live.id, target ? { ...c.follow, target } : null);
+    }
+    const act = idMap.get(doc.activeId ?? '') ?? eng.listActors()[0]?.id;
+    if (act) eng.setActiveActorId(act);
+  };
+  const restoreRef = useRef(restoreRestOfScene); restoreRef.current = restoreRestOfScene;
   // Front-35mm portrait snapshot of the current character (facing the camera), for the preset card.
   // Switch which body model to use (Vanilla vs a body mod's). Capture the current look first so the
   // body-reload effect re-applies clothing/held/attachments/skin onto the freshly-loaded body.
@@ -1280,11 +1326,11 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   useEffect(() => {
     if (!bootedRef.current || status) return;
     const id = setTimeout(() => {
-      try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(buildPreset(charNameRef.current || ''))); } catch { /* quota/serialise - ignore */ }
+      if (!writeScene(buildScene())) setNowPlaying('scene too large to autosave'); // once, not per keystroke
     }, 500);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gender, skin, charScale, heldWorldSize, hairSel, hairColor, beardSel, beardColor, equipTick, bg, turntable, camPreset, studioAspect, facing, floorSel, light, grid, shadow, status]);
+  }, [actors, activeId, gender, skin, charScale, heldWorldSize, hairSel, hairColor, beardSel, beardColor, equipTick, boneTick, bg, turntable, camPreset, studioAspect, facing, floorSel, light, grid, shadow, status]);
   // Clear the current character to a clean default (keeps gender + scene): the "New character" button.
   const newCharacter = async () => {
     const eng = engineRef.current; if (!eng) return;
@@ -2691,7 +2737,7 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
         <div style={grp}>
           <button className="secondary" disabled={busy} onClick={() => s.runExport('gif')} style={{ borderRadius: 0, border: 0, padding: '7px 12px', opacity: busy ? 0.5 : 1 }}>GIF</button>
           <select value={s.gifMode} onChange={(e) => s.setGifMode(e.target.value as 'clip' | 'fixed')} title="GIF length" style={{ ...selStyle, border: 0, borderLeft: '1px solid var(--line)', borderRadius: 0 }}>
-            <option value="clip">Clip loop</option>
+            <option value="clip">Whole scene</option>
             <option value="fixed">5s</option>
           </select>
         </div>
@@ -2736,7 +2782,7 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
         );
       })()}
       <div style={{ color: 'var(--muted)', fontSize: 11, marginTop: 6 }}>
-        GIF “Clip loop” captures one full loop of the current animation at your chosen playback speed, for seamless loops. Transparent background applies to PNG + GIF; video always uses the chosen colour. Everything is generated in your browser and saved straight to your device.
+        GIF “Whole scene” captures one full pass of the scene timeline at your chosen playback speed, so movement, follow constraints and floor sticking all land in the file. Transparent background applies to PNG + GIF; video always uses the chosen colour. Everything is generated in your browser and saved straight to your device.
       </div>
 
       {s.devMode && (

@@ -13,6 +13,8 @@ export interface ExportEngine {
   readonly webglCanvas: HTMLCanvasElement;
   getDuration(): number;
   seek(frac: number): void;
+  seekFrame?(frame: number): void;   // exact scene frame, preferred when present (kills sub-frame jitter)
+  sceneFps?(): number;
   setSpinAngle(rad: number): void;
   setLoop(on: boolean): void;
 }
@@ -71,7 +73,7 @@ export async function exportGif(eng: ExportEngine, w: number, h: number, bg: BgC
   const dur = eng.getDuration();
   const speed = opts.speed || 1;
   eng.setLoop(true);
-  const clipLoop = opts.content === 'anim' && opts.mode === 'clip';
+  const clipLoop = opts.content === 'anim' && opts.mode === 'clip'; // 'clip' now means one pass of the whole scene
   const frames = clipLoop
     ? Math.max(2, Math.min(150, Math.round(dur * opts.fps)))          // one loop, ~fps samples per clip-second
     : Math.max(1, Math.round(opts.seconds * opts.fps));
@@ -80,7 +82,7 @@ export async function exportGif(eng: ExportEngine, w: number, h: number, bg: BgC
     : Math.round(1000 / opts.fps);
   const seekTo = (p: number) => {
     if (opts.content === 'turntable') eng.setSpinAngle(p * Math.PI * 2);
-    else if (clipLoop) eng.seek(p);                                    // clip time = p*dur; last frame is just before the seam
+    else if (clipLoop) { const sf = eng.sceneFps?.(); if (eng.seekFrame && sf) eng.seekFrame(Math.round(p * dur * sf)); else eng.seek(p); } // land on whole scene frames, not between them
     else eng.seek(((p * opts.seconds) % dur) / dur);
   };
   try {
