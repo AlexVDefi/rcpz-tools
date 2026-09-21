@@ -77,7 +77,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
           {secHead('transform', 'Transform')}
           {!collapsed.transform && (<>
-            <div style={{ ...secLabel, marginTop: 6 }}>Position</div>
+            <div style={{ ...secLabel, marginTop: 6 }} title={a.driven ? "Where this survivor is at the playhead. Typing here moves the position key at that frame." : "Where this survivor stands."}>Position{a.driven ? " (at playhead)" : ""}</div>
             {[0, 1, 2].map((i) => (
               <div key={`p${i}`} style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
                 <span style={{ width: 12, fontSize: 11, color: 'var(--muted)' }}>{AXIS[i]}</span>

@@ -86,6 +86,8 @@ type PlacedProp = {
   attach: PropAttach | null;
   parts?: Map<string, THREE.Object3D>;   // weapon-part attachments (scope/canon/...) mounted on this prop: slot -> holder
   attachSel?: Map<string, AttachOption>; // slot -> chosen option (for highlight + duplicate)
+  posKeys?: PosKey[];                    // scene-timeline position keys; an attached prop follows its target instead
+  home?: THREE.Vector3;                  // authored position the keys are relative to
 };
 // Serialized placed prop (into a preset). The mesh is NOT stored - it's re-resolved from `item` on load, so
 // presets stay small. Sticky-attach keeps the exact follow offset (16-float matrix) + a bone name / target id.
@@ -108,7 +110,7 @@ type ActorState = { kind: 'actor'; pos: THREE.Vector3; facing: number; charScale
 type ObjState = PropState | ActorState;
 export type ActorInfo = {
   id: string; name: string; gender: 'male' | 'female'; scale: number; heldWorldSize: boolean;
-  pos: [number, number, number]; facing: number;
+  pos: [number, number, number]; driven: boolean; facing: number;
   hidden: boolean; locked: boolean; stick: boolean; autoFace: boolean;
   follow: { target: string; bone: string | null; offset: [number, number, number]; lag: number } | null;
   clip: { name: string | null; start: number; speed: number; loop: boolean };
@@ -458,6 +460,95 @@ export class CharacterEngine {
     for (const a of this.actors) if (a.rigs.clip) d = Math.max(d, a.startOffset + this.editSpanSec(a) / Math.max(1e-6, a.clipSpeed));
     return d || 1;
   }
+  // --- scene timeline ----------------------------------------------------------------------------
+  /** Everything the dopesheet needs to draw the scene lanes on the shared scene-frame ruler, plus
+   *  where the active survivor's clip sits on that ruler (so bone keys can be remapped onto it). */
+  sceneTimeline(): {
+    frames: number; fps: number; frame: number;
+    lanes: { kind: 'actor' | 'prop'; id: string; label: string; locked: boolean; hidden: boolean; follow: boolean; keys: { frame: number; ease: 'linear' | 'smooth' }[] }[];
+    clip: { start: number; len: number; loops: number; lo: number; hi: number } | null;
+  } {
+    const frames = this.sceneFrameCount();
+    const lanes = [
+      ...this.actors.map((a) => ({ kind: 'actor' as const, id: a.id, label: a.name, locked: a.locked, hidden: !a.visible, follow: !!a.follow, keys: a.posKeys.map((k) => ({ frame: k.f, ease: k.ease })) })),
+      ...this.props.filter((p) => p.posKeys?.length).map((p) => ({ kind: 'prop' as const, id: p.id, label: (p.obj.userData.propName as string) || 'prop', locked: false, hidden: false, follow: !!p.attach, keys: p.posKeys!.map((k) => ({ frame: k.f, ease: k.ease })) })),
+    ];
+    const a = this.active;
+    let clip: { start: number; len: number; loops: number; lo: number; hi: number } | null = null;
+    if (a.rigs.clip) {
+      const [lo, hi] = this.clipTickRange();
+      const len = this.editSpanSec(a) / Math.max(1e-6, a.clipSpeed) * this.fps;
+      const start = a.startOffset * this.fps;
+      if (len > 1e-6) clip = { start, len, loops: a.clipLoop ? Math.max(1, Math.ceil((frames - start) / len)) : 1, lo, hi };
+    }
+    return { frames, fps: this.fps, frame: this.t * this.fps, lanes, clip };
+  }
+  private laneKeys(kind: 'actor' | 'prop', id: string): PosKey[] | null {
+    if (kind === 'actor') return this.actorById(id)?.posKeys ?? null;
+    const p = this.props.find((x) => x.id === id);
+    if (!p) return null;
+    if (!p.posKeys) { p.posKeys = []; p.home = p.obj.position.clone(); }
+    return p.posKeys;
+  }
+  private laneChanged(kind: 'actor' | 'prop', id: string) {
+    if (kind === 'actor') { const a = this.actorById(id); if (a) this.rebuildPathLine(a); }
+    this.onProjectChange?.();
+  }
+  /** Key the CURRENT world position of every selected object (or the active survivor) at the playhead. */
+  addSceneKeyAtPlayhead() {
+    const frame = Math.round(this.t * this.fps);
+    const targets: SceneObject[] = this.selection.length ? this.selection : [{ kind: 'actor', actor: this.active }];
+    for (const o of targets) {
+      if (o.kind === 'actor') this.setPosKey(o.actor, frame, o.actor.root.position.clone());
+      else {
+        const keys = this.laneKeys('prop', o.prop.id)!;
+        const i = keys.findIndex((k) => k.f === frame);
+        const v = o.prop.obj.position.clone();
+        if (i >= 0) keys[i] = { f: frame, pos: v, ease: keys[i].ease }; else { keys.push({ f: frame, pos: v, ease: 'linear' }); keys.sort((x, y) => x.f - y.f); }
+      }
+    }
+    this.onProjectChange?.();
+  }
+  deleteSceneKeys(refs: { kind: 'actor' | 'prop'; id: string; frame: number }[]) {
+    for (const r of refs) {
+      const keys = this.laneKeys(r.kind, r.id); if (!keys) continue;
+      const i = keys.findIndex((k) => k.f === r.frame); if (i >= 0) keys.splice(i, 1);
+      this.laneChanged(r.kind, r.id);
+    }
+  }
+  moveSceneKeys(refs: { kind: 'actor' | 'prop'; id: string; frame: number }[], d: number): { kind: 'actor' | 'prop'; id: string; frame: number }[] {
+    if (!d) return refs;
+    const out: { kind: 'actor' | 'prop'; id: string; frame: number }[] = [];
+    // Move the furthest key first, so a shift never lands on one it is about to move.
+    const order = [...refs].sort((a, b) => (d > 0 ? b.frame - a.frame : a.frame - b.frame));
+    for (const r of order) {
+      const keys = this.laneKeys(r.kind, r.id); if (!keys) continue;
+      const i = keys.findIndex((k) => k.f === r.frame); if (i < 0) continue;
+      const nf = Math.max(0, Math.round(r.frame + d));
+      const clash = keys.findIndex((k) => k.f === nf);
+      if (clash >= 0 && clash !== i) keys.splice(clash, 1);
+      const j = keys.findIndex((k) => k.f === r.frame);
+      keys[j] = { ...keys[j], f: nf };
+      keys.sort((x, y) => x.f - y.f);
+      out.push({ ...r, frame: nf });
+      this.laneChanged(r.kind, r.id);
+    }
+    return out;
+  }
+  setSceneKeyEase(refs: { kind: 'actor' | 'prop'; id: string; frame: number }[], ease: 'linear' | 'smooth') {
+    for (const r of refs) {
+      const keys = this.laneKeys(r.kind, r.id); if (!keys) continue;
+      const k = keys.find((x) => x.f === r.frame); if (k) k.ease = ease;
+      this.laneChanged(r.kind, r.id);
+    }
+  }
+  sceneKeyEaseOf(refs: { kind: 'actor' | 'prop'; id: string; frame: number }[]): 'linear' | 'smooth' | 'mixed' | null {
+    const seen = new Set<string>();
+    for (const r of refs) { const k = this.laneKeys(r.kind, r.id)?.find((x) => x.f === r.frame); if (k) seen.add(k.ease); }
+    return seen.size === 0 ? null : seen.size > 1 ? 'mixed' : ([...seen][0] as 'linear' | 'smooth');
+  }
+  clearSceneKeys(kind: 'actor' | 'prop', id: string) { const k = this.laneKeys(kind, id); if (k) { k.length = 0; this.laneChanged(kind, id); } }
+  showPathsOn() { return this.showPaths; }
   sceneFps() { return this.fps; }
   sceneFrameCount(): number { return this.sceneFramesOverride ?? Math.max(1, Math.round(this.sceneDuration() * this.fps)); }
   private applyActorYaw(a: Actor) { a.root.rotation.y = (a.autoFace ? a.travelYaw : a.facing) + this.spin; }
@@ -494,9 +585,9 @@ export class CharacterEngine {
     if (this.brokenFollows.size) this.onActorWarn?.('follow loop broken: ' + [...this.brokenFollows].join(', '));
     return out;
   }
-  private posKeyAt(a: Actor, t: number): THREE.Vector3 {
-    const k = a.posKeys;
-    if (!k.length) return a.pos.clone();
+  private posKeyAt(a: Actor, t: number): THREE.Vector3 { return this.sampleKeys(a.posKeys, t, a.pos); }
+  private sampleKeys(k: PosKey[], t: number, home: THREE.Vector3): THREE.Vector3 {
+    if (!k.length) return home.clone();
     const f = t * this.fps;
     if (f <= k[0].f) return k[0].pos.clone();
     if (f >= k[k.length - 1].f) return k[k.length - 1].pos.clone();
@@ -551,7 +642,15 @@ export class CharacterEngine {
   }
   /** The one place scene state is resolved. Called from the live loop and from renderFrame(), so an
    *  exported frame re-follows and re-sticks exactly like the live one. */
-  private solveScene() { this.updateSceneTransforms(); this.updateStickyProps(); }
+  private solveScene() { this.updateSceneTransforms(); this.updatePropKeys(); this.updateStickyProps(); }
+  /** Keyed props ride the scene timeline. An attached prop ignores its keys: it follows its target. */
+  private updatePropKeys() {
+    for (const p of this.props) {
+      if (!p.posKeys?.length || p.attach || p.obj === this.propDragging) continue;
+      p.obj.position.copy(this.sampleKeys(p.posKeys, this.t, p.home ?? p.obj.position));
+      p.obj.updateMatrixWorld(true);
+    }
+  }
   private drawFrame() {
     const r = this.renderer, pr = r.getPixelRatio();
     r.setScissorTest(false);
@@ -853,6 +952,7 @@ export class CharacterEngine {
   private grabOffset = new THREE.Vector3();    // keeps the grab point stable while free-dragging
   private propDragging: THREE.Object3D | null = null; // prop being actively dragged (free-drag/gizmo/modal); sticky follow is suspended for it
   private dragBeforeState: ObjState | null = null;    // placement state at the start of a free-drag (for undo)
+  private dragFrame = 0;                              // scene frame captured at grab time, so one drag is one key
   private gizmoBeforeState: PropState | null = null;  // prop placement state at the start of a gizmo drag (for undo)
   private showGizmo = false;                          // Blender-style: gizmo handles hidden by default (a toggle shows them)
   private stickyDefault = true;                        // new props start sticky-armed (user default)
@@ -1026,6 +1126,7 @@ export class CharacterEngine {
         }
         this.propDown = { x: e.clientX, y: e.clientY, sel: hit };
         if (hit?.kind === 'actor') this.setActiveActor(hit.actor); // sticky active: set on press, so the tabs retarget immediately
+        this.dragFrame = Math.round(this.t * this.fps);
         if (hit && !(hit.kind === 'actor' && hit.actor.locked)) {
           this.orbit.enabled = false;
           if (this.selection.length > 1 && this.inSel(hit)) { // grab a member of a multi-selection -> move the whole group by the ground delta
@@ -1174,7 +1275,7 @@ export class CharacterEngine {
         }
         if (d) {
           if (d.sel && moved) {
-            if (d.sel.kind === 'prop') { const rec = d.sel.prop; this.resolveStick(rec, this.aimClient(e)); if (this.dragBeforeState) this.pushObjStateHistory(d.sel, this.dragBeforeState, this.captureObjState(d.sel)); this.refreshSel(rec); } // one drag = one undo entry
+            if (d.sel.kind === 'prop') { const rec = d.sel.prop; this.resolveStick(rec, this.aimClient(e)); this.writePropDragKey(rec); if (this.dragBeforeState) this.pushObjStateHistory(d.sel, this.dragBeforeState, this.captureObjState(d.sel)); this.refreshSel(rec); } // one drag = one undo entry
             else if (this.dragBeforeState) { this.pushObjStateHistory(d.sel, this.dragBeforeState, this.captureObjState(d.sel)); this.emitActors(); }
           }
           if (!moved || d.sel) this.applySelection(d.sel ? [d.sel] : []);
@@ -1611,6 +1712,7 @@ export class CharacterEngine {
   startModalTransform(mode: 'move' | 'rotate' | 'scale') {
     if (this.modal || !this.propMode) return;
     const recs = this.selection.filter((o) => !(o.kind === 'actor' && o.actor.locked)); const sp = this.lastPointer; if (!recs.length || !sp) return;
+    this.dragFrame = Math.round(this.t * this.fps);
     const items: ModalItem[] = recs.map((o) => this.modalItem(o));
     const pivot = new THREE.Vector3();
     for (const it of items) pivot.add(it.startPos);
@@ -2033,7 +2135,8 @@ export class CharacterEngine {
   actorInfo(a: Actor): ActorInfo {
     return {
       id: a.id, name: a.name, gender: a.gender, scale: a.charScale, heldWorldSize: a.heldWorldSize,
-      pos: [a.pos.x, a.pos.y, a.pos.z], facing: a.facing,
+      pos: (a.posKeys.length || a.follow) ? [a.root.position.x, a.root.position.y, a.root.position.z] : [a.pos.x, a.pos.y, a.pos.z],
+      driven: a.posKeys.length > 0 || !!a.follow, facing: a.facing,
       hidden: !a.visible, locked: a.locked, stick: a.stickToFloor, autoFace: a.autoFace,
       follow: a.follow ? { target: a.follow.targetId, bone: a.follow.boneName, offset: [a.follow.offset.x, a.follow.offset.y, a.follow.offset.z], lag: a.follow.lagFrames } : null,
       clip: { name: a.editClipName, start: a.startOffset, speed: a.clipSpeed, loop: a.clipLoop },
@@ -2095,7 +2198,8 @@ export class CharacterEngine {
   setActorLocked(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.locked = on; this.emitActors(); }
   setActorPos(id: string, x: number, y: number, z: number) {
     const a = this.actorById(id); if (!a) return;
-    a.pos.set(x, y, z); this.writeDragPos(a); this.applyActorTransform(a); this.emitActors();
+    if (a.posKeys.length) { this.setPosKey(a, Math.round(this.t * this.fps), new THREE.Vector3(x, y, z)); this.solveScene(); this.emitActors(); return; }
+    a.pos.set(x, y, z); this.applyActorTransform(a); this.emitActors();
   }
   setActorFacingDeg(id: string, deg: number) {
     const a = this.actorById(id); if (!a) return;
@@ -2133,7 +2237,13 @@ export class CharacterEngine {
    *  its home position, or the drag would be discarded the moment the keys are sampled again. */
   private writeDragPos(a: Actor) {
     if (!a.posKeys.length) return;
-    this.setPosKey(a, Math.round(this.t * this.fps), a.pos.clone());
+    this.setPosKey(a, this.dragFrame, a.pos.clone());
+  }
+  private writePropDragKey(p: PlacedProp) {
+    if (!p.posKeys?.length) return;
+    const f = this.dragFrame, i = p.posKeys.findIndex((k) => k.f === f);
+    if (i >= 0) p.posKeys[i] = { f, pos: p.obj.position.clone(), ease: p.posKeys[i].ease };
+    else { p.posKeys.push({ f, pos: p.obj.position.clone(), ease: 'linear' }); p.posKeys.sort((x, y) => x.f - y.f); }
   }
   setPosKey(a: Actor, frame: number, pos: THREE.Vector3, ease: 'linear' | 'smooth' = 'linear') {
     const i = a.posKeys.findIndex((k) => k.f === frame);
@@ -2515,6 +2625,7 @@ export class CharacterEngine {
     this.poseAllActors();
     this.solveScene();
     this.onSceneFrame?.(this.t * this.fps, this.sceneFrameCount());
+    this.emitActors(); // a scrub is pointer-rate, so the panel can afford to re-read where everyone now stands
   }
   sceneFrame() { return this.t * this.fps; }
   setSceneFps(n: number) { this.fps = Math.max(1, Math.min(120, Math.round(n))); for (const a of this.actors) a.spanSecCache = null; }

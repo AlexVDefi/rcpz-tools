@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
 import { SLOTS, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
 import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo } from './render/character-engine';
-import { Dopesheet, keyId, parseKeySel } from './Dopesheet';
+import { Dopesheet, keyId, splitKeySel } from './Dopesheet';
 import { usePoseEditor, type PoseData } from './usePoseEditor';
 import { PoseEditorPanel } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
@@ -407,7 +407,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const scrubRef = useRef<HTMLInputElement>(null);
   const scrubbingRef = useRef(false);
   const playheadRef = useRef<HTMLDivElement>(null); // dopesheet playhead, positioned by onFrame without a re-render
-  const trackGeomRef = useRef({ pad: 6, usable: 1 }); // dopesheet tick->px mapping (inset so edge diamonds don't overflow), read by onFrame + the Dopesheet
+  const trackGeomRef = useRef({ pad: 6, usable: 1, frames: 1 }); // dopesheet scene-frame->px mapping (inset so edge diamonds do not overflow), read by onSceneFrame + the Dopesheet
 
   const clips: Clip[] = useMemo(() => listClips(index), [index]);
   const clipItems = useMemo(() => clips.map((c) => ({ ...c, key: c.id, label: c.name, facet: clipCategory(c.name), source: c.modName || 'Vanilla' })), [clips]);
@@ -602,6 +602,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const [dressState, setDressState] = useState<{ worn: boolean; shown: boolean }>({ worn: false, shown: false }); // skirt/dress bones + mesh: worn = a garment forces it on
   const bottomBarRef = useRef<HTMLDivElement>(null); // dopesheet + transport bar, so the editor panel can sit above it
   const [bottomBarH, setBottomBarH] = useState(0);
+  const [timelineOpen, setTimelineOpen] = useState(false); // the scene timeline outside pose editing (position keys, follow, paths)
   useEffect(() => { const el = bottomBarRef.current; if (!el) { setBottomBarH(0); return; } const ro = new ResizeObserver(() => setBottomBarH(el.offsetHeight)); ro.observe(el); setBottomBarH(el.offsetHeight); return () => ro.disconnect(); }, [editState.active, isMobile]);
   const [keySel, setKeySel] = useState<Set<string>>(() => new Set()); // selected keyframes as "bone@tick" ids (shared with the Dopesheet + the keydown handler)
   const keySelRef = useRef(keySel); keySelRef.current = keySel; // for the global keydown handler
@@ -732,16 +733,16 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
       }
       if (!hasSel && !tiles && !editing) return; // no build/edit context: leave the remaining keys alone
       // Deselect / cancel: clear a keyframe selection first, else drop a modal transform / placement.
-      if (matchBind(e, kbd.deselect)) { if (eng.boneModalActive()) { e.preventDefault(); eng.cancelBoneModal(); return; } if (editing && keySelRef.current.size) { e.preventDefault(); setKeySel(new Set()); return; } eng.modalCancel(); eng.cancelPropPlacement(); eng.clearSelection(); return; } // never clears the ACTIVE survivor, only the transform selection
+      if (matchBind(e, kbd.deselect)) { if (eng.boneModalActive()) { e.preventDefault(); eng.cancelBoneModal(); return; } if (keySelRef.current.size) { e.preventDefault(); setKeySel(new Set()); return; } eng.modalCancel(); eng.cancelPropPlacement(); eng.clearSelection(); return; } // never clears the ACTIVE survivor, only the transform selection
       // Delete: selected keyframes, else the selected prop. Backspace stays an alias while Delete is the default bind.
       if (matchBind(e, kbd.delete) || (kbd.delete?.key === 'Delete' && e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey)) {
-        if (editing && keySelRef.current.size) { e.preventDefault(); eng.deleteKeys(parseKeySel(keySelRef.current)); setKeySel(new Set()); setBoneTick((t) => t + 1); return; }
+        if (keySelRef.current.size) { e.preventDefault(); const { bones, scene } = splitKeySel(keySelRef.current); if (bones.length) eng.deleteKeys(bones); if (scene.length) eng.deleteSceneKeys(scene); setKeySel(new Set()); setBoneTick((t) => t + 1); return; }
         if (hasSel) { e.preventDefault(); eng.deleteSelectedProp(); return; }
         return;
       }
       if (editing && matchBind(e, kbd.savePose)) { e.preventDefault(); quickSaveRef.current(); return; } // save the current pose
       if (hasSel && matchBind(e, kbd.duplicate)) { e.preventDefault(); eng.duplicateSelectedProp(); return; } // duplicate selected prop
-      if (editing && matchBind(e, kbd.copyKeys) && keySelRef.current.size) { e.preventDefault(); eng.copyKeys(parseKeySel(keySelRef.current)); return; } // copy selected keyframes
+      if (editing && matchBind(e, kbd.copyKeys) && keySelRef.current.size) { e.preventDefault(); eng.copyKeys(splitKeySel(keySelRef.current).bones); return; } // copy selected bone keyframes
       if (editing && matchBind(e, kbd.pasteKeys) && eng.keyClipboardSize()) { e.preventDefault(); const p = eng.pasteKeysAt(eng.currentTick()); setKeySel(new Set(p.map((m) => keyId(m.bone, m.tick)))); setBoneTick((t) => t + 1); return; } // paste at playhead
       if (matchBind(e, kbd.undo)) { e.preventDefault(); eng.undo(); return; }
       if (matchBind(e, kbd.redo) || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'z')) { e.preventDefault(); eng.redo(); return; } // Ctrl+Shift+Z stays a redo alias
@@ -799,7 +800,8 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   useEffect(() => {
     const eng = new CharacterEngine(canvasRef.current!, ctx);
     eng.onClipName = setNowPlaying;
-    eng.onFrame = (t, dur) => { const frac = dur ? Math.min(t, dur) / dur : 0; const el = scrubRef.current; if (el && !scrubbingRef.current) el.value = String(frac * 1000); if (playheadRef.current) { const g = trackGeomRef.current, pf = engineRef.current?.playheadFrac() ?? frac; playheadRef.current.style.left = `${g.pad + pf * g.usable}px`; } };
+    eng.onFrame = (t, dur) => { const frac = dur ? Math.min(t, dur) / dur : 0; const el = scrubRef.current; if (el && !scrubbingRef.current) el.value = String(frac * 1000); };
+    eng.onSceneFrame = (frame, total) => { const ph = playheadRef.current; if (!ph) return; const g = trackGeomRef.current; ph.style.left = `${g.pad + Math.max(0, Math.min(1, frame / Math.max(1, total))) * g.usable}px`; };
     eng.onPlaying = setPlaying; // a one-shot clip finishing flips the play/pause button back to play
     eng.onCamMode = setCamMode; // keep the Scene-tab toggle in sync with auto-switches
     eng.onViewfinder = setViewfinder; // studio letterbox rect (CSS px)
@@ -1999,7 +2001,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
           />
         )}
         <div ref={bottomBarRef} style={{ position: 'absolute', left: 12, bottom: 12, right: 12, background: '#0e0e13f2', border: '1px solid rgba(255,255,255,.08)', borderRadius: 10, overflow: 'hidden', boxShadow: '0 12px 34px -14px rgba(0,0,0,.7)' }}>
-          {editState.active && (() => {
+          {(editState.active || timelineOpen) && (() => {
             void boneTick; const eng = engineRef.current; if (!eng) return null;
             return (
               <Dopesheet
@@ -2016,14 +2018,19 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
                 playing={playing} onTogglePlay={togglePlay} onReplay={() => { engineRef.current?.replay(); setPlaying(true); }}
                 loop={loop} onToggleLoop={() => { const n = !loop; setLoop(n); engineRef.current?.setLoop(n); }}
                 speed={speed} onSpeed={(s) => { setSpeed(s); engineRef.current?.setSpeed(s); }}
+                onClose={editState.active ? undefined : () => setTimelineOpen(false)}
               />
             );
           })()}
-          {!editState.active && ( // the dopesheet toolbar carries the transport while editing; this standalone bar is for plain playback
+          {!editState.active && !timelineOpen && ( // the dopesheet toolbar carries the transport while it is open; this standalone bar is for plain playback
           <div style={{ display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'center', padding: isMobile ? '6px 8px' : '6px 10px' }}>
           <button className="secondary" onClick={togglePlay} style={{ padding: isMobile ? '4px 10px' : '4px 12px', flexShrink: 0 }}>{playing ? '❚❚' : '▶'}</button>
           <button className="secondary" title="Play from the start" aria-label="Replay from start" onClick={() => { engineRef.current?.replay(); setPlaying(true); }}
             style={{ padding: 0, width: isMobile ? 32 : 30, height: isMobile ? 30 : 28, display: 'grid', placeItems: 'center', flexShrink: 0 }}><RestartIcon size={isMobile ? 16 : 15} /></button>
+          <button className="secondary" title="Scene timeline: keyframe where each survivor stands" aria-label="Scene timeline" onClick={() => setTimelineOpen(true)}
+            style={{ padding: 0, width: isMobile ? 32 : 30, height: isMobile ? 30 : 28, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <svg width={15} height={15} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round"><path d="M2 5h12M2 8.5h12M2 12h12" /><rect x="4" y="3.2" width="3.6" height="3.6" rx="0.6" fill="currentColor" stroke="none" /><rect x="8" y="10.2" width="3.6" height="3.6" rx="0.6" fill="currentColor" stroke="none" /></svg>
+          </button>
           {editState.active && !isMobile
             ? <span style={{ flex: 1 }} /> // in edit mode the dopesheet strip above is the scrubber
             : <input ref={scrubRef} type="range" min={0} max={1000} defaultValue={0}
