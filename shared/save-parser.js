@@ -67,7 +67,7 @@ function anchorAfterName(u8, name) {
  * @param {{ name: string, worldVersion?: number }} opts
  * @returns {{ ok: boolean, gender?: 'male'|'female', skinTexture?: number, skinTextureName?: string,
  *   bodyHair?: number, hair?: {model:string,color:number[]|null}, beard?: {model:string,color:number[]|null},
- *   clothing?: Array<{fullType:string, clothingItemName:string, tint:number[]|null, textureChoice:number|null, hue:number|null}>,
+ *   clothing?: Array<{fullType:string, clothingItemName:string, tint:number[]|null, textureChoice:number|null, hue:number|null, baseTexture:number|null}>,
  *   warnings: string[] }}
  */
 export function parsePlayerSave(bytes, opts = {}) {
@@ -115,10 +115,19 @@ export function parsePlayerSave(bytes, opts = {}) {
     const clothing = [];
     for (let i = 0; i < nVis; i++) { const v = tryItemVisual(r); if (v) clothing.push(v); } // HumanVisual.bodyVisuals (often 0)
     out.ok = true;
-    // Worn clothing is usually stored as the ItemVisual embedded in each clothing InventoryItem
-    // (after HumanVisual), not in bodyVisuals. Scan the rest of the blob for valid ItemVisuals.
-    scanItemVisuals(u8, r.p, clothing);
-    out.clothing = dedupeClothing(clothing);
+    const worn = wornVisuals(u8, r);
+    if (worn) {
+      out.clothing = dedupeClothing([...clothing, ...worn.visuals]);
+      out.wornLocations = worn.locations;
+      const all = []; scanItemVisuals(u8, r.p, all);
+      const wearing = new Set(out.clothing.map((c) => c.fullType));
+      out.carried = dedupeClothing(all).filter((c) => !wearing.has(c.fullType)); // bags included: the sweep does not care how deep an item sits
+    } else {
+      // Every clothing visual in the inventory, carried ones included: only when the worn list is unreadable.
+      warnings.push('worn list not found, so carried clothing is included');
+      scanItemVisuals(u8, r.p, clothing);
+      out.clothing = dedupeClothing(clothing);
+    }
   } catch (e) {
     warnings.push('appearance parse failed: ' + (e instanceof Error ? e.message : String(e)));
     out.ok = !!(out.gender || out.hair);
@@ -138,13 +147,119 @@ function tryItemVisual(r) {
     const clothingItemName = r.str();
     if (!/^[A-Za-z0-9_]+\.[A-Za-z0-9_ ]{2,}$/.test(fullType) || !/^[A-Za-z0-9_]{2,}$/.test(clothingItemName)) { r.p = save; return null; }
     const tint = (f & 1) ? r.rgb() : null;
-    if (f & 2) r.i8();                             // baseTexture
+    const baseTexture = (f & 2) ? r.i8() : null;
     const textureChoice = (f & 4) ? r.i8() : null;
     const hue = (f & 8) ? r.f32() : null;
     if (f & 16) r.str();                           // decal
     for (let k = 0; k < 6; k++) { const n = r.u8b(); if (n < 0 || r.p + n > r.len) { r.p = save; return null; } r.bytes(n); }
-    return { fullType, clothingItemName, tint, textureChoice, hue };
+    return { fullType, clothingItemName, tint, textureChoice, hue, baseTexture };
   } catch { r.p = save; return null; }
+}
+
+function skipLuaTable(r, end, depth = 0) {
+  if (depth > 32) throw new Error('table too deep');
+  const count = r.i32();
+  if (count < 0 || count > 100000) throw new Error('bad table size');
+  const value = () => {
+    const t = r.u8b();
+    if (t === 0) r.str(); else if (t === 1) r.bytes(8); else if (t === 3) r.bytes(1); else if (t === 2) skipLuaTable(r, end, depth + 1);
+    else throw new Error('bad table value type');
+    if (r.p > end) throw new Error('table overruns item');
+  };
+  for (let i = 0; i < count; i++) { value(); value(); }
+}
+
+// InventoryItem.save after the visual: flag 16 = custom colour (col), extended bit 2048 = colorRed/Green/Blue,
+// which load() writes over col. Both pack as Bits.packFloatUnitToByte (value = (signed byte + 128) / 255).
+function itemCustomColour(r, h, end) {
+  const save = r.p;
+  const unit = () => r.u8b() ^ 0x80;
+  let colour = null;
+  try {
+    if (h & 16) { colour = [unit(), unit(), unit()]; r.bytes(1); }
+    if (h & 32) r.bytes(4);
+    if (h & 64) {
+      const bits = r.i32();
+      if (bits & 1) skipLuaTable(r, end);
+      if (bits & 4) r.bytes(2);
+      if (bits & 8) r.str();
+      if (bits & 16) r.bytes(r.i32());
+      if (bits & 32) r.bytes(2 * r.i32());
+      if (bits & 128) r.bytes(4);
+      if (bits & 256) r.bytes(4);
+      if (bits & 1024) r.bytes(8);
+      if (bits & 2048) colour = [unit(), unit(), unit()];
+    }
+    return r.p <= end ? colour : null;
+  } catch { return colour; } finally { r.p = save; }
+}
+
+// The inventory's top-level items, one slot per index the worn list uses (identical items share an
+// entry with a repeat count). Each slot is that item's ItemVisual, or null for items without one.
+function topLevelVisuals(r) {
+  r.str();                                         // HumanVisual.nonAttachedHair
+  const f2 = r.u8b();
+  if (f2 & 4) r.bytes(3);
+  if (f2 & 2) r.bytes(3);
+  r.str();                                         // ItemContainer type
+  r.u8b();                                         // explored
+  const entries = (r.u8b() << 8) | r.u8b();
+  const slots = [];
+  for (let e = 0; e < entries; e++) {
+    const run = r.i32(), len = r.i32(), end = r.p + len;
+    if (run < 1 || len < 8 || end > r.len) throw new Error('inventory entry out of range');
+    r.bytes(2 + 1 + 4);                            // registry id, saveType, instance id
+    const h = r.u8b();
+    if (h & 1) r.bytes(4);
+    if (h & 4) r.bytes(1);
+    const visual = (h & 8) ? tryItemVisual(r) : null;
+    if (visual) { const c = itemCustomColour(r, h, end); if (c) visual.tint = c; } // ItemVisual.getTint renders this over the visual's own tint
+    for (let i = 0; i < run; i++) slots.push(visual);
+    r.p = end;
+    if (run > 1) r.bytes((run - 1) * 4);
+  }
+  return { slots, end: r.p };
+}
+
+// IsoPlayer.save: double hoursSurvived, int zombieKills, byte count, (location id, int16 inventory index)
+// pairs, then int16 primary and secondary hand indexes. The fields around the list anchor it, because the
+// traits list just before it is also a run of "ns:id" strings.
+function findWornList(u8, from, slotCount) {
+  const r = new Reader(u8);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const handOk = (i) => i >= -1 && i < slotCount;
+  let found = null; // the last match: single-entry lookalikes (a trait, a PLZ id) can sit before the real list
+  for (let at = Math.max(from, 12); at < u8.length - 6; at++) {
+    const count = u8[at];
+    if (count < 1 || count > 127) continue;
+    const hours = dv.getFloat64(at - 12, false), kills = dv.getInt32(at - 4, false);
+    if (!Number.isFinite(hours) || hours < 0 || hours > 1e7 || kills < 0 || kills > 1e7) continue;
+    r.p = at + 1;
+    const indexes = [], locations = [];
+    try {
+      for (let i = 0; i < count; i++) {
+        const loc = r.str();
+        const idx = r.i16();
+        if (!/^[a-z0-9_]+:[a-z0-9_.]+$/i.test(loc) || idx < -1 || idx >= slotCount) throw new Error('not a worn entry');
+        locations.push(loc); if (idx >= 0) indexes.push(idx); // -1: worn but not an inventory item (bandages, a smoking mask)
+      }
+      if (!handOk(r.i16()) || !handOk(r.i16())) throw new Error('hand indexes out of range');
+    } catch { continue; }
+    found = { indexes, locations };
+  }
+  return found;
+}
+
+// The ItemVisuals of what the character is actually wearing, or null when the inventory or worn list
+// cannot be read (then the caller falls back to scanning every visual in the blob).
+function wornVisuals(u8, r) {
+  const save = r.p;
+  try {
+    const { slots, end } = topLevelVisuals(r);
+    const list = findWornList(u8, end, slots.length);
+    if (!list) return null;
+    return { visuals: list.indexes.map((i) => slots[i]).filter(Boolean), locations: list.locations };
+  } catch { return null; } finally { r.p = save; }
 }
 
 // Sweep [from, end) for ItemVisual structures (flags + Module.Type fullType + name), collecting

@@ -205,6 +205,22 @@
 
       <div class="tabbody">
         <div class="tabpane active" data-tab="adjust">
+          <div class="grp" id="clothingGrp" style="display:none">
+            <h3>Clothing</h3>
+            <div class="arow"><label>render as</label><select id="clMode"></select></div>
+            <div class="arow" id="clTextureRow"><label>texture</label><select id="clTexture"></select></div>
+            <div class="arow" id="clDecalRow"><label>print</label><select id="clDecal"></select></div>
+            <div class="arow"><label>tint</label><span class="checks" style="margin:0"><input type="color" id="clTint"><button id="clTintReset">White</button></span></div>
+            <div class="arow" id="clGenderRow"><label>body shape</label><select id="clGender"><option value="male">male</option><option value="female">female</option></select></div>
+            <div class="arow"><label>view</label><select id="clView"><option value="">auto</option><option value="iso">isometric (game)</option><option value="front">front</option></select></div>
+            <div class="row" id="clArmRow"><label>arm angle</label><input type="range" id="clArm" min="0" max="90" step="1"><span class="val" id="clArmV"></span></div>
+            <div class="row" id="clLegRow"><label>leg spread</label><input type="range" id="clLeg" min="0" max="20" step="1"><span class="val" id="clLegV"></span></div>
+            <div class="hint" id="clHint"></div>
+            <div id="clIft" style="display:none">
+              <div class="hint">This garment has several textures but its script has no IconsForTexture, so the game shows one icon for all of them. Add this line to the item to use the per-texture icons:</div>
+              <div class="opt"><input type="text" id="clIftLine" readonly><button id="clIftCopy">Copy</button></div>
+            </div>
+          </div>
           <div class="grp">
             <h3>Angle</h3>
             <div class="row"><label>extra yaw</label><input type="range" id="extraYaw" min="-180" max="180" step="1"><span class="val" id="extraYawV"></span></div>

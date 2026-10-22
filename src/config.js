@@ -21,6 +21,14 @@ const DEFAULTS = {
   ambient: [0.6, 0.6, 0.6],
   keyDir: [0, -2, 5],
   keyColour: [0.5, 0.5, 0.5],
+  clothingMode: null,       // 'ground' | 'worn'; null = ground model when there is one
+  textureChoice: 0,
+  tint: [1, 1, 1],
+  gender: 'male',
+  view: null,               // 'iso' | 'front'; null = iso on the ground, front when worn
+  armAngle: 30,
+  legAngle: 3,
+  decal: null,              // decal name from the garment's m_DecalGroup; '' = none, null = first
 };
 
 const PER_ITEM_KEYS = [
@@ -28,6 +36,7 @@ const PER_ITEM_KEYS = [
   'pitch', 'yaw', 'extraYaw', 'extraPitch', 'extraRoll',
   'ambient', 'keyDir', 'keyColour', 'scaleMul', 'model', 'item',
   'attachments',            // { "<slot>": "<partType>" } weapon parts to render attached
+  'clothingMode', 'textureChoice', 'tint', 'gender', 'view', 'armAngle', 'legAngle', 'decal',
 ];
 
 function meshKey(meshName) {

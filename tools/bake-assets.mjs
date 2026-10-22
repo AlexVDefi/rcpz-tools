@@ -34,6 +34,7 @@ import { buildAssetIndex } from '../shared/asset-index.js';
 import { createMeshConverter } from '../shared/mesh-converter.js';
 import { optimizeGlb } from './glb-optimize.mjs';
 import { buildMinimalFloorPack, FLOOR_PACK_VPATH, FLOOR_TILES } from './floor-pack.mjs';
+import { modRoots, readModInfo } from './mod-layout.mjs';
 import {
   listClothing, listHair, listHeldItems, listClips, listZombieSkins,
   resolveBody, resolveClothing, resolveHairStyle, resolveHeldItem, resolveAttachmentPart, resolveClip,
@@ -76,38 +77,6 @@ function resolveInstall(explicit) {
   ].filter(isGame);
   if (cand.length === 1) return path.resolve(cand[0]);
   throw new Error('No PZ install found. Pass --install <path> (or set one in the icon maker).');
-}
-
-// A mod's asset roots: its highest version dir + common/ (each containing media/), like the game.
-function modRoots(modDir) {
-  const abs = path.resolve(modDir);
-  let entries = [];
-  try { entries = fs.readdirSync(abs, { withFileTypes: true }).filter((e) => e.isDirectory()); } catch {}
-  const hasMedia = (d) => { try { return fs.statSync(path.join(d, 'media')).isDirectory(); } catch { return false; } };
-  const versions = entries.map((e) => e.name).filter((n) => /^\d+(\.\d+)*$/.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  const roots = [];
-  const top = versions[versions.length - 1]; // highest version dir
-  if (top && hasMedia(path.join(abs, top))) roots.push(path.join(abs, top));
-  const common = entries.find((e) => e.name.toLowerCase() === 'common');
-  if (common && hasMedia(path.join(abs, common.name))) roots.push(path.join(abs, common.name));
-  if (!roots.length && hasMedia(abs)) roots.push(abs);
-  return roots;
-}
-
-// Read a mod's id + name from its mod.info (the dir itself, common/, or a version dir).
-function readModInfo(modDir) {
-  const abs = path.resolve(modDir);
-  const dirs = [abs];
-  try { for (const e of fs.readdirSync(abs, { withFileTypes: true })) if (e.isDirectory()) dirs.push(path.join(abs, e.name)); } catch {}
-  for (const dir of dirs) {
-    try {
-      const txt = fs.readFileSync(path.join(dir, 'mod.info'), 'utf8');
-      const id = (txt.match(/^\s*id\s*=\s*(.+)$/mi) || [])[1]?.trim();
-      const name = (txt.match(/^\s*name\s*=\s*(.+)$/mi) || [])[1]?.trim();
-      if (id || name) return { id: id || path.basename(abs), name: name || id || path.basename(abs) };
-    } catch { /* keep looking */ }
-  }
-  return { id: path.basename(abs), name: path.basename(abs) };
 }
 
 async function main() {

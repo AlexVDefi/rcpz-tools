@@ -25,6 +25,7 @@ import { cloudConfigured } from './cloud/config';
 import { listLanguages, loadItemNames, languageLabel, type DisplayNames } from './item-names';
 import { CHANGELOG } from './changelog';
 import { SettingsModal } from './SettingsModal';
+import type { ProjectInfo } from './ProjectsModal';
 import logoUrl from './assets/logo.png';
 import kofiUrl from './assets/kofi_symbol.svg';
 
@@ -92,6 +93,8 @@ export function App() {
   const [counts, setCounts] = useState<Counts | null>(null);
   const [index, setIndex] = useState<unknown>(null);
   const [view, setView] = useState<View>('overview');
+  const [proMode, setProModeState] = useState(() => { try { return localStorage.getItem('pz-pro-mode') === '1'; } catch { return false; } });
+  const setProMode = useCallback((on: boolean) => { setProModeState(on); try { localStorage.setItem('pz-pro-mode', on ? '1' : '0'); } catch { /* storage blocked */ } }, []);
   const [installHandle, setInstallHandle] = useState<FileSystemDirectoryHandle | null>(null);
   const [needPerm, setNeedPerm] = useState(false);
   const [mods, setMods] = useState<DiscoveredMod[]>([]);
@@ -102,6 +105,8 @@ export function App() {
   useEffect(() => { if (steam.justArrived) setView('mods'); }, [steam.justArrived]);
   const [authOpen, setAuthOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [projectInfo, setProjectInfo] = useState<ProjectInfo>({ name: null, dirty: false });
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [changePwOpen, setChangePwOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -468,10 +473,11 @@ export function App() {
     <button className="secondary" title="Overview" aria-label="Overview" onClick={() => setView('overview')} style={{ height: NAV_H, width: isMobile ? NAV_H : undefined, padding: isMobile ? 0 : '0 14px', display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, lineHeight: isMobile ? 1 : undefined }}>{isMobile ? <HomeIcon /> : 'Overview'}</button>
   );
   const mobileCharView = isMobile && view === 'character';
+  const pro = proMode && wide && !isMobile && !!ctx;
 
   return (
-    <div style={{ maxWidth: wide ? 'none' : 1000, margin: wide ? 0 : '0 auto', padding: wide ? (isMobile ? '10px 10px' : '14px 20px') : (isMobile ? '14px 12px 30px' : '26px 24px 48px') }}>
-      <header style={{ position: 'relative', display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: isMobile ? 8 : 12 }}>
+    <div style={{ maxWidth: wide ? 'none' : 1000, margin: wide ? 0 : '0 auto', padding: pro ? 0 : wide ? (isMobile ? '10px 10px' : '14px 20px') : (isMobile ? '14px 12px 30px' : '26px 24px 48px') }}>
+      {!pro && <header style={{ position: 'relative', display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: isMobile ? 8 : 12 }}>
         {/* top row: title (left) and, on mobile, the account + help controls (right) */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: isMobile ? '100%' : 'auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 12, minWidth: 0 }}>
@@ -480,6 +486,7 @@ export function App() {
               <div style={{ fontSize: isMobile ? 15.5 : 19, fontWeight: 700, lineHeight: 1.1, whiteSpace: isMobile ? 'nowrap' : undefined, overflow: 'hidden', textOverflow: 'ellipsis' }}>PZ Survivor Studio</div>
               {!isMobile && <div style={{ color: 'var(--muted)', fontSize: 12.5 }}>Dress, pose and export your survivors</div>}
             </div>
+            {!isMobile && view === 'character' && <ProjectsButton info={projectInfo} onClick={() => setProjectsOpen(true)} />}
           </div>
           {isMobile && (auth.configured || steam.configured || index != null) && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
@@ -499,6 +506,7 @@ export function App() {
                   <MobileMenu auth={auth} steam={steam} view={view} setView={setView} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />
                 </>
               )}
+              {view === 'character' && <ProjectsButton info={projectInfo} compact onClick={() => setProjectsOpen(true)} />}
               {view === 'character' && <SettingsGear onClick={() => setSettingsOpen(true)} />}
               <HelpButton extra={creditLinks} />
             </div>
@@ -523,10 +531,11 @@ export function App() {
             {!isMobile && auth.configured && <AccountChip auth={auth} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />}
             {!isMobile && index != null && langs.length > 1 && <LanguageSelect langs={langs} value={itemLang} onChange={setItemLang} loading={langLoading} />}
             {!isMobile && view === 'character' && <SettingsGear onClick={() => setSettingsOpen(true)} />}
+            {!isMobile && wide && <ProModeButton onClick={() => setProMode(true)} />}
             {!isMobile && <HelpButton />}
           </div>
         )}
-      </header>
+      </header>}
 
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {authOpen && <AuthModal auth={auth} onClose={() => setAuthOpen(false)} />}
@@ -735,7 +744,8 @@ export function App() {
       )}
 
       {index != null && view === 'character' && ctx && (
-        <div style={{ marginTop: 12 }}><CharacterViewer ctx={ctx} index={index} onCharacterName={setCharName} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')} /></div>
+        <div style={{ marginTop: pro ? 0 : 12 }}><CharacterViewer proMode={pro} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} onCharacterName={setCharName} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
+          projectsOpen={projectsOpen} onProjectsClose={() => setProjectsOpen(false)} onProjectInfo={setProjectInfo} /></div>
       )}
 
       {view === 'shared' && auth.user && <SharedGallery uploads={uploads} />}
@@ -743,7 +753,7 @@ export function App() {
       {view === 'mods' && steam.configured && <ModderDashboard steam={steam} />}
 
       {/* desktop: fixed corner chip. mobile: folded into the Help popout (see accountAndHelp above). */}
-      {!isMobile && <div className="credit">{creditLinks}</div>}
+      {!isMobile && !pro && <div className="credit">{creditLinks}</div>}
 
       {overlay && <ScanOverlay scan={scan} closing={overlay === 'out'} hosted={scanHosted} />}
       {!agreedTerms && <TermsGate onAgree={() => { localStorage.setItem('pz-terms-agreed', '1'); setAgreedTerms(true); }} />}
@@ -914,6 +924,20 @@ function ChangelogModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+function ProjectsButton({ info, compact, onClick }: { info: ProjectInfo; compact?: boolean; onClick: () => void }) {
+  return (
+    <button className="secondary" onClick={onClick} aria-label="Projects"
+      title={info.name ? `Project: ${info.name}${info.dirty ? ' (unsaved changes)' : ''}` : 'Save and open projects'}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: NAV_H, padding: compact ? '0 9px' : '0 12px', marginLeft: compact ? 0 : 10, maxWidth: 220 }}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+      </svg>
+      {!compact && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info.name ?? 'Projects'}</span>}
+      {info.dirty && <span aria-label="unsaved changes" style={{ width: 7, height: 7, borderRadius: 999, background: '#ffd23f', flexShrink: 0 }} />}
+    </button>
+  );
+}
+
 function SettingsGear({ onClick }: { onClick: () => void }) {
   return (
     <button className="secondary" title="Settings" aria-label="Settings" onClick={onClick}
@@ -921,6 +945,17 @@ function SettingsGear({ onClick }: { onClick: () => void }) {
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="3.1" />
         <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.87 1.2V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-2.87-1.2l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.5-.94H3a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 .94-1.5V3a2 2 0 0 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.01a1.7 1.7 0 0 0 1.5.94H21a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51.99z" />
+      </svg>
+    </button>
+  );
+}
+
+function ProModeButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button className="secondary" title="Pro mode: hide the header and give the canvas the whole screen" aria-label="Pro mode" onClick={onClick}
+      style={{ display: 'grid', placeItems: 'center', width: NAV_H, height: NAV_H, padding: 0 }}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
       </svg>
     </button>
   );

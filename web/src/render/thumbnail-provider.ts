@@ -3,6 +3,7 @@
 // ThumbnailRenderer (single GL context) does the work, serialized internally.
 import { ThumbnailRenderer, type Ctx, type IdleClip } from './thumbnail-renderer';
 import { idbCache } from '../platform/idb';
+import type { VehicleAsset } from './vehicle-model';
 
 const VERSION = 12; // bump to invalidate all cached thumbnails (v12: props isolate modular sub-mesh + mesh-named texture fallback)
 const HAIR_TINT = [0.353, 0.227, 0.125]; // neutral brown (#5a3a20) so hair/beard shapes read
@@ -44,12 +45,22 @@ export class ThumbnailProvider {
     return this.resolveKey(`thumb:prop:${rec.item}:v${VERSION}`, () => this.renderer.propThumb(rec));
   }
 
+  vehicle(key: string, paint: number[], load: () => Promise<VehicleAsset>): Promise<string> {
+    return this.resolveKey(`thumb:vehicle:${key}:${paint.map((x) => x.toFixed(2)).join(',')}:v${VERSION}`, () => this.renderer.vehicleThumb(load, paint));
+  }
+
   hair(style: { name: string; model?: string; texture?: string }, kind: 'hair' | 'beard', gender: 'male' | 'female'): Promise<string> {
     return this.resolveKey(`thumb:hair:${kind}:${gender}:${style.name}:v${VERSION}`, () => this.renderer.hairThumb(style, gender, HAIR_TINT));
   }
 
   clip(clip: { id: string; rel: string; format: string }): Promise<string> {
-    return this.resolveKey(`thumb:clip:${clip.id}:v${VERSION}`, () => this.renderer.clipThumb(clip));
+    const fbx = clip.format.toLowerCase() === 'fbx' ? ':fbx3' : ''; // fbx clips posed wrongly before, so only their thumbnails are re-rendered
+    return this.resolveKey(`thumb:clip:${clip.id}:v${VERSION}${fbx}`, () => this.renderer.clipThumb(clip));
+  }
+
+  /** An animal wearing `texture`, idle (clip null) or part way through one of its clips. */
+  animal(key: string, texture: string | null, clip: { id: string; rel: string; format: string } | null, load: () => Promise<{ meshGlb: Uint8Array; texture: Uint8Array | null }>): Promise<string> {
+    return this.resolveKey(`thumb:animal:${key}:${texture ?? ''}:${clip?.id ?? ''}:v${VERSION}`, () => this.renderer.animalThumb(load, clip));
   }
 
   dispose() {

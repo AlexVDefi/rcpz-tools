@@ -1,7 +1,8 @@
 // The autosaved scene: several survivors plus the props, tiles and scene settings around them.
 // Named presets in `pz-char-presets` stay exactly v1 (one CharPreset each), so an existing library
 // keeps working and "add from a saved preset" has something to read.
-import type { PropSave, TileSave, ActorPlacement, AttachOption } from './render/character-engine';
+import type { PropSave, TileSave, ActorPlacement, AttachOption, SerCamKey } from './render/character-engine';
+import type { CameraShot, SavedView } from './render/camera-shot';
 
 export type Vec3 = [number, number, number];
 
@@ -10,16 +11,17 @@ export type ScenePreset = {
   turntable: boolean; camPreset: 'orbit' | 'iso' | 'front' | 'portrait';
   studioAspect: number | null; facing: number | null; floor: string | null;
   light: { ambient: number; keyBright: number; kx: number; ky: number; kz: number };
-  grid: boolean; shadow: boolean;
+  grid: boolean; shadow: boolean; names?: boolean;
 };
 
 export type CharPreset = {
   name: string; gender: 'male' | 'female'; skin: string; thumb?: string;
   scale?: number; heldWorldSize?: boolean;
+  bodyShape?: string; // a PLZ body code (body/plz-body.ts pack); absent = the default body
   hair: { sel: string; color: string }; beard: { sel: string; color: string };
-  clothing: { name: string; tint: number[] | null; hidden: boolean }[];
-  held: { name: string; hand: 'right' | 'left'; hidden: boolean; attachments: { slot: string; option: AttachOption }[] }[];
-  bodyAttachments?: { slot: string; name: string }[];
+  clothing: { name: string; tint: number[] | null; hidden: boolean; textureChoice?: number | null; baseTexture?: number | null }[];
+  held: { name: string; hand: 'right' | 'left'; hidden: boolean; attachments: { slot: string; option: AttachOption }[]; tint?: number[] | null }[];
+  bodyAttachments?: { slot: string; name: string; tint?: number[] | null }[];
   props?: PropSave[];
   tiles?: TileSave[];
   scene: ScenePreset;
@@ -39,6 +41,9 @@ export type SceneDoc = {
   tiles?: TileSave[];
   scene: ScenePreset;
   timeline?: { fps: number; frames: number | null };
+  camera?: CameraShot;     // absent in older documents: the camera then stays where the first survivor put it
+  cameras?: SavedView[];
+  cameraKeys?: SerCamKey[];
 };
 
 export const AUTOSAVE_KEY = 'pz-char-autosave';
@@ -49,7 +54,9 @@ export function migrate(raw: unknown): SceneDoc | null {
   const o = raw as Record<string, unknown>;
   if (o.version === 2 && Array.isArray(o.characters)) {
     const d = raw as SceneDoc;
-    return { ...d, characters: d.characters, props: d.props ?? [], tiles: d.tiles ?? [], activeId: d.activeId ?? d.characters[0]?.id };
+    const lead = d.characters.findIndex((c) => !c.animal); // the restore dresses characters[0] as the survivor every scene keeps
+    const characters = lead > 0 ? [d.characters[lead], ...d.characters.filter((_, i) => i !== lead)] : d.characters;
+    return { ...d, characters, props: d.props ?? [], tiles: d.tiles ?? [], activeId: d.activeId ?? characters[0]?.id };
   }
   if (typeof o.gender !== 'string' || !o.scene) return null;
   const v1 = raw as CharPreset; // a pre-multi-survivor autosave: one character at the origin

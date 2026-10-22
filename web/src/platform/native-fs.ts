@@ -11,6 +11,7 @@ export interface NativeBridge {
   readDir(path: string): Promise<{ name: string; dir: boolean }[]>;  // [] if missing
   readText(path: string): Promise<string>;
   readBytes(path: string): Promise<Uint8Array>;
+  readRange(path: string, offset: number, length: number): Promise<Uint8Array>;
   stat(path: string): Promise<NativeStat | null>;
   writeFile?(path: string, bytes: Uint8Array): Promise<string>;      // write a file straight to disk -> path
 }
@@ -34,11 +35,16 @@ function makeFileHandle(path: string, name: string) {
     name,
     async getFile() {
       const st = await bridge().stat(path);
+      const size = st?.size ?? 0;
       return {
         name,
-        size: st?.size ?? 0,
+        size,
         lastModified: st?.mtimeMs ?? 0,
         text: () => bridge().readText(path),
+        slice(start = 0, end = size) {
+          const s = Math.max(0, Math.min(size, start)), e = Math.max(s, Math.min(size, end));
+          return { async arrayBuffer() { const b = await bridge().readRange(path, s, e - s); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; } };
+        },
         async arrayBuffer() {
           const b = await bridge().readBytes(path);
           return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;

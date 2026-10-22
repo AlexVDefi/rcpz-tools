@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import type { CharacterEngine } from './render/character-engine';
 import { agoLabel, type AnimProjectApi } from './useAnimProject';
 import { nativeBridge } from './platform/native-fs';
+import { isEditableClipFormat } from './anim-edit/xwrite';
 
 // One animation in the browser. Carries everything both the engine (id/name/format/rel) and the
 // viewer's playClip (actor/isMod) need, so a row can be handed straight to either.
@@ -73,7 +74,7 @@ export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen,
       && (!facet || i.facet === facet) && (!source || i.source === source)
       && (!editedOnly || editMap.has(i.rel)));
   }, [items, q, facet, source, editedOnly, editMap]);
-  const pastable = shown.filter((i) => i.format === 'x');
+  const pastable = shown.filter((i) => isEditableClipFormat(i.format));
 
   // Tokens of the clip the edits came from, each with how many animations carry it: the one-click route
   // from "I tweaked the rifle idle" to "every rifle animation".
@@ -89,7 +90,7 @@ export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen,
 
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
 
-  const selected = items.filter((i) => sel.has(i.id) && i.format === 'x');
+  const selected = items.filter((i) => sel.has(i.id) && isEditableClipFormat(i.format));
   const activeNodes = (xfer?.nodes ?? []).filter((n) => !nodesOff.has(n.bone));
 
   const toggle = (id: string, idx: number, shift: boolean) => {
@@ -98,7 +99,7 @@ export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen,
       const on = !next.has(id);
       const from = shift && lastRow.current != null ? lastRow.current : idx;
       for (let i = Math.min(from, idx); i <= Math.max(from, idx); i++) {
-        const r = shown[i]; if (!r || r.format !== 'x') continue;
+        const r = shown[i]; if (!r || !isEditableClipFormat(r.format)) continue;
         if (on) next.add(r.id); else next.delete(r.id);
       }
       return next;
@@ -190,7 +191,7 @@ export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen,
               const it = shown[v.index]; if (!it) return null;
               const labels = editMap.has(it.rel) ? engine.nodeLabelsFor(editMap.get(it.rel)!) : null;
               const isCur = it.id === currentClipId;
-              const canPaste = it.format === 'x';
+              const canPaste = isEditableClipFormat(it.format);
               const ticked = sel.has(it.id);
               return (
                 <div key={it.id} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: ROW_H, transform: `translateY(${v.start}px)`, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px', boxSizing: 'border-box', background: isCur ? '#5b8cff1f' : ticked ? '#ffffff08' : 'transparent', borderLeft: `2px solid ${isCur ? 'var(--accent)' : 'transparent'}` }}>

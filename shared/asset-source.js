@@ -34,7 +34,11 @@ export function createNodeAssetSource(rootAbs, opts = {}) {
       let entries;
       try { entries = await fs.promises.readdir(abs(relDir), { withFileTypes: true }); }
       catch { return []; }
-      return entries.map((e) => ({ name: e.name, kind: e.isDirectory() ? 'dir' : 'file' }));
+      return Promise.all(entries.map(async (e) => {
+        let dir = e.isDirectory();
+        if (e.isSymbolicLink()) { try { dir = (await fs.promises.stat(path.join(abs(relDir), e.name))).isDirectory(); } catch { dir = false; } }
+        return { name: e.name, kind: dir ? 'dir' : 'file' };
+      }));
     },
     async readBytes(relPath) {
       const buf = await fs.promises.readFile(abs(relPath));

@@ -24,6 +24,8 @@ async function renderOne(job) {
 
   const model = await loadMesh(meshFile, meshFormat);
   const texture = textureFile ? await loadTexture(textureFile, flipY) : null;
+  const tintMask = job.tintMaskFile ? await loadTexture(job.tintMaskFile, flipY) : null;
+  const decalTex = job.decal ? await loadTexture(job.decal.textureFile, flipY) : null;
 
   // weapon parts attached at the parent's attachment points
   const attachments = [];
@@ -38,6 +40,8 @@ async function renderOne(job) {
   const { scene, camera, materials } = layoutIconScene(model, texture, {
     pitch: angle.pitch, yaw: angle.yaw, extraYaw: angle.extraYaw, extraPitch: angle.extraPitch, extraRoll: angle.extraRoll,
     doubleSide, lighting, attachments,
+    tint: job.tint || undefined, tintMask,
+    decal: decalTex ? { texture: decalTex, rect: job.decal.rect } : null,
   });
 
   const r = getRenderer();
@@ -55,6 +59,8 @@ async function renderOne(job) {
   target.dispose();
   for (const m of materials) m.dispose();
   if (texture) texture.dispose();
+  if (tintMask) tintMask.dispose();
+  if (decalTex) decalTex.dispose();
   for (const a of attachments) if (a.texture) a.texture.dispose();
   return { width: size, height: size, rgba };
 }

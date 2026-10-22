@@ -10,7 +10,8 @@ const path = require('path');
 const { resolveMod, buildAttachmentSlots, stripModule } = require('../resolve');
 const { resolveMesh, resolveTexture } = require('../vfs');
 const { loadConfig, mergeItemParams, meshKey, PER_ITEM_KEYS } = require('../config');
-const { ensureLoadable } = require('../convert');
+const { ensureLoadable, ensureGlb } = require('../convert');
+const { resolveWorn, resolveClothingTexture, clothingSummary, pickDecal, groundSurface } = require('../clothing');
 const { renderIconPng } = require('../post');
 const { resolveAttachments } = require('../attachments');
 const { resolveGameDir, setGameDir } = require('../settings');
@@ -33,15 +34,19 @@ function buildTargets(cfg, resolved) {
   const { records, models, vfs } = resolved;
   const byIcon = new Map();
   const chosen = new Map();
+  const hasGround = (r) => !!(r.meshFile && r.textureFile);
+  const wornOk = (r) => !!(r.clothing && !resolveWorn(vfs, r.clothing).error);
+  const renderable = (r) => hasGround(r) || wornOk(r);
   for (const r of records) {
     if (!r.icon) continue;
-    const renderable = r.meshFile && r.textureFile;
     const cur = chosen.get(r.icon);
-    if (!cur || (!(cur.meshFile && cur.textureFile) && renderable)) chosen.set(r.icon, r);
+    if (!cur || (!renderable(cur) && renderable(r))) chosen.set(r.icon, r);
   }
   for (const r of chosen.values()) {
-    if (r.meshFile && r.textureFile) {
+    if (hasGround(r)) {
       byIcon.set(r.icon, { icon: r.icon, meshFile: r.meshFile, meshFormat: r.meshFormat, textureFile: r.textureFile, modelName: r.modelName, rec: r });
+    } else if (wornOk(r)) {
+      byIcon.set(r.icon, { icon: r.icon, meshFile: null, meshFormat: null, textureFile: null, modelName: r.modelName || `(worn) ${r.clothing.name}`, rec: r });
     }
   }
   for (const [icon, over] of Object.entries(cfg.items)) {
@@ -71,9 +76,42 @@ function resolveOverride(over, records, models, vfs) {
 
 let state = null; // { cfg, resolved, targets }
 
+const logicalMeshOf = (t) => (t.rec ? (t.rec.mesh || (t.rec.clothing && t.rec.clothing.name)) : t.meshName);
+
+/** Loadable assets for a clothing icon; unavailable mode/gender choices fall back to what the garment offers. */
+function clothingRender(t, sel = {}) {
+  const ci = t.rec && t.rec.clothing;
+  if (!ci) return null;
+  const { vfs } = state.resolved;
+  const summary = clothingSummary(vfs, ci, !!(t.meshFile && t.textureFile));
+  if (!summary.modes.length) return { error: summary.wornError || 'nothing renderable for this garment' };
+  const mode = summary.modes.includes(sel.clothingMode) ? sel.clothingMode : summary.modes[0];
+  const gender = sel.gender === 'female' && summary.hasFemale ? 'female' : 'male';
+  const tex = resolveClothingTexture(vfs, ci, sel.textureChoice || 0);
+  const decal = pickDecal(vfs, ci, sel.decal);
+  const out = { summary, mode, gender, textureChoice: tex ? tex.index : 0, decal };
+
+  if (mode === 'ground') {
+    const m = ensureLoadable(t.meshFile, t.meshFormat);
+    return {
+      ...out, meshFile: m.meshFile, meshFormat: m.meshFormat, meshName: t.rec.mesh, skinned: false,
+      ...groundSurface(vfs, t.rec, sel.textureChoice || 0),
+    };
+  }
+  const w = resolveWorn(vfs, ci, gender);
+  if (w.error) return { error: w.error };
+  if (!tex || !tex.file) return { error: `no texture for ${ci.name}${tex ? `: ${tex.name}` : ''}` };
+  const glb = ensureGlb(w.meshFile, w.meshFormat);
+  const rig = w.rig ? { bone: w.rig.bone, meshFile: ensureGlb(w.rig.meshFile, w.rig.meshFormat).file, meshFormat: 'glb' } : null;
+  return {
+    ...out, meshFile: glb.file, meshFormat: glb.format, meshName: w.meshName, skinned: w.skinned, rig,
+    wornKind: w.kind, textureName: tex.name, textureFile: tex.file, tintMaskFile: tex.tintMaskFile,
+  };
+}
+
 function iconSummaries() {
   return state.targets.map((t) => {
-    const name = t.rec ? t.rec.mesh : t.meshName;
+    const name = logicalMeshOf(t);
     return {
       icon: t.icon,
       modelName: t.modelName,
@@ -190,11 +228,16 @@ app.whenReady().then(() => {
   ipcMain.handle('get-icon', async (_e, icon) => {
     const t = state.targets.find((x) => x.icon === icon);
     if (!t) return { error: `icon not found: ${icon}` };
-    let mesh;
-    try { mesh = ensureLoadable(t.meshFile, t.meshFormat); }
-    catch (e) { return { error: e.message }; }
-    const logicalMesh = t.rec ? t.rec.mesh : t.meshName;
+    const logicalMesh = logicalMeshOf(t);
     const p = mergeItemParams(state.cfg, icon, logicalMesh);
+    const own = state.cfg.items[icon] || {};
+    if (t.rec && t.rec.textureChoice !== undefined && !('textureChoice' in own)) p.textureChoice = t.rec.textureChoice;
+    let mesh, clothing = null;
+    try {
+      clothing = clothingRender(t, p);
+      if (clothing && clothing.error) return { error: clothing.error };
+      mesh = clothing ? { meshFile: clothing.meshFile, meshFormat: clothing.meshFormat } : ensureLoadable(t.meshFile, t.meshFormat);
+    } catch (e) { return { error: e.message }; }
     const { models, vfs } = state.resolved;
 
     // weapon attachment slots (empty for non-weapons); strip file paths for the UI
@@ -211,12 +254,22 @@ app.whenReady().then(() => {
       .filter(Boolean))];
     if (!itemNames.length && t.rec && t.rec.item) itemNames.push(t.rec.item);
     return {
-      icon, meshFile: mesh.meshFile, meshFormat: mesh.meshFormat, textureFile: t.textureFile,
+      icon, meshFile: mesh.meshFile, meshFormat: mesh.meshFormat,
+      textureFile: clothing ? clothing.textureFile : t.textureFile,
       itemNames,
-      meshName: logicalMesh || path.basename(t.meshFile),
-      textureName: t.rec ? t.rec.textureName : path.basename(t.textureFile),
+      meshName: clothing ? clothing.meshName : (logicalMesh || path.basename(t.meshFile)),
+      textureName: clothing ? clothing.textureName : (t.rec ? t.rec.textureName : path.basename(t.textureFile)),
       modelName: t.modelName, params: p, slots, attachments: p.attachments || {},
+      clothing,
+      suggestedIconsForTexture: (t.rec && t.rec.suggestedIconsForTexture) || null,
     };
+  });
+
+  ipcMain.handle('resolve-clothing', (_e, { icon, sel }) => {
+    const t = state.targets.find((x) => x.icon === icon);
+    if (!t) return { error: `icon not found: ${icon}` };
+    try { return clothingRender(t, sel) || { error: 'not a clothing item' }; }
+    catch (e) { return { error: e.message }; }
   });
 
   // switch to a different mod folder without restarting
@@ -315,7 +368,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('apply-to-mesh', (_e, { icon, settings }) => {
     const target = state.targets.find((t) => t.icon === icon);
-    const logicalMesh = target && (target.rec ? target.rec.mesh : target.meshName);
+    const logicalMesh = target && logicalMeshOf(target);
     const key = meshKey(logicalMesh);
     if (!target || !key) return { error: 'current icon has no resolved mesh name' };
 
@@ -332,7 +385,7 @@ app.whenReady().then(() => {
     const sharedKeys = Object.keys(raw.meshes[key]);
 
     const matching = state.targets.filter((t) =>
-      meshKey(t.rec ? t.rec.mesh : t.meshName) === key).map((t) => t.icon);
+      meshKey(logicalMeshOf(t)) === key).map((t) => t.icon);
     for (const matchingIcon of matching) {
       delete raw.configured[matchingIcon];
       const over = raw.items[matchingIcon];

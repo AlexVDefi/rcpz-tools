@@ -9,52 +9,61 @@ async function toBitmap(bytes: Uint8Array): Promise<ImageBitmap> {
   return createImageBitmap(new Blob([bytes as unknown as BlobPart], { type: 'image/png' }));
 }
 
-export interface BodyLayer { bytes: Uint8Array; tint?: number[] | null; }
+export interface BodyLayer { bytes: Uint8Array; tint?: number[] | null; masks?: Uint8Array[]; }
 
 /**
  * Compose the body diffuse onto a canvas (used directly as a three texture).
  * The skin atlas is small (256px) while mod garment atlases are often larger in the
  * SAME UV layout, so normalise everything to the largest side so the atlas lines up.
+ * `masks` erase the bare skin; a layer's own `masks` erase only that layer. The game cuts a garment
+ * only with the masks of what is worn over it (ModelInstanceTextureCreator.init), never its own.
  */
 export async function composeBody(skin: Uint8Array, layers: BodyLayer[] = [], masks: Uint8Array[] = []): Promise<HTMLCanvasElement> {
-  const skinBmp = await toBitmap(skin);
-  const layerBmps = await Promise.all(layers.map((l) => toBitmap(l.bytes)));
-  const maskBmps = await Promise.all(masks.map(toBitmap));
+  const decoded = new Map<Uint8Array, Promise<ImageBitmap>>();
+  const bitmap = (bytes: Uint8Array) => { let b = decoded.get(bytes); if (!b) { b = toBitmap(bytes); decoded.set(bytes, b); } return b; };
+  const skinBmp = await bitmap(skin);
+  const layerBmps = await Promise.all(layers.map((l) => bitmap(l.bytes)));
+  const maskBmps = await Promise.all(masks.map(bitmap));
+  const layerMasks = await Promise.all(layers.map((l) => Promise.all((l.masks ?? []).map(bitmap))));
 
   let target = Math.max(skinBmp.width, skinBmp.height);
-  for (const b of [...layerBmps, ...maskBmps]) target = Math.max(target, b.width, b.height);
+  for (const b of [...layerBmps, ...maskBmps, ...layerMasks.flat()]) target = Math.max(target, b.width, b.height);
 
   const canvas = document.createElement('canvas');
   canvas.width = target; canvas.height = target;
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
+  const erase = (c: CanvasRenderingContext2D, list: ImageBitmap[]) => {
+    if (!list.length) return;
+    c.globalCompositeOperation = 'destination-out';
+    for (const m of list) c.drawImage(m, 0, 0, target, target);
+    c.globalCompositeOperation = 'source-over';
+  };
+
   ctx.drawImage(skinBmp, 0, 0, target, target);
+  erase(ctx, maskBmps);
 
   for (let i = 0; i < layerBmps.length; i++) {
     const bmp = layerBmps[i];
     const tint = layers[i].tint;
+    const lc = document.createElement('canvas');
+    lc.width = target; lc.height = target;
+    const lctx = lc.getContext('2d', { willReadFrequently: !!tint })!;
+    lctx.imageSmoothingEnabled = false;
+    lctx.drawImage(bmp, 0, 0, target, target);
     if (tint) {
-      // RGB-multiply on a temp canvas, preserving the garment's own alpha
-      const tc = document.createElement('canvas');
-      tc.width = bmp.width; tc.height = bmp.height;
-      const tctx = tc.getContext('2d')!;
-      tctx.drawImage(bmp, 0, 0);
-      const img = tctx.getImageData(0, 0, bmp.width, bmp.height);
+      // RGB-multiply, preserving the garment's own alpha
+      const img = lctx.getImageData(0, 0, target, target);
       const d = img.data;
       for (let p = 0; p < d.length; p += 4) { d[p] *= tint[0]; d[p + 1] *= tint[1]; d[p + 2] *= tint[2]; }
-      tctx.putImageData(img, 0, 0);
-      ctx.drawImage(tc, 0, 0, target, target);
-    } else {
-      ctx.drawImage(bmp, 0, 0, target, target);
+      lctx.putImageData(img, 0, 0);
     }
+    erase(lctx, layerMasks[i]);
+    ctx.drawImage(lc, 0, 0);
   }
 
-  ctx.globalCompositeOperation = 'destination-out';
-  for (const m of maskBmps) ctx.drawImage(m, 0, 0, target, target);
-  ctx.globalCompositeOperation = 'source-over';
-
-  skinBmp.close?.(); layerBmps.forEach((b) => b.close?.()); maskBmps.forEach((b) => b.close?.());
+  for (const b of new Set(await Promise.all(decoded.values()))) b.close?.();
   return canvas;
 }
 

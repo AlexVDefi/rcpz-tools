@@ -68,6 +68,7 @@ export function listClips(index) {
 const ITEM_BLOCK = /\bitem\s+[\w.]+\s*\{([\s\S]*?)\n\s*\}/g;
 function buildClothingLocations(index) {
   const map = new Map();
+  CLOTHING_BLOOD.clear();
   for (const f of index.scriptFiles) {
     if (!f.text.includes('ClothingItem')) continue;
     let m;
@@ -75,11 +76,17 @@ function buildClothingLocations(index) {
     while ((m = re.exec(f.text))) {
       const ci = m[1].match(/ClothingItem\s*=\s*([\w.]+)/);
       const bl = m[1].match(/BodyLocation\s*=\s*([\w.:]+)/);
-      if (ci && bl && !map.has(ci[1])) map.set(ci[1], bl[1].split(':').pop().toLowerCase());
+      if (ci && bl && !map.has(ci[1])) {
+        map.set(ci[1], bl[1].split(':').pop().toLowerCase());
+        const blood = m[1].match(/BloodLocation\s*=\s*([\w;: ]+)/);
+        if (blood) CLOTHING_BLOOD.set(ci[1], blood[1].split(';').map((p) => p.trim().split(':').pop().toLowerCase()).filter(Boolean));
+      }
     }
   }
   return map;
 }
+// ClothingItem -> the body parts its item script lists in BloodLocation: what the garment covers.
+const CLOTHING_BLOOD = new Map();
 
 // Clothing draw/layer order, ported from PZ's BodyLocations.lua (Build 42). The list index IS the
 // render layer: later in the list = drawn on top / outermost. The game keeps worn items sorted by
@@ -138,6 +145,7 @@ export function listClothing(index) {
       const ids = sourceIds(index, f.sourceIndex);
       item.modId = ids.modId; item.requires = ids.requires; // for body-mod compatibility matching
       item.location = locations.get(item.name) || 'other';
+      item.blood = CLOTHING_BLOOD.get(item.name) || [];
       item.layer = clothingLayer(item.location); // PZ BodyLocations draw order (higher = on top)
       items.push(item);
     } catch { /* skip malformed */ }
@@ -323,7 +331,20 @@ export function attachmentProviders(index) {
 
 async function readResolved(hit) { return hit ? hit.src.readBytes(hit.realPath) : null; }
 
-async function meshToGlb(ctx, meshName) {
+// Per game-data context: a crowd puts the same jeans on dozens of survivors, and each conversion costs ~50-100 ms.
+const resolveCache = new WeakMap();
+function cached(ctx, key, make) {
+  let m = resolveCache.get(ctx);
+  if (!m) { m = new Map(); resolveCache.set(ctx, m); }
+  if (!m.has(key)) m.set(key, make().catch((e) => { m.delete(key); throw e; }));
+  return m.get(key);
+}
+
+function meshToGlb(ctx, meshName) {
+  return cached(ctx, 'mesh:' + meshName, () => meshToGlbUncached(ctx, meshName));
+}
+
+async function meshToGlbUncached(ctx, meshName) {
   const m = await ctx.resolver.resolveMesh(meshName);
   if (!m || m.unsupported) return { error: `mesh not found: ${meshName}`, meshHit: m || null };
   const srcBytes = await readResolved(m);
@@ -340,7 +361,7 @@ export async function resolveBody(ctx, { gender = 'male', skin, bodySource, text
     // A specific source's body model was picked (a body mod replaces the default, and the user chose
     // which one). Read it straight from that source instead of the mod-over-vanilla winner.
     const bytes = await bodySource.srcRef.readBytes(bodySource.realPath);
-    meshGlb = await ctx.converter.convertToGlb(bytes, bodySource.format || 'fbx');
+    meshGlb = await cached(ctx, 'bodysrc:' + bodySource.realPath, async () => ctx.converter.convertToGlb(bytes, bodySource.format || 'fbx'));
   } else {
     const mesh = await meshToGlb(ctx, BODY_MESH[g]);
     if (mesh.error) throw new Error(`${mesh.error} (is the game folder set?)`);
@@ -490,9 +511,12 @@ export async function resolveClipSource(ctx, clip) {
 export async function resolveClip(ctx, clip) {
   const hit = await ctx.resolver.locate(clip.rel.toLowerCase());
   if (!hit) return { error: `clip not found: ${clip.rel}` };
-  const srcBytes = await readResolved(hit);
+  const { src, glb } = await cached(ctx, 'clip:' + clip.rel, async () => {
+    const srcBytes = await readResolved(hit);
+    return { src: srcBytes, glb: await ctx.converter.convertToGlb(srcBytes, clip.format) };
+  });
   // `src` is the raw source bytes (before glb conversion); the animation editor keeps them for .x clips.
-  return { id: clip.id, name: clip.name, format: clip.format, src: srcBytes, glb: await ctx.converter.convertToGlb(srcBytes, clip.format) };
+  return { id: clip.id, name: clip.name, format: clip.format, src, glb };
 }
 
 async function resolveMasks(ctx, masks) {
@@ -506,15 +530,24 @@ async function resolveMasks(ctx, masks) {
 }
 
 /** Resolve one clothing item for a gender into loadable bytes. */
-export async function resolveClothing(ctx, item, gender) {
+/** `variant` is the ItemVisual's picks: textureChoice indexes textureChoices (meshes), baseTexture
+ *  indexes baseTextures (composites). PZ draws exactly one of each list; out of range or unset = the first. */
+export function resolveClothing(ctx, item, gender, variant = {}) {
+  const key = `cloth:${item.name}|${gender}|${variant.textureChoice ?? ''}|${variant.baseTexture ?? ''}`;
+  return cached(ctx, key, () => resolveClothingUncached(ctx, item, gender, variant));
+}
+
+async function resolveClothingUncached(ctx, item, gender, variant) {
   const modelName = gender === 'female' ? (item.femaleModel || item.maleModel) : (item.maleModel || item.femaleModel);
   const maskTextures = await resolveMasks(ctx, item.masks);
-  const texHit = item.textureChoices.length ? await ctx.resolver.resolveTexture(item.textureChoices[0]) : null;
+  const pick = (list, i) => (Number.isInteger(i) && i >= 0 && i < list.length ? list[i] : list[0]);
+  const texHit = item.textureChoices.length ? await ctx.resolver.resolveTexture(pick(item.textureChoices, variant.textureChoice)) : null;
   const texture = texHit ? await readResolved(texHit) : null;
 
   if (item.kind === 'composite') {
     const baseTextures = [];
-    for (const t of item.baseTextures) { const h = await ctx.resolver.resolveTexture(t); if (h) baseTextures.push(await readResolved(h)); }
+    const base = item.baseTextures.length ? [pick(item.baseTextures, variant.baseTexture)] : [];
+    for (const t of base) { const h = await ctx.resolver.resolveTexture(t); if (h) baseTextures.push(await readResolved(h)); }
     return { name: item.name, kind: 'composite', baseTextures, maskTextures, allowTint: item.allowTint, allowHue: item.allowHue };
   }
   const mesh = await meshToGlb(ctx, modelName);

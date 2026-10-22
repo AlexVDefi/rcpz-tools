@@ -77,6 +77,55 @@ export function makeMaterial(texture: THREE.Texture, lighting: Lighting = {}, do
   });
 }
 
+// vehicle_multiuv.frag's paint: the shell's alpha is the paint mask, the hue is replaced, saturation/value offset.
+const VEHICLE_FRAG = /* glsl */`
+  uniform sampler2D map;
+  uniform vec3 ambient;
+  uniform vec3 keyDir;
+  uniform vec3 keyColour;
+  uniform vec3 tint;
+  uniform vec4 paint;
+  varying vec3 vNormal;
+  varying vec2 vUv;
+  vec3 rgb2hsv(vec3 c) {
+    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+    float d = q.x - min(q.w, q.y);
+    float e = 1.0e-10;
+    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+  }
+  vec3 hsv2rgb(vec3 c) {
+    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+  }
+  void main() {
+    vec4 tex = texture2D(map, vUv);
+    vec3 col = tex.rgb;
+    if (paint.w > 0.5) {
+      vec3 h = rgb2hsv(col);
+      h.x = paint.x;
+      h.y = clamp(h.y + paint.y - 0.5, 0.0, 0.9999);
+      h.z = clamp(h.z + paint.z - 0.5, 0.0, 0.9999);
+      col = mix(col, hsv2rgb(h), 1.0 - tex.a);
+    }
+    vec3 N = normalize(vNormal);
+    float d = max(dot(N, normalize(keyDir)), 0.0);
+    vec3 lighting = min(ambient + keyColour * d, vec3(1.0));
+    gl_FragColor = vec4(col * tint * lighting, 1.0);
+  }
+`;
+
+/** Opaque vehicle body/wheel material; `paint` = [hue, sat, val] or null for an unpainted part. */
+export function makeVehicleMaterial(texture: THREE.Texture, lighting: Lighting = {}, paint: number[] | null = null) {
+  const m = makeMaterial(texture, lighting, true);
+  m.fragmentShader = VEHICLE_FRAG;
+  m.uniforms.paint = { value: new THREE.Vector4(paint?.[0] ?? 0, paint?.[1] ?? 0.5, paint?.[2] ?? 0.5, paint ? 1 : 0) };
+  m.userData.vehiclePaint = !!paint;
+  return m;
+}
+
 export function makeSkinnedMaterial(texture: THREE.Texture, lighting: Lighting = CHAR_LIGHTING, doubleSide = true) {
   const ambient = lighting.ambient ?? CHAR_LIGHTING.ambient;
   const keyDir = lighting.keyDir ?? CHAR_LIGHTING.keyDir;
@@ -118,7 +167,7 @@ export function partMatrix(parentAttachment: Attachment | null, selfAttachment: 
 // on drag start (the viewer uses it to leave the locked PZ-iso camera). Suppresses the
 // right-click context menu so panning doesn't pop the native menu.
 export function makeOrbit(getCamera: () => THREE.Camera, dom: HTMLElement, target = new THREE.Vector3(0, 0.5, 0)) {
-  const state = { radius: 2.2, theta: Math.PI * 0.5, phi: Math.PI * 0.42, target };
+  const state = { radius: 2.2, theta: Math.PI * 0.5, phi: Math.PI * 0.42, target, roll: 0 };
   let mode: 'none' | 'rotate' | 'pan' = 'none';
   let lastX = 0, lastY = 0;
   // lockRotate: while the scene builder is active, left-drag must NOT rotate/leave the iso camera (it
@@ -129,7 +178,7 @@ export function makeOrbit(getCamera: () => THREE.Camera, dom: HTMLElement, targe
   const controls: { orbit: 'left' | 'right' | 'middle'; pan: 'left' | 'right' | 'middle'; rotateSpeed: number; zoomSpeed: number; invertZoom: boolean } = { orbit: 'left', pan: 'right', rotateSpeed: 1, zoomSpeed: 1, invertZoom: false };
   const setControls = (c: Partial<typeof controls>) => Object.assign(controls, c);
   const btnName = (b: number): 'left' | 'right' | 'middle' | null => (b === 0 ? 'left' : b === 1 ? 'middle' : b === 2 ? 'right' : null);
-  const api = { state, apply, setTarget, dispose, setControls, lockRotate: false, enabled: true, onInteract: undefined as (() => void) | undefined, onAdjust: undefined as (() => void) | undefined, suspendTouch: undefined as ((touchCount: number) => boolean) | undefined };
+  const api = { state, apply, setTarget, dispose, setControls, lockRotate: false, enabled: true, minRadius: 0.25, maxRadius: 400, onInteract: undefined as (() => void) | undefined, onAdjust: undefined as (() => void) | undefined, suspendTouch: undefined as ((touchCount: number) => boolean) | undefined };
 
   function apply() {
     const camera = getCamera() as THREE.PerspectiveCamera & THREE.OrthographicCamera & { __aspect?: number };
@@ -141,11 +190,15 @@ export function makeOrbit(getCamera: () => THREE.Camera, dom: HTMLElement, targe
       target.y + radius * Math.cos(sp),
       target.z + radius * Math.sin(sp) * Math.sin(theta));
     camera.lookAt(target);
+    if (state.roll) camera.rotateZ(state.roll);
+    const near = Math.max(0.01, Math.min(0.5, radius * 0.01)), far = Math.max(100, radius * 3 + 60);
+    const reclip = camera.near !== near || camera.far !== far;
+    camera.near = near; camera.far = far;
     if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
       const h = radius * 0.42, w = h * (camera.__aspect || 1);
       camera.left = -w; camera.right = w; camera.top = h; camera.bottom = -h;
       camera.updateProjectionMatrix();
-    }
+    } else if (reclip) camera.updateProjectionMatrix();
   }
 
   const right = new THREE.Vector3(), up = new THREE.Vector3();
@@ -186,7 +239,7 @@ export function makeOrbit(getCamera: () => THREE.Camera, dom: HTMLElement, targe
     e.preventDefault();
     api.onAdjust?.();
     const dir = (controls.invertZoom ? -1 : 1) * Math.sign(e.deltaY);
-    state.radius = Math.max(0.6, Math.min(8, state.radius * (1 + dir * 0.1 * controls.zoomSpeed)));
+    state.radius = Math.max(api.minRadius, Math.min(api.maxRadius, state.radius * (1 + dir * 0.1 * controls.zoomSpeed)));
     apply();
   };
   const onContext = (e: Event) => e.preventDefault();
@@ -219,7 +272,7 @@ export function makeOrbit(getCamera: () => THREE.Camera, dom: HTMLElement, targe
       const a = e.touches[0], b = e.touches[1];
       const cx = (a.clientX + b.clientX) / 2, cy = (a.clientY + b.clientY) / 2;
       const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      if (pinch > 0 && dist > 0) state.radius = Math.max(0.6, Math.min(8, state.radius * (pinch / dist)));
+      if (pinch > 0 && dist > 0) state.radius = Math.max(api.minRadius, Math.min(api.maxRadius, state.radius * (pinch / dist)));
       pinch = dist;
       pan(cx - lastX, cy - lastY); // pan() calls apply(), which also picks up the new radius
       lastX = cx; lastY = cy;

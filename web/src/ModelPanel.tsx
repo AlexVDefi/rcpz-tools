@@ -1,5 +1,16 @@
-import { useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { CharacterEngine, ActorInfo } from './render/character-engine';
+import { AnimalPicker, coatLabel, type AnimalDef, type AnimalTex, type AnimalClip } from './AnimalPanel';
+
+export type AnimalHooks = {
+  list: AnimalDef[];
+  thumb: (def: AnimalDef) => ReactNode;
+  onAdd: (key: string) => void;
+  coatsOf: (actorId: string) => AnimalTex[];
+  onCoat: (actorId: string, texture: string | null) => void;
+  clipsOf: (actorId: string) => AnimalClip[];
+  onClip: (actorId: string, clip: AnimalClip) => void;
+};
 
 export type ModelPanelProps = {
   engine: CharacterEngine | null;
@@ -12,6 +23,7 @@ export type ModelPanelProps = {
   boneTick: number;            // re-read engine values after each edit
   presetNames: string[];
   onAdd: (kind: 'blank' | 'preset' | 'duplicate', presetName?: string) => void;
+  animals: AnimalHooks;
   bump: () => void;
   onClose: () => void;
 };
@@ -23,7 +35,7 @@ const btn = (accent = false, danger = false): CSSProperties => ({ padding: '4px 
 const AXIS = ['X', 'Y', 'Z'];
 const MAX_ACTORS = 8;
 
-export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMobile, bottomBarH, boneTick, presetNames, onAdd, bump, onClose }: ModelPanelProps) {
+export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMobile, bottomBarH, boneTick, presetNames, onAdd, animals, bump, onClose }: ModelPanelProps) {
   void boneTick;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ follow: true });
   const [panelCollapsed, setPanelCollapsed] = useState(false);
@@ -33,6 +45,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
   const a = actors.find((x) => x.id === (selActors[selActors.length - 1] ?? activeId)) ?? null;
   const multi = selActors.length + selProps > 1;
   const title = multi ? `${selActors.length + selProps} selected` : selProps && !selActors.length ? 'Prop' : a ? `Model: ${a.name}` : 'Model';
+  const canDelete = !!a && (!!a.animal || actors.some((x) => x.id !== a.id && !x.animal));
 
   const secHead = (id: string, label: string) => (
     <div onClick={() => setCollapsed((c) => ({ ...c, [id]: !c[id] }))} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }} title={collapsed[id] ? 'Expand' : 'Collapse'}>
@@ -71,9 +84,31 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
       </div>
 
       <CastStrip actors={actors} activeId={activeId} selActors={selActors} engine={eng} renaming={renaming} setRenaming={setRenaming} bump={bump}
-        addOpen={addOpen} setAddOpen={setAddOpen} presetNames={presetNames} onAdd={onAdd} />
+        addOpen={addOpen} setAddOpen={setAddOpen} presetNames={presetNames} onAdd={onAdd} animals={animals} />
 
       {!panelCollapsed && a && (<>
+        {a.animal && (
+          <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
+            {secHead('animal', 'Animal')}
+            {!collapsed.animal && (<>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7 }}>
+                <span style={{ width: 40, fontSize: 11, color: 'var(--muted)' }}>Coat</span>
+                <select value={a.animal.texture ?? ''} onChange={(e) => animals.onCoat(a.id, e.target.value || null)} style={selStyle}>
+                  {!a.animal.texture && <option value="">{coatLabel(null)}</option>}
+                  {animals.coatsOf(a.id).map((c) => <option key={c.name} value={c.name}>{coatLabel(c.name)}{c.dead ? ' (dead)' : ''}</option>)}
+                </select>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 5 }}>
+                <span style={{ width: 40, fontSize: 11, color: 'var(--muted)' }}>Clip</span>
+                <select value={eng?.actorById(a.id)?.currentClip?.id ?? ''} onChange={(e) => { const c = animals.clipsOf(a.id).find((x) => x.id === e.target.value); if (c) animals.onClip(a.id, c); }} style={selStyle}>
+                  {!eng?.actorById(a.id)?.currentClip && <option value="">no clip</option>}
+                  {animals.clipsOf(a.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+              <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>The Character tab shows every coat; the Animate tab lists this animal's clips.</div>
+            </>)}
+          </div>
+        )}
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
           {secHead('transform', 'Transform')}
           {!collapsed.transform && (<>
@@ -108,9 +143,9 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
           {!collapsed.follow && (<>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 11.5, color: 'var(--text)', cursor: others.length ? 'pointer' : 'default', opacity: others.length ? 1 : 0.5 }}>
               <input type="checkbox" disabled={!others.length} checked={!!a.follow} onChange={(e) => { eng?.setActorFollow(a.id, e.target.checked ? { target: others[0].id, bone: null, offset: [0, 0, -0.8], lag: 0 } : null); bump(); }} style={{ accentColor: 'var(--accent)' }} />
-              Follow another survivor
+              Follow another survivor or animal
             </label>
-            {!others.length && <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 5 }}>Add a second survivor first.</div>}
+            {!others.length && <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 5 }}>Add a second survivor or an animal first.</div>}
             {fl && (<>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7 }}>
                 <span style={{ width: 40, fontSize: 11, color: 'var(--muted)' }}>Target</span>
@@ -141,7 +176,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
                 <span style={{ fontSize: 10, color: 'var(--muted)' }}>frames</span>
               </div>
               {followChain && <div style={{ fontSize: 10.5, marginTop: 7, color: followChain.loop ? '#e74c3c' : 'var(--accent)', wordBreak: 'break-word' }}>{followChain.text}</div>}
-              <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>Position keys on this survivor are added on top of the follow result.</div>
+              <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>Position keys on this {a.animal ? 'animal' : 'survivor'} are added on top of the follow result.</div>
             </>)}
           </>)}
         </div>
@@ -161,7 +196,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
               <input type="checkbox" checked={a.clip.loop} onChange={(e) => { eng?.setActorClipTiming(a.id, a.clip.start, a.clip.speed, e.target.checked); bump(); }} style={{ accentColor: 'var(--accent)' }} />
               Loop this clip
             </label>
-            <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>Pick a clip on the Animate tab; it lands on whichever survivor is active.</div>
+            <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>Pick a clip on the Animate tab; it lands on whichever survivor or animal is active.</div>
           </>)}
         </div>
 
@@ -169,8 +204,8 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
           <button className="secondary" onClick={() => onAdd('duplicate')} disabled={actors.length >= MAX_ACTORS} title="Duplicate with clothing, held items and pose edits (Ctrl+D)" style={{ ...btn(), opacity: actors.length >= MAX_ACTORS ? 0.5 : 1 }}>duplicate</button>
           <button className="secondary" onClick={() => { eng?.setActorHidden(a.id, !a.hidden); bump(); }} title="Hide from the view and from exports" style={btn(a.hidden)}>{a.hidden ? 'hidden' : 'hide'}</button>
           <button className="secondary" onClick={() => { eng?.setActorLocked(a.id, !a.locked); bump(); }} title="Lock so it cannot be clicked or dragged" style={btn(a.locked)}>{a.locked ? 'locked' : 'lock'}</button>
-          <button className="secondary" onClick={() => { const act = eng?.actorById(a.id); if (act) eng?.removeActor(act); bump(); }} disabled={actors.length < 2}
-            title={actors.length < 2 ? 'The scene needs at least one survivor' : 'Delete this survivor (Del)'} style={{ ...btn(false, true), opacity: actors.length < 2 ? 0.45 : 1 }}>delete</button>
+          <button className="secondary" onClick={() => { const act = eng?.actorById(a.id); if (act) eng?.removeActor(act); bump(); }} disabled={!canDelete}
+            title={!canDelete ? 'The scene needs at least one survivor' : `Delete this ${a.animal ? 'animal' : 'survivor'} (Del)`} style={{ ...btn(false, true), opacity: canDelete ? 1 : 0.45 }}>delete</button>
           <button className="secondary" onClick={() => { eng?.clearSelection(); bump(); }} title="Deselect (the tabs keep targeting this survivor)" style={btn()}>deselect</button>
         </div>
       </>)}
@@ -184,10 +219,12 @@ type StripProps = {
   renaming: string | null; setRenaming: (v: string | null) => void; bump: () => void;
   addOpen: boolean; setAddOpen: (v: boolean) => void; presetNames: string[];
   onAdd: (kind: 'blank' | 'preset' | 'duplicate', presetName?: string) => void;
+  animals: AnimalHooks;
 };
 
-export function CastStrip({ actors, activeId, selActors, engine, renaming, setRenaming, bump, addOpen, setAddOpen, presetNames, onAdd }: StripProps) {
+export function CastStrip({ actors, activeId, selActors, engine, renaming, setRenaming, bump, addOpen, setAddOpen, presetNames, onAdd, animals }: StripProps) {
   const full = actors.length >= MAX_ACTORS;
+  const [picking, setPicking] = useState(false);
   return (
     <div style={{ position: 'relative' }}>
       <div style={secLabel}>Cast</div>
@@ -213,12 +250,19 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
           );
         })}
       </div>
-      <button className="secondary" onClick={() => setAddOpen(!addOpen)} disabled={full}
-        title={full ? `At most ${MAX_ACTORS} survivors` : 'Add a survivor to the scene'}
-        style={{ ...btn(), width: '100%', marginTop: 5, opacity: full ? 0.5 : 1 }}>+ add survivor</button>
-      {addOpen && !full && (
+      <button className="secondary" onClick={() => { setAddOpen(!addOpen); setPicking(false); }} disabled={full}
+        title={full ? `At most ${MAX_ACTORS} survivors and animals` : 'Add a survivor or an animal to the scene'}
+        style={{ ...btn(), width: '100%', marginTop: 5, opacity: full ? 0.5 : 1 }}>+ add survivor or animal</button>
+      {addOpen && !full && picking && (
+        <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, marginTop: 4, background: '#14141aF7', border: '1px solid var(--line)', borderRadius: 6, padding: 5, maxHeight: 360, overflow: 'auto' }}>
+          <div onClick={() => setPicking(false)} style={{ padding: '2px 4px 6px', fontSize: 11, cursor: 'pointer', color: 'var(--muted)' }}>{'‹'} back</div>
+          <AnimalPicker animals={animals.list} thumb={animals.thumb} onPick={(key) => { animals.onAdd(key); setAddOpen(false); setPicking(false); }} />
+        </div>
+      )}
+      {addOpen && !full && !picking && (
         <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, marginTop: 4, background: '#14141aF7', border: '1px solid var(--line)', borderRadius: 6, padding: 5, maxHeight: 220, overflow: 'auto' }}>
           <div onClick={() => { onAdd('blank'); setAddOpen(false); }} style={{ padding: '5px 7px', fontSize: 11.5, cursor: 'pointer', color: 'var(--text)' }}>Blank survivor</div>
+          <div onClick={() => setPicking(true)} style={{ padding: '5px 7px', fontSize: 11.5, cursor: 'pointer', color: 'var(--text)' }}>Animal{'…'}</div>
           <div onClick={() => { onAdd('duplicate'); setAddOpen(false); }} style={{ padding: '5px 7px', fontSize: 11.5, cursor: 'pointer', color: 'var(--text)' }}>Duplicate active</div>
           {presetNames.length > 0 && <div style={{ ...secLabel, marginTop: 6, padding: '0 7px' }}>From a saved preset</div>}
           {presetNames.map((n) => (

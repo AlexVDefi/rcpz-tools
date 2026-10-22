@@ -27,15 +27,54 @@ export const FRAG = /* glsl */`
   uniform vec3 keyDir;     // view-space direction toward the key light
   uniform vec3 keyColour;
   uniform vec3 tint;
+  uniform sampler2D tintMask;
+  uniform float useTintMask;
+  uniform float alphaCut;
+  uniform sampler2D decalMap;
+  uniform vec4 decalRect;                      // x, y, w, h as fractions of the image, top-left origin
+  uniform float useDecal;
+  uniform float uvFlipY;
   varying vec3 vNormal;
   varying vec2 vUv;
   void main() {
     vec4 tex = texture2D(map, vUv);
-    if (tex.a < 0.01) discard;                 // PZ alpha cutout
+    vec3 col = tex.rgb * tint;
+    if (useTintMask > 0.5) {                   // <tex>TINT.png: a tinted overlay, not a multiply
+      vec4 m = texture2D(tintMask, vUv);
+      col = mix(tex.rgb, m.rgb * tint, m.a);
+    }
+    float alpha = tex.a;
+    if (useDecal > 0.5) {                      // drawn untinted over the tinted base, like TextureCombiner
+      vec2 img = vec2(vUv.x, uvFlipY > 0.5 ? 1.0 - vUv.y : vUv.y);
+      vec2 p = (img - decalRect.xy) / decalRect.zw;
+      if (p.x >= 0.0 && p.y >= 0.0 && p.x <= 1.0 && p.y <= 1.0) {
+        vec4 dc = texture2D(decalMap, vec2(p.x, uvFlipY > 0.5 ? 1.0 - p.y : p.y));
+        col = mix(col, dc.rgb, dc.a);
+        alpha = dc.a + alpha * (1.0 - dc.a);
+      }
+    }
+    if (alpha < alphaCut) discard;             // PZ alpha cutout
     vec3 N = normalize(vNormal);
     float d = max(dot(N, normalize(keyDir)), 0.0);
     vec3 lighting = min(ambient + keyColour * d, vec3(1.0));
-    gl_FragColor = vec4(tex.rgb * tint * lighting, tex.a);
+    gl_FragColor = vec4(col * lighting, alpha);
+  }
+`;
+
+export const SKIN_VERT = /* glsl */`
+  #include <common>
+  #include <skinning_pars_vertex>
+  varying vec3 vNormal;
+  varying vec2 vUv;
+  void main() {
+    #include <beginnormal_vertex>
+    #include <skinbase_vertex>
+    #include <skinnormal_vertex>
+    vNormal = normalMatrix * objectNormal;
+    vUv = uv;
+    #include <begin_vertex>
+    #include <skinning_vertex>
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
   }
 `;
 
@@ -68,19 +107,27 @@ export function loadMesh(path, format) {
   });
 }
 
-export function makeMaterial(texture, lighting = {}, doubleSide = true) {
+export function makeMaterial(texture, lighting = {}, doubleSide = true, opts = {}) {
   const ambient = lighting.ambient ?? [0.6, 0.6, 0.6];
   const keyDir = lighting.keyDir ?? [0, -2, 5];
   const keyColour = lighting.keyColour ?? [0.5, 0.5, 0.5];
+  const tint = opts.tint ?? [1, 1, 1];
   return new THREE.ShaderMaterial({
     uniforms: {
       map: { value: texture },
       ambient: { value: new THREE.Vector3(...ambient) },
       keyDir: { value: new THREE.Vector3(...keyDir) },
       keyColour: { value: new THREE.Vector3(...keyColour) },
-      tint: { value: new THREE.Vector3(1, 1, 1) },
+      tint: { value: new THREE.Vector3(...tint) },
+      tintMask: { value: opts.tintMask || null },
+      useTintMask: { value: opts.tintMask ? 1 : 0 },
+      alphaCut: { value: opts.alphaCut ?? 0.01 },
+      decalMap: { value: opts.decal ? opts.decal.texture : null },
+      decalRect: { value: new THREE.Vector4(...(opts.decal ? opts.decal.rect : [0, 0, 1, 1])) },
+      useDecal: { value: opts.decal ? 1 : 0 },
+      uvFlipY: { value: texture && texture.flipY ? 1 : 0 },
     },
-    vertexShader: VERT,
+    vertexShader: opts.skinned ? SKIN_VERT : VERT,
     fragmentShader: FRAG,
     side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
     transparent: false,
@@ -144,8 +191,10 @@ export function layoutIconScene(model, texture, params = {}) {
   const doubleSide = params.doubleSide ?? true;
 
   const materials = [];
-  const material = makeMaterial(texture, params.lighting, doubleSide);
+  const surface = { tint: params.tint, tintMask: params.tintMask, alphaCut: params.alphaCut, decal: params.decal };
+  const material = makeMaterial(texture, params.lighting, doubleSide, surface);
   materials.push(material);
+  let skinnedMaterial = null;
 
   // drop attachment holders from a previous layout so they don't accumulate
   for (const c of [...model.children]) if (c.userData && c.userData.__attachHolder) model.remove(c);
@@ -153,7 +202,16 @@ export function layoutIconScene(model, texture, params = {}) {
   model.traverse((o) => {
     if (o.isMesh && !(o.userData && o.userData.__isPart)) {
       if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals();
-      o.material = material;
+      if (o.isSkinnedMesh) {
+        if (!skinnedMaterial) {
+          skinnedMaterial = makeMaterial(texture, params.lighting, doubleSide, { ...surface, skinned: true });
+          materials.push(skinnedMaterial);
+        }
+        o.material = skinnedMaterial;
+        o.frustumCulled = false;
+      } else {
+        o.material = material;
+      }
     }
   });
 
@@ -186,7 +244,7 @@ export function layoutIconScene(model, texture, params = {}) {
   group.quaternion.setFromRotationMatrix(M);
   group.updateMatrixWorld(true);
 
-  const box = new THREE.Box3().setFromObject(group);
+  const box = new THREE.Box3().setFromObject(group, !!skinnedMaterial);
   const center = box.getCenter(new THREE.Vector3());
   const sizeV = box.getSize(new THREE.Vector3());
   group.position.sub(center);

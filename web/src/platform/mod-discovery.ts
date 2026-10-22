@@ -50,13 +50,19 @@ function compareVersions(a: string, b: string) {
 async function modRoots(modDir: FileSystemDirectoryHandle): Promise<FileSystemDirectoryHandle[]> {
   const kids = await dirsOf(modDir);
   const versions: { name: string; handle: FileSystemDirectoryHandle }[] = [];
-  for (const k of kids) if (VERSION_DIR.test(k.name) && await hasMedia(k.handle)) versions.push(k);
-  if (versions.length) {
+  let versioned = false;
+  for (const k of kids) {
+    if (!VERSION_DIR.test(k.name)) continue;
+    if (await hasMedia(k.handle)) versions.push(k);
+    else if (await childFileCI(k.handle, 'mod.info')) versioned = true;
+  }
+  // A version dir holding only mod.info still makes this a Build 42 mod: the game reads common/ and never the leftover root media/.
+  if (versions.length || versioned) {
     versions.sort((a, b) => compareVersions(a.name, b.name));
-    const roots = [versions[versions.length - 1].handle];
+    const roots = versions.length ? [versions[versions.length - 1].handle] : [];
     const common = await childDirCI(modDir, 'common');
     if (common && await hasMedia(common)) roots.push(common);
-    return roots;
+    if (roots.length) return roots;
   }
   if (await hasMedia(modDir)) return [modDir];
   const common = await childDirCI(modDir, 'common');

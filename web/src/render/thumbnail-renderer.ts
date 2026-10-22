@@ -12,6 +12,7 @@ import { glbToGltf, isolateSubMesh, bytesToTexture, sourceToTexture } from './lo
 import { normaliseClip, normalizeClothingRig, boneRestMap, captureSkeletonBind, type SkeletonBind } from './anim';
 import { RigSet } from './rigset';
 import { composeBody } from './canvas-image-ops';
+import { assembleVehicle, type VehicleAsset } from './vehicle-model';
 
 export interface Ctx { resolver: unknown; converter: unknown; }
 export interface IdleClip { rel: string; format: string; name?: string }
@@ -264,7 +265,54 @@ export class ThumbnailRenderer {
     return p as Promise<Blob>;
   }
 
+  /** An animal from a three-quarter side view, in its idle or in `clip` part way through. */
+  animalThumb(load: () => Promise<{ meshGlb: Uint8Array; texture: Uint8Array | null }>, clip: { rel: string; format: string } | null): Promise<Blob> {
+    const run = async (): Promise<Blob> => {
+      const body = await load();
+      const root = (await glbToGltf(body.meshGlb)).scene;
+      const tex = body.texture ? await bytesToTexture(body.texture, false) : new THREE.Texture();
+      this.applyMat(root, this.material(tex, true));
+      const group = new THREE.Group(); group.add(root);
+      if (clip) {
+        try {
+          const r = await resolveClip(this.ctx, clip);
+          const gltf = r.error ? null : await glbToGltf(r.glb);
+          if (gltf?.animations?.length) {
+            const norm = normaliseClip(gltf.animations[0], clip.format, { clipScene: gltf.scene, bodySkel: captureSkeletonBind(root), clipRest: boneRestMap(gltf.scene), bodyRest: boneRestMap(root) });
+            const mixer = new THREE.AnimationMixer(root);
+            mixer.clipAction(norm.clip).play();
+            mixer.setTime((norm.clip.duration || 1) * 0.4);
+          }
+        } catch { /* bind pose */ }
+      }
+      group.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      root.traverse((o) => { const sm = o as THREE.SkinnedMesh; if (sm.isSkinnedMesh) { sm.computeBoundingBox(); box.union(sm.boundingBox!.clone().applyMatrix4(sm.matrixWorld)); } });
+      if (box.isEmpty()) box.setFromObject(group);
+      const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+      group.position.sub(c);
+      const half = (Math.max(s.x, s.y, s.z) / 2) * 1.08 || 0.2;
+      const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.001, 100);
+      cam.position.set(half * 2.2, half * 0.9, half * 1.3); cam.lookAt(0, 0, 0);
+      const scene = new THREE.Scene(); scene.add(group);
+      this.renderToTarget(scene, cam);
+      const blob = await this.toBlob();
+      this.disposeTree(root);
+      return blob;
+    };
+    const p = this.queue.then(run, run);
+    this.queue = p.catch(() => {});
+    return p as Promise<Blob>;
+  }
+
   /** 3D-props browser thumbnail: an item's world/static model at an iso angle (same as the held icon). */
+  vehicleThumb(load: () => Promise<VehicleAsset>, paint: number[]): Promise<Blob> {
+    const run = async (): Promise<Blob> => this.renderAlone(await assembleVehicle(await load(), paint, CHAR_LIGHTING), true);
+    const p = this.queue.then(run, run);
+    this.queue = p.catch(() => {});
+    return p as Promise<Blob>;
+  }
+
   propThumb(rec: { item: string; mesh: string | null; textureName: string | null; scale: number; hasModelBlock: boolean }): Promise<Blob> {
     const run = async (): Promise<Blob> => {
       const a = await resolveIconAssets(this.ctx, rec);

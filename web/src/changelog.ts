@@ -4,6 +4,64 @@ export type ChangelogEntry = { date?: string; title: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-10-20',
+    title: 'Animate the camera',
+    items: [
+      'The camera now has keyframes. Frame a shot, press Key camera in the Camera panel (or the camera button in the timeline), move the playhead, frame the next shot and key again. Playback, GIF and video exports fly between the keys.',
+      'A key holds where the camera looks, its distance, angle, tilt and focal length, so you can push in, orbit, crane up or zoom the lens. Depth of field is not keyed.',
+      'Camera keys sit on their own Camera lane at the top of the timeline: drag them, delete them, set their easing, and shape every curve in the Graph editor like any other key.',
+      'While paused you can move the camera freely. The Camera panel shows when the view differs from the keys, and it snaps back to the keys once the playhead moves unless you key it.',
+      'Camera keys past the end of the animation make the scene longer, so the whole move plays and exports. Scenes and projects keep them.',
+    ],
+  },
+  {
+    date: '2026-10-18',
+    title: 'Pose fbx and glb animations',
+    items: [
+      'Mod animations in .fbx and .glb now open in Pose mode. The Studio turns each one into a game .x on the fly and plays that, so it looks exactly as it did before, and every pose tool works on it the same as on vanilla clips.',
+      'Exporting an edited fbx or glb clip gives you a ready .x for your mod, named after the clip.',
+      'Mod glb animations now play the way the game plays them. Before, many of them had frozen hips and odd poses.',
+      'Freeze: in the dopesheet, freeze the clip at the playhead and from there on it holds that pose, so only your own keyframes move the body. Keys you already made keep looking exactly as you posed them.',
+      'New nodes: root motion (Translation_Data, how far and how fast the game moves the character) and body root (Bip01, the whole-body lean and hip height).',
+      'Pasting keyframes from another clip now reproduces the pose exactly, body lean and hip height included.',
+      'fbx and glb animations made at 24 fps now edit on the same 30 fps frame grid as vanilla, so keys land on the timeline frames.',
+      'Save as (Ctrl+Shift+S, or the button next to Save in the Pose panel): copy the animation you are editing under a new name and keep working on the copy. It shows under Saved animations and exports as its own .x.',
+      'Sequence: the new button next to the scene timeline lines up several animations (saved ones included, with your edits) and plays them back to back, each fading in from the last one\'s final pose like the game does. Set how many times each plays and how long each fade takes, then scrub, loop or export it like any clip.',
+    ],
+  },
+  {
+    date: '2026-10-01',
+    title: 'Animals',
+    items: [
+      'Add animals to a scene from the Model panel: + add survivor or animal, then Animal. Every animal the game and your mods define is there, from chicks to bulls, with skeletons behind a checkbox.',
+      'An animal plays its own animations: with it active, the Animate tab lists its clips, and the Character tab picks its coat and size. Animals are not posed, dressed or given held items.',
+      'Animals take part in the scene like survivors do: position keys, auto-face, stick to floor and follow all work, both ways. A pig can trail a cow, a chicken can follow a survivor, and a survivor can follow a bone on an animal, such as its back to ride it. Props stick to animals too.',
+      'Auto-face now turns survivors and animals toward the way they travel. Before, everyone walked backwards along their path.',
+      'Scenes and projects keep their animals, with coat, clip, size and follows.',
+    ],
+  },
+  {
+    date: '2026-09-28',
+    title: 'Body types, the same as ProjectLifeZoid',
+    items: [
+      'A Body type section on the Character tab: the ProjectLifeZoid body editor with the same 24 sliders, the same natural limits and the same ten presets, from Slim and Athletic to Large, with a height readout in feet and centimetres. Double-click or right-click a slider to reset it.',
+      'Bodies change only how the survivor is drawn. Animations, poses and exported clips are untouched, clothing and hair follow the body, hats stay on the head, and the feet stay planted.',
+      'Bring a PLZ character over with its body: the look code from the Survivor Studio Export mod carries the body type on ProjectLifeZoid servers, and importing a character from a server save picks up its body too.',
+      'Copy code and Paste code move a body between survivors, and accept a body code straight from PLZ.',
+      'Every survivor in a scene has its own body type, and saved characters and projects keep it.',
+    ],
+  },
+  {
+    date: '2026-09-25',
+    title: 'Eased keyframes and a graph editor',
+    items: [
+      'New keyframes ease in and out by default, the way Blender does it: Bezier interpolation with auto-clamped handles, so motion slows into each key instead of snapping between them, and never overshoots a pose you set. This covers pose keys and survivor position keys, and the easing is baked into exported .x files.',
+      'A graph editor: switch the timeline from Dope Sheet to Graph (or press Ctrl+Tab over it in the desktop app) to see every keyed bone and survivor as curves. Drag keys and handles, box-select, and press G to grab (X or Y locks time or value). Wheel zooms, middle-drag pans, Home frames everything and Normalize puts rotations and positions on one scale.',
+      'Pick how keys move on: T for interpolation (Constant, Linear, Bezier, plus the Sine to Elastic easing presets), Ctrl+E for ease in / out, V for handle type (Auto Clamped, Automatic, Vector, Aligned, Free). The dope sheet has Constant / Linear / Bezier buttons for the selected keys too.',
+      'Animations you made before this update keep their straight-line motion. Select their keys and choose Bezier to ease them.',
+    ],
+  },
+  {
     date: '2026-09-21',
     title: 'Several survivors in one scene, and a timeline to move them on',
     items: [

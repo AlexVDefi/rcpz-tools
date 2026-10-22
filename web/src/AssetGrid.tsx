@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { wordMatcher } from './search';
 
 // `label` is what's shown; `search` (optional) is extra haystack text matched by the search box in
 // addition to the label - used to keep the raw item/model name searchable when the label is a
@@ -31,7 +32,7 @@ function ago(t: number | undefined): string {
 // chosen column count and the panel width, so it stays responsive as the split is dragged.
 export function AssetGrid<T extends GridItem>({
   items, facetLabel, active, onPick, renderThumb, facetOrder, extraControls, favActive, onToggleFav, tagsOf, overlay, minRows,
-  viewKey, modifiedOf, badge, listExtra, selected, selectableOf, onToggleSelect, footerExtra,
+  viewKey, modifiedOf, badge, listExtra, selected, selectableOf, onToggleSelect, footerExtra, clickSelects, selectTitle,
 }: {
   items: T[];
   facetLabel: string;
@@ -53,6 +54,8 @@ export function AssetGrid<T extends GridItem>({
   selectableOf?: (item: T) => boolean;
   onToggleSelect?: (item: T, index: number, shift: boolean, visible: T[]) => void;
   footerExtra?: (visible: T[]) => ReactNode; // gets what is currently shown, so "tick all shown" can act on it
+  clickSelects?: boolean;                       // a click anywhere on an entry ticks it (shift = range), for a pure picker
+  selectTitle?: string;
 }) {
   const [q, setQ] = useState('');
   const [facet, setFacet] = useState('');
@@ -87,9 +90,9 @@ export function AssetGrid<T extends GridItem>({
   }, [items, tagsOf]);
 
   const filtered = useMemo(() => {
-    const f = q.trim().toLowerCase();
+    const matches = wordMatcher(q);
     const rows = items.filter((it) =>
-      (!facet || it.facet === facet) && (!modOnly || it.isMod) && (!favOnly || !!favActive?.(it)) && (!source || it.source === source) && (!tag || !!tagsOf?.(it).includes(tag)) && (!f || (it.search || it.label).toLowerCase().includes(f)));
+      (!facet || it.facet === facet) && (!modOnly || it.isMod) && (!favOnly || !!favActive?.(it)) && (!source || it.source === source) && (!tag || !!tagsOf?.(it).includes(tag)) && matches(`${it.search || it.label} ${it.source ?? ''}`));
     // an unmodified entry sorts last under either time order, so the never-touched never displace real work
     const mt = (it: T) => modifiedOf?.(it) ?? 0;
     return rows.slice().sort((a, b) =>
@@ -137,6 +140,7 @@ export function AssetGrid<T extends GridItem>({
   const inputStyle = { background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '6px 8px' } as const;
   const tickable = (it: T) => !!onToggleSelect && (selectableOf?.(it) ?? true);
   const tick = (it: T, i: number, e: React.MouseEvent) => { e.stopPropagation(); if (tickable(it)) onToggleSelect!(it, i, e.shiftKey, filtered); };
+  const pick = (it: T, i: number, e: React.MouseEvent) => (clickSelects && onToggleSelect ? tick(it, i, e) : onPick(it));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
@@ -199,7 +203,7 @@ export function AssetGrid<T extends GridItem>({
               const it = rowItems[0]; if (!it) return null;
               const on = active(it), ticked = !!selected?.(it);
               return (
-                <div key={vr.key} onClick={() => onPick(it)} title={it.label}
+                <div key={vr.key} onClick={(e) => pick(it, start, e)} title={it.label}
                   style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start}px)`, height: ROW_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px', cursor: 'pointer', borderBottom: '1px solid #ffffff0d', background: on ? '#5b8cff1f' : ticked ? '#ffffff08' : 'transparent', borderLeft: `2px solid ${on ? 'var(--accent)' : 'transparent'}` }}>
                   {onToggleSelect && (
                     <input type="checkbox" checked={ticked} disabled={!tickable(it)} onClick={(e) => tick(it, start, e)} onChange={() => { /* handled on click, for shift-range */ }}
@@ -223,13 +227,13 @@ export function AssetGrid<T extends GridItem>({
                 {rowItems.map((it, ci) => {
                   const on = active(it), ticked = !!selected?.(it);
                   return (
-                    <button key={it.key} onClick={() => onPick(it)} title={it.label}
+                    <button key={it.key} onClick={(e) => pick(it, start + ci, e)} title={it.label}
                       style={{ all: 'unset', cursor: 'pointer', border: `1px solid ${on ? 'var(--accent)' : ticked ? '#ffffff55' : 'var(--line)'}`, background: on ? '#5b8cff22' : '#14141a', borderRadius: 8, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: rowH, boxSizing: 'border-box' }}>
                       <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#101014', position: 'relative' }}>
                         {renderThumb ? renderThumb(it) : <span style={{ color: '#3a3a44', fontSize: 26 }}>◻</span>}
                         {/* a real <input> nested in a <button> is invalid markup and swallows its own clicks, so the card's tick is a styled span */}
                         {onToggleSelect && (
-                          <span role="checkbox" aria-checked={ticked} title={tickable(it) ? 'Tick for export' : 'Nothing to export on this clip'} onClick={(e) => tick(it, start + ci, e)}
+                          <span role="checkbox" aria-checked={ticked} title={selectTitle ?? (tickable(it) ? 'Tick for export' : 'Nothing to export on this clip')} onClick={(e) => tick(it, start + ci, e)}
                             style={{ position: 'absolute', top: 4, left: 4, width: 15, height: 15, borderRadius: 3, display: 'grid', placeItems: 'center', fontSize: 11, lineHeight: 1, zIndex: 1, boxSizing: 'border-box', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.35, border: `1px solid ${ticked ? 'var(--accent)' : '#ffffff66'}`, background: ticked ? 'var(--accent)' : '#00000099', color: '#fff' }}>{ticked ? '✓' : ''}</span>
                         )}
                         {onToggleFav && (

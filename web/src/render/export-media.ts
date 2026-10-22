@@ -17,6 +17,7 @@ export interface ExportEngine {
   sceneFps?(): number;
   setSpinAngle(rad: number): void;
   setLoop(on: boolean): void;
+  setExportQuality?(q: 'still' | 'frames' | 'realtime'): void; // how long a depth of field frame may take
 }
 
 function drawBg(ctx: CanvasRenderingContext2D, w: number, h: number, bg: BgConfig) {
@@ -49,6 +50,7 @@ export function download(blob: Blob, filename: string) {
 export async function exportPng(eng: ExportEngine, w: number, h: number, bg: BgConfig): Promise<Blob> {
   const restore = eng.beginExport(w, h);
   try {
+    eng.setExportQuality?.('still');
     eng.renderFrame();
     const cap = document.createElement('canvas'); cap.width = w; cap.height = h;
     const ctx = cap.getContext('2d')!;
@@ -164,6 +166,7 @@ export function codecSupported(codec: VideoCodec): boolean { return codec === 'a
 export async function exportVideo(eng: ExportEngine, w: number, h: number, bg: BgConfig,
   opts: { seconds: number; fps: number; content: Content; codec?: VideoCodec; quality?: VideoQuality; onProgress?: (p: number) => void }): Promise<{ blob: Blob; ext: string }> {
   const restore = eng.beginExport(w, h);
+  eng.setExportQuality?.('realtime');
   const cap = document.createElement('canvas'); cap.width = w; cap.height = h;
   const ctx = cap.getContext('2d')!;
   const mime = pickVideoMime(opts.codec ?? 'auto');

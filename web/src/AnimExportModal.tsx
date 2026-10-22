@@ -2,14 +2,19 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AssetGrid, type GridItem } from './AssetGrid';
 import { nativeBridge } from './platform/native-fs';
 import { makeZip } from './anim-edit/zip';
+import { isEditableClipFormat } from './anim-edit/xwrite';
 import { STATUS_COLOR, STATUS_LABEL, STATUS_MARK, nextStatus, worklistProgress, type WorklistStatus } from './anim-worklist';
+import { readExportNaming, writeExportNaming } from './projects';
 import type { CharacterEngine } from './render/character-engine';
+import type { PoseData } from './usePoseEditor';
 
 export type ExportClip = GridItem & { id: string; name: string; rel: string; format: string };
+type ExportRow<T extends ExportClip> = T & { savedPose?: { name: string; data: PoseData; base: T } };
 
 type Props<T extends ExportClip> = {
   engine: CharacterEngine;
   clips: T[];                                  // every clip in the loaded game / mods
+  savedPoses: Record<string, PoseData>;         // named reusable edits, shared by every survivor
   currentClip: string | null;
   saveAsName: string;
   setSaveAsName: (v: string) => void;
@@ -30,15 +35,15 @@ const btn = (on: boolean) => ({ padding: '6px 11px', fontSize: 11.5, borderRadiu
  *
  *  The picker is the same grid/list the Animate tab uses, so finding a clip to export is the same act
  *  as finding one to edit: thumbnails or a compact list, sorted by name or by when you last touched it. */
-export function AnimExportModal<T extends ExportClip>({ engine, clips, currentClip, saveAsName, setSaveAsName, savable, boneTick, renderThumb, onDownloadX, onSaveToFolder, onClose, bump, toast }: Props<T>) {
+export function AnimExportModal<T extends ExportClip>({ engine, clips, savedPoses, currentClip, saveAsName, setSaveAsName, savable, boneTick, renderThumb, onDownloadX, onSaveToFolder, onClose, bump, toast }: Props<T>) {
   void boneTick; // re-reads the engine's edit map / worklist below on every edit
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [scope, setScope] = useState<'edited' | 'worklist' | 'all'>('edited');
-  const [affix, setAffix] = useState<'prefix' | 'suffix'>(() => (localStorage.getItem('pz-export-affix') === 'prefix' ? 'prefix' : 'suffix'));
-  const [affixText, setAffixText] = useState(() => localStorage.getItem('pz-export-affix-text') ?? '_Edited');
-  const [busy, setBusy] = useState(false);
+  const [affix, setAffix] = useState<'prefix' | 'suffix'>(() => readExportNaming().affix);
+  const [affixText, setAffixText] = useState(() => readExportNaming().text);
+  const [busy, setBusy] = useState<'zip' | 'folder' | null>(null);
 
-  useEffect(() => { localStorage.setItem('pz-export-affix', affix); localStorage.setItem('pz-export-affix-text', affixText); }, [affix, affixText]);
+  useEffect(() => { writeExportNaming({ affix, text: affixText }); }, [affix, affixText]);
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
 
   const work = engine.worklist();
@@ -46,6 +51,20 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, currentCl
   const editedAt = useMemo(() => { const m = new Map<string, number>(); for (const c of engine.editedClips()) m.set(c.rel, c.editedAt); return m; }, [engine, boneTick]);
   const editedRels = useMemo(() => engine.editedClipRels(), [engine, boneTick]); // a retime with no bone edits still bakes, so this is wider than editMap
   const progress = useMemo(() => worklistProgress(work), [work, boneTick]);
+  const savedRows = useMemo<ExportRow<T>[]>(() => {
+    const out: ExportRow<T>[] = [];
+    for (const [name, data] of Object.entries(savedPoses)) {
+      const base = clips.find((c) => (data.rel && c.rel === data.rel) || (data.id && c.id === data.id))
+        ?? clips.find((c) => c.name === data.clip);
+      if (!base) continue;
+      out.push({ ...base, id: `saved-pose:${name}`, key: `saved-pose:${name}`, name, label: name,
+        rel: `saved-pose:${name}`, format: data.format || base.format, facet: 'Saved animations',
+        source: 'Saved animations', isMod: false, search: `${name} ${data.clip}`.toLowerCase(),
+        savedPose: { name, data, base } } as ExportRow<T>);
+    }
+    return out;
+  }, [clips, savedPoses]);
+  const allRows = useMemo<ExportRow<T>[]>(() => [...savedRows, ...(clips as ExportRow<T>[])], [savedRows, clips]);
 
   // Worklist clips the loaded game / mods do not carry. Shown as a count rather than silently dropped:
   // a list written against another mod set would otherwise read as a shorter list.
@@ -57,19 +76,19 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, currentCl
 
   // Each scope re-facets the same clips: the worklist by its own groups, everything else by kind.
   const shown = useMemo(() => {
-    const rows = scope === 'edited' ? clips.filter((c) => editedRels.has(c.rel))
-      : scope === 'worklist' ? clips.filter((c) => !!engine.worklistItem(c.name))
-      : clips;
+    const rows = scope === 'edited' ? allRows.filter((c) => !!c.savedPose || editedRels.has(c.rel))
+      : scope === 'worklist' ? allRows.filter((c) => !c.savedPose && !!engine.worklistItem(c.name))
+      : allRows;
     if (scope === 'all') return rows;
     return rows.map((c) => { const w = engine.worklistItem(c.name); return w ? { ...c, facet: w.group } : c; });
-  }, [clips, scope, editedRels, engine, boneTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [allRows, scope, editedRels, engine, boneTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const exportable = (c: T) => c.format === 'x' && editedRels.has(c.rel);
-  const selected = useMemo(() => clips.filter((c) => sel.has(c.id) && exportable(c)), [clips, sel, editedRels]); // eslint-disable-line react-hooks/exhaustive-deps
+  const exportable = (c: ExportRow<T>) => isEditableClipFormat(c.format) && (!!c.savedPose || editedRels.has(c.rel));
+  const selected = useMemo(() => allRows.filter((c) => sel.has(c.id) && exportable(c)), [allRows, sel, editedRels]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Anchor for shift-range ticking. A render-local would reset on every keystroke in the search box.
   const lastIdx = useRef<number | null>(null);
-  const toggle = (it: T, idx: number, shift: boolean, visible: T[]) => {
+  const toggle = (it: ExportRow<T>, idx: number, shift: boolean, visible: ExportRow<T>[]) => {
     setSel((prev) => {
       const next = new Set(prev);
       const on = !next.has(it.id);
@@ -85,12 +104,22 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, currentCl
 
   const bake = async () => {
     const text = affixText.trim();
-    return engine.bakeAll(clips, { prefix: affix === 'prefix' ? text : '', suffix: affix === 'suffix' ? text : '', only: selected.map((c) => c.rel) });
+    const prefix = affix === 'prefix' ? text : '', suffix = affix === 'suffix' ? text : '';
+    const ordinary = selected.filter((c) => !c.savedPose);
+    const result = await engine.bakeAll(clips, { prefix, suffix, only: ordinary.map((c) => c.rel) });
+    for (const row of selected) {
+      if (!row.savedPose) continue;
+      try {
+        const baked = await engine.bakeClipEdit(row.savedPose.base, row.savedPose.data, prefix + row.savedPose.name + suffix);
+        result.files.push({ rel: row.rel, ...baked });
+      } catch (e) { result.errors.push(`${row.savedPose.name}: ${String((e as Error)?.message ?? e)}`); }
+    }
+    return result;
   };
 
   const exportZip = async () => {
     if (!selected.length || busy) return;
-    setBusy(true);
+    setBusy('zip');
     try {
       const { files, errors } = await bake();
       if (!files.length) { toast('nothing to export' + (errors.length ? ': ' + errors[0] : '')); return; }
@@ -101,24 +130,24 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, currentCl
       document.body.appendChild(a); a.click(); a.remove();
       URL.revokeObjectURL(url);
       toast(`exported ${files.length} clip${files.length === 1 ? '' : 's'}${errors.length ? ` (${errors.length} skipped)` : ''}`);
-    } finally { setBusy(false); }
+    } finally { setBusy(null); }
   };
 
   const exportToFolder = async () => {
     const b = nativeBridge();
     if (!b?.writeFile) { toast('folder export is desktop-only'); return; }
     if (!selected.length || busy) return;
-    setBusy(true);
+    setBusy('folder');
     try {
       const { files, errors } = await bake();
       if (!files.length) { toast('nothing to export' + (errors.length ? ': ' + errors[0] : '')); return; }
-      const dir = await b.pickDirectory('anim-bulk-export'); if (!dir) return;
+      const dir =await b.pickDirectory('anim-bulk-export'); if (!dir) return;
       const root = dir.replace(/[\\/]$/, '');
       let n = 0;
       for (const f of files) { await b.writeFile(`${root}/${f.name}.x`, new TextEncoder().encode(f.text)); n++; }
       toast(`wrote ${n} clip${n === 1 ? '' : 's'} to ${root}${errors.length ? ` (${errors.length} skipped)` : ''}`);
     } catch (e) { toast('export failed: ' + (e instanceof Error ? e.message : String(e))); }
-    finally { setBusy(false); }
+    finally { setBusy(null); }
   };
 
   const markSelected = (status: WorklistStatus) => {
@@ -131,7 +160,8 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, currentCl
       : 'none of the ticked clips are on the worklist');
   };
 
-  const statusBadge = (c: T) => {
+  const statusBadge = (c: ExportRow<T>) => {
+    if (c.savedPose) return null;
     const w = engine.worklistItem(c.name);
     if (!w) return null;
     return (
@@ -142,6 +172,9 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, currentCl
   };
 
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  const ready = !!selected.length && !busy;
+  const xFiles = selected.length === 1 ? '1 .x file' : `${selected.length || ''} .x files`.trimStart();
+  const exportBtn = { ...btn(ready), padding: '9px 18px', fontSize: 12.5, opacity: ready ? 1 : 0.6, cursor: ready ? 'pointer' : 'default' };
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#000000bb', zIndex: 470, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
@@ -182,7 +215,7 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, currentCl
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '9px 16px 8px' }}>
           <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Show</span>
-          {([['edited', `edited (${editedRels.size})`], ['worklist', `worklist (${progress.total})`], ['all', `all (${clips.length})`]] as const).map(([k, label]) => (
+          {([['edited', `edited (${editedRels.size + savedRows.length})`], ['worklist', `worklist (${progress.total})`], ['all', `all (${allRows.length})`]] as const).map(([k, label]) => (
             (k !== 'worklist' || !!work) && <button key={k} className="secondary" onClick={() => setScope(k)} style={btn(scope === k)}>{label}</button>
           ))}
           <span style={{ flex: 1 }} />
@@ -196,24 +229,27 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, currentCl
         </div>
 
         <div style={{ flex: 1, minHeight: 0, borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
-          <AssetGrid<T>
+          <AssetGrid<ExportRow<T>>
             key={scope}
-            items={shown as T[]}
+            items={shown as ExportRow<T>[]}
             facetLabel={scope === 'worklist' ? 'groups' : 'categories'}
             viewKey="export"
             active={(it) => it.name === currentClip}
             onPick={(it) => { if (exportable(it)) setSel((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }}
-            renderThumb={renderThumb}
-            modifiedOf={(it) => editedAt.get(it.rel)}
+            renderThumb={(it) => it.savedPose?.data.thumb
+              ? <img src={it.savedPose.data.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              : renderThumb?.(it)}
+            modifiedOf={(it) => it.savedPose?.data.saved ?? editedAt.get(it.rel)}
             badge={statusBadge}
             selected={(it) => sel.has(it.id)}
             selectableOf={exportable}
             onToggleSelect={toggle}
             listExtra={(it) => {
+              if (it.savedPose) { const n = Object.keys(it.savedPose.data.bones || {}).length; return <span style={{ fontSize: 10.5, color: '#33cc66', border: '1px solid #33cc6655', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap' }}>{n} node{n === 1 ? '' : 's'} · saved</span>; }
               const bones = editMap.get(it.rel);
               if (bones) return <span style={{ fontSize: 10.5, color: '#33cc66', border: '1px solid #33cc6655', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap' }}>{bones.length} node{bones.length === 1 ? '' : 's'}</span>;
               if (editedRels.has(it.rel)) return <span style={{ fontSize: 10.5, color: '#33cc66', border: '1px solid #33cc6655', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap' }}>retimed</span>;
-              return <span style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{it.format === 'x' ? 'not edited' : `${it.format} clip`}</span>;
+              return <span style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{isEditableClipFormat(it.format) ? 'not edited' : `${it.format} clip`}</span>;
             }}
             footerExtra={(visible) => {
               const pick = visible.filter(exportable);
@@ -241,13 +277,16 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, currentCl
           </span>
           <span style={{ flex: 1 }} />
           {!!nativeBridge()?.writeFile && (
-            <button className="secondary" disabled={!selected.length || busy} onClick={() => void exportToFolder()} title="Write every ticked clip straight into a folder you pick"
-              style={{ ...btn(false), padding: '8px 14px', fontSize: 12.5, opacity: selected.length && !busy ? 1 : 0.5, cursor: selected.length && !busy ? 'pointer' : 'default' }}>To folder…</button>
+            <button disabled={!selected.length || !!busy} onClick={() => void exportToFolder()}
+              title={selected.length ? `Bake the ${selected.length} ticked clips and write each one as its own .x straight into a folder you pick, nothing to unzip` : 'Tick the animations to export (only edited ones can be baked)'}
+              style={exportBtn}>
+              {busy === 'folder' ? 'Baking…' : `Export ${xFiles} to folder…`}
+            </button>
           )}
-          <button disabled={!selected.length || busy} onClick={() => void exportZip()}
-            title={selected.length ? `Bake and download the ${selected.length} ticked clips` : 'Tick the animations to export (only edited ones can be baked)'}
-            style={{ ...btn(!!selected.length && !busy), padding: '9px 18px', fontSize: 12.5, opacity: selected.length && !busy ? 1 : 0.6, cursor: selected.length && !busy ? 'pointer' : 'default' }}>
-            {busy ? 'Baking…' : `Export ${selected.length || ''} (.zip)`}
+          <button disabled={!selected.length || !!busy} onClick={() => void exportZip()}
+            title={selected.length ? `Bake the ${selected.length} ticked clips and download them together in one .zip` : 'Tick the animations to export (only edited ones can be baked)'}
+            style={exportBtn}>
+            {busy === 'zip' ? 'Baking…' : `Export ${xFiles} as .zip`}
           </button>
         </div>
       </div>

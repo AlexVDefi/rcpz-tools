@@ -4,9 +4,10 @@
 // only requestPermission() from an explicit user gesture (the API requires one).
 
 const DB_NAME = 'pz-character-studio';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_HANDLES = 'handles';
 const STORE_CACHE = 'cache';
+const STORE_PROJECTS = 'projects'; // its own store: the Settings "clear cache" wipes STORE_CACHE wholesale
 
 let _db: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
@@ -17,8 +18,9 @@ function db(): Promise<IDBDatabase> {
       const d = req.result;
       if (!d.objectStoreNames.contains(STORE_HANDLES)) d.createObjectStore(STORE_HANDLES);
       if (!d.objectStoreNames.contains(STORE_CACHE)) d.createObjectStore(STORE_CACHE);
+      if (!d.objectStoreNames.contains(STORE_PROJECTS)) d.createObjectStore(STORE_PROJECTS);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => { req.result.onversionchange = () => req.result.close(); resolve(req.result); }; // let a newer tab upgrade instead of blocking
     req.onerror = () => reject(req.error);
   });
   return _db;
@@ -46,6 +48,13 @@ export const idbCache = {
   put: (key: string, value: unknown) => tx(STORE_CACHE, 'readwrite', (s) => s.put(value, key)) as Promise<unknown>,
   count: () => tx<number>(STORE_CACHE, 'readonly', (s) => s.count()),
   clear: () => tx(STORE_CACHE, 'readwrite', (s) => s.clear()) as Promise<unknown>,
+};
+
+export const idbProjects = {
+  all: () => tx<unknown[]>(STORE_PROJECTS, 'readonly', (s) => s.getAll()),
+  get: (id: string) => tx<unknown>(STORE_PROJECTS, 'readonly', (s) => s.get(id)),
+  put: (id: string, value: unknown) => tx(STORE_PROJECTS, 'readwrite', (s) => s.put(value, id)) as Promise<unknown>,
+  remove: (id: string) => tx(STORE_PROJECTS, 'readwrite', (s) => s.delete(id)) as Promise<unknown>,
 };
 
 /** Total bytes this origin is using (thumbnails dominate). null if unsupported. */

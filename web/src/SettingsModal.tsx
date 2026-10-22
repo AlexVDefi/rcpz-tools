@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getSettings, setSettings, resetSettings, subscribeSettings, KEY_ACTIONS, NODE_ROLES, bindLabel, type Settings, type CamButton, type Bind } from './settings';
+import { getSettings, setSettings, resetSettings, subscribeSettings, KEY_ACTIONS, NODE_ROLES, bindLabel, bindKeyOf, type Settings, type CamButton, type Bind } from './settings';
 
 const CAM_BUTTONS: { id: CamButton; label: string }[] = [
   { id: 'left', label: 'Left mouse' },
@@ -35,7 +35,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
       e.preventDefault(); e.stopPropagation();
       if (e.key === 'Escape') { setCapturing(null); return; }
       if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return; // wait for the real key
-      const b: Bind = { key: e.key.length === 1 ? e.key.toLowerCase() : e.key };
+      const b: Bind = { key: bindKeyOf(e) };
       if (e.ctrlKey || e.metaKey) b.ctrl = true;
       if (e.shiftKey) b.shift = true;
       if (e.altKey) b.alt = true;

@@ -17,6 +17,7 @@ export const KEY_ACTIONS: { id: string; label: string; def: Bind }[] = [
   { id: 'undo', label: 'Undo', def: { key: 'z', ctrl: true } },
   { id: 'redo', label: 'Redo', def: { key: 'y', ctrl: true } },
   { id: 'savePose', label: 'Save pose', def: { key: 's', ctrl: true } },
+  { id: 'saveAs', label: 'Save as new animation', def: { key: 's', ctrl: true, shift: true } },
   { id: 'duplicate', label: 'Duplicate prop', def: { key: 'd', ctrl: true } },
   { id: 'copyKeys', label: 'Copy keyframes', def: { key: 'c', ctrl: true } },
   { id: 'pasteKeys', label: 'Paste keyframes', def: { key: 'v', ctrl: true } },
@@ -27,6 +28,19 @@ export const KEY_ACTIONS: { id: string; label: string; def: Bind }[] = [
   { id: 'stepNext', label: 'Next frame', def: { key: 'ArrowRight' } },
   { id: 'clipStart', label: 'Go to clip start', def: { key: 'ArrowLeft', shift: true } },
   { id: 'clipEnd', label: 'Go to clip end', def: { key: 'ArrowRight', shift: true } },
+  { id: 'viewFront', label: 'View front', def: { key: 'Numpad1' } },
+  { id: 'viewBack', label: 'View back', def: { key: 'Numpad1', ctrl: true } },
+  { id: 'viewRight', label: 'View right side', def: { key: 'Numpad3' } },
+  { id: 'viewLeft', label: 'View left side', def: { key: 'Numpad3', ctrl: true } },
+  { id: 'viewTop', label: 'View top', def: { key: 'Numpad7' } },
+  { id: 'viewBottom', label: 'View bottom', def: { key: 'Numpad7', ctrl: true } },
+  { id: 'viewOpposite', label: 'View opposite side', def: { key: 'Numpad9' } },
+  { id: 'orbitLeft', label: 'Orbit left 15°', def: { key: 'Numpad4' } },
+  { id: 'orbitRight', label: 'Orbit right 15°', def: { key: 'Numpad6' } },
+  { id: 'orbitUp', label: 'Orbit up 15°', def: { key: 'Numpad8' } },
+  { id: 'orbitDown', label: 'Orbit down 15°', def: { key: 'Numpad2' } },
+  { id: 'viewIso', label: 'PZ iso camera', def: { key: 'Numpad0' } },
+  { id: 'viewFrame', label: 'Frame the body', def: { key: 'NumpadDecimal' } },
 ];
 
 export const NODE_ROLES: { id: NodeRole; label: string; def: string }[] = [
@@ -75,13 +89,18 @@ export function resetSettings(): void { setSettings(clone(DEFAULT_SETTINGS)); }
 /** Does a keyboard event match a bind? Ctrl and Meta are treated as the same "command" modifier. */
 export function matchBind(e: KeyboardEvent, b: Bind | undefined): boolean {
   if (!b) return false;
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key; // letters case-insensitive; named keys (Delete/Escape) exact
-  if (key !== (b.key.length === 1 ? b.key.toLowerCase() : b.key)) return false;
+  if (b.key.startsWith('Numpad') ? e.code !== b.key : bindKeyOf(e) !== (b.key.length === 1 ? b.key.toLowerCase() : b.key)) return false;
   return !!b.ctrl === (e.ctrlKey || e.metaKey) && !!b.shift === e.shiftKey && !!b.alt === e.altKey;
 }
 
-/** Display name for a single key: Space, arrow names, else the key itself (letters upper-cased). */
-const keyLabel = (k: string): string => k === ' ' ? 'Space' : k.startsWith('Arrow') ? k.slice(5) : (k.length === 1 ? k.toUpperCase() : k);
+/** The bind key a keypress records: numpad keys by position (NumLock and the top-row digits can't alias them), letters lower-cased. */
+export function bindKeyOf(e: KeyboardEvent): string {
+  if (e.code.startsWith('Numpad')) return e.code;
+  return e.key.length === 1 ? e.key.toLowerCase() : e.key;
+}
+
+/** Display name for a single key: Space, arrow names, numpad keys, else the key itself (letters upper-cased). */
+const keyLabel = (k: string): string => k === ' ' ? 'Space' : k.startsWith('Arrow') ? k.slice(5) : k.startsWith('Numpad') ? 'Numpad ' + k.slice(6) : (k.length === 1 ? k.toUpperCase() : k);
 
 /** Human-readable label for a bind, e.g. "Ctrl + D", "Delete", "Shift + Left". */
 export function bindLabel(b: Bind | undefined): string {

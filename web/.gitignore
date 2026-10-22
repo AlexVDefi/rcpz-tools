@@ -6,3 +6,4 @@ dist-desktop
 .env
 .env.*
 !.env.example
+dist-lite

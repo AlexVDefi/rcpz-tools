@@ -65,6 +65,8 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
     } catch (e) { toast('could not restore: ' + (e instanceof Error ? e.message : String(e))); setRestorable(null); }
   }, [engineRef, bump, toast]);
 
+  const dismissRestore = useCallback(() => setRestorable(null), []);
+
   const forget = useCallback((quiet = false) => { localStorage.removeItem(KEY); setRestorable(null); setSavedAt(null); if (!quiet) toast('autosaved project forgotten'); }, [toast]);
 
   const projectJson = useCallback(() => {
@@ -108,7 +110,7 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
     inp.click();
   }, [loadFile]);
 
-  return { savedAt, restorable, restore, forget, saveFile, saveToFolder, pickFile };
+  return { savedAt, restorable, restore, dismissRestore, forget, saveFile, saveToFolder, pickFile };
 }
 
 /** "just now" / "4 min ago" / "2 h ago" - a relative stamp the autosave line can show without a timer. */

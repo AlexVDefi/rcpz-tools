@@ -3,6 +3,7 @@
 // save back to icons.config.json as overrides.
 
 import { THREE, loadMesh, loadTexture, layoutIconScene } from '../renderWorker/renderCore.js';
+import { applyDisplayPose, mountOnBone } from '../renderWorker/pose.js';
 
 const ipc = window.ipc;
 const $ = (id) => document.getElementById(id);
@@ -41,7 +42,9 @@ let MEDIA_DIR = null;
 let icons = [];
 let cur = null;            // working params for the current icon
 let copiedSettings = null; // session-only copy/paste buffer
-let model = null, texture = null, prevMaterials = [];
+let model = null, texture = null, tintMask = null, decalTex = null, prevMaterials = [];
+let curClothing = null;    // resolved clothing render info (null for non-clothing icons)
+let curIft = null;         // suggested IconsForTexture list when the script has none
 let curIcon = null;
 let curSlots = [];         // attachment slots for the current icon (weapons only)
 let attachObjects = [];    // loaded { model, texture, parentAttachment, selfAttachment }
@@ -55,17 +58,33 @@ function enabledSizes() { return SIZES.filter((s) => enabled.has(s)); }
 function effSS(size) { return Math.max(1, Math.min(DEFAULTS.supersample, Math.floor(SS_CAP / size))); }
 
 // --- helpers ---
+// Worn: the game's left-handed import plus its projection X-flip is a rotation, so print reads unmirrored.
+const effMirror = (p, clothing) => (clothing && clothing.mode === 'worn' ? !p.mirror : !!p.mirror);
+// The worn rig faces +Z once loaded.
+const VIEWS = { iso: { pitch: 30, yaw: 45 }, front: { pitch: 0, yaw: 0 } };
+function viewOf(p, clothing) {
+  const v = p.view || (clothing && clothing.mode === 'worn' && clothing.wornKind !== 'static' ? 'front' : 'iso');
+  return VIEWS[v] || VIEWS.iso;
+}
+const decalParam = (clothing, tex) => (clothing && clothing.decal && tex ? { texture: tex, rect: clothing.decal.rect } : null);
+// Painted-on garments leave faint texels on the rest of the body atlas (hands, feet).
+const alphaCutOf = (clothing) => (clothing && clothing.mode === 'worn' && clothing.wornKind === 'composite' ? 0.5 : undefined);
 function layoutParams() {
+  const v = curClothing ? viewOf(cur, curClothing) : { pitch: 30, yaw: 45 };
   return {
-    pitch: 30, yaw: 45,
+    pitch: v.pitch, yaw: v.yaw,
     extraYaw: cur.extraYaw, extraPitch: cur.extraPitch, extraRoll: cur.extraRoll,
     doubleSide: cur.doubleSide,
     lighting: { ambient: cur.ambient, keyDir: cur.keyDir, keyColour: cur.keyColour },
     attachments: attachObjects,
+    tint: curClothing ? cur.tint : undefined,
+    tintMask: curClothing ? tintMask : null,
+    decal: decalParam(curClothing, decalTex),
+    alphaCut: alphaCutOf(curClothing),
   };
 }
-function postOptsFor(p, size) {
-  return { outSize: size, downscale: p.downscale, mirror: p.mirror, padding: p.padding };
+function postOptsFor(p, size, clothing = null) {
+  return { outSize: size, downscale: p.downscale, mirror: effMirror(p, clothing), padding: p.padding, despeckle: alphaCutOf(clothing) !== undefined };
 }
 function status(msg, ok = true) { const s = $('status'); s.textContent = msg; s.style.color = ok ? '#7c9' : '#e88'; }
 
@@ -81,7 +100,7 @@ function drawViewport() {
   if (!model) return;
   // The engine's X-flip is applied in post (sharp .flop()); mirror the canvas so the
   // big preview matches the actual output orientation.
-  view.style.transform = cur && cur.mirror ? 'scaleX(-1)' : '';
+  view.style.transform = cur && effMirror(cur, curClothing) ? 'scaleX(-1)' : '';
   for (const m of prevMaterials) m.dispose();
   const { scene, camera, materials } = layoutIconScene(model, texture, layoutParams());
   prevMaterials = materials;
@@ -125,7 +144,7 @@ async function updateOutput() {
     const S = size * effSS(size);
     const rgba = readScene(lastScene, lastCam, S);
     try {
-      const dataUrl = await ipc.invoke('post-process', { rgba, width: S, height: S, opts: postOptsFor(cur, size) });
+      const dataUrl = await ipc.invoke('post-process', { rgba, width: S, height: S, opts: postOptsFor(cur, size, curClothing) });
       const img = document.querySelector(`#outputs img[data-size="${size}"]`);
       if (img) img.src = dataUrl;
     } catch (e) { status('post-process failed: ' + e.message, false); }
@@ -219,7 +238,12 @@ async function loadIcon(icon) {
     keyColour: (p.keyColour ?? DEFAULTS.keyColour).slice(),
     model: p.model || null,
     attachments: { ...(info.attachments || {}) },
+    clothingMode: p.clothingMode ?? null, textureChoice: p.textureChoice ?? 0,
+    tint: (p.tint ?? [1, 1, 1]).slice(), gender: p.gender ?? 'male', view: p.view ?? null,
+    armAngle: p.armAngle ?? 30, legAngle: p.legAngle ?? 3, decal: p.decal ?? null,
   };
+  curClothing = info.clothing || null;
+  curIft = info.suggestedIconsForTexture || null;
   curSlots = info.slots || [];
   $('modelName').textContent = info.modelName || '-';
   $('meshName').textContent = info.meshFile.split(/[\\/]/).pop();
@@ -227,18 +251,135 @@ async function loadIcon(icon) {
   $('detailIcon').textContent = info.icon || icon;
   $('detailMesh').textContent = info.meshName || '-';
   $('detailTexture').textContent = info.textureName || '-';
-  await loadMeshTexture(info.meshFile, info.meshFormat, info.textureFile);
+  await loadMeshTexture(info.meshFile, info.meshFormat, info.textureFile, curClothing);
   syncControls();
+  buildClothingUI();
   buildAttachUI();
   refreshBatchUI();
   await applyAttachments();
   status('loaded ' + icon);   // the Attachments tab badge already shows the slot count
 }
 
-async function loadMeshTexture(meshFile, meshFormat, textureFile) {
-  model = await loadMesh(meshFile, meshFormat);
+// assimp's glb keeps the game's UV orientation, so worn meshes read it the other way up
+function effFlipY(p, clothing) {
+  const f = p.flipY ?? true;
+  return clothing && clothing.mode === 'worn' ? !f : f;
+}
+
+/** Load a mesh; worn garments get the display pose, rigid accessories their attach bone. */
+async function loadClothingAware(meshFile, meshFormat, clothing, p) {
+  const mesh = await loadMesh(meshFile, meshFormat);
+  if (!clothing || clothing.mode !== 'worn') return mesh;
+  if (clothing.rig) {
+    const rig = mountOnBone(await loadMesh(clothing.rig.meshFile, clothing.rig.meshFormat), mesh, clothing.rig.bone);
+    if (!rig) return mesh;
+    applyDisplayPose(rig, p);
+    return rig;
+  }
+  if (clothing.skinned) applyDisplayPose(mesh, p);
+  return mesh;
+}
+
+async function loadMeshTexture(meshFile, meshFormat, textureFile, clothing = null) {
+  model = await loadClothingAware(meshFile, meshFormat, clothing, cur);
   if (texture) texture.dispose();
-  texture = textureFile ? await loadTexture(textureFile, cur.flipY ?? true) : null;
+  if (tintMask) { tintMask.dispose(); tintMask = null; }
+  if (decalTex) { decalTex.dispose(); decalTex = null; }
+  const flip = effFlipY(cur, clothing);
+  texture = textureFile ? await loadTexture(textureFile, flip) : null;
+  if (clothing && clothing.tintMaskFile) tintMask = await loadTexture(clothing.tintMaskFile, flip);
+  if (clothing && clothing.decal) decalTex = await loadTexture(clothing.decal.textureFile, flip);
+}
+
+// --- clothing ---
+const MODE_LABEL = { ground: 'ground model', worn: 'worn, no body' };
+const KIND_HINT = {
+  mesh: 'Worn: the garment mesh on a bodiless rig in an A-pose.',
+  composite: 'Worn: this garment is painted on the body, so only the painted part of a skinless body is drawn.',
+  static: 'Worn: a rigid accessory mesh, shown as-is.',
+};
+const hex = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('');
+const unhex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+
+function buildClothingUI() {
+  const grp = $('clothingGrp');
+  if (!curClothing) { grp.style.display = 'none'; return; }
+  grp.style.display = '';
+  const sum = curClothing.summary;
+  const worn = curClothing.mode === 'worn';
+  const mode = $('clMode');
+  mode.innerHTML = '';
+  for (const m of sum.modes) {
+    const o = document.createElement('option'); o.value = m; o.textContent = MODE_LABEL[m]; mode.appendChild(o);
+  }
+  mode.value = curClothing.mode;
+  mode.disabled = sum.modes.length < 2;
+  const tex = $('clTexture');
+  tex.innerHTML = '';
+  sum.textureChoices.forEach((name, i) => {
+    const o = document.createElement('option'); o.value = String(i); o.textContent = name.split(/[\\/]/).pop(); o.title = name; tex.appendChild(o);
+  });
+  tex.value = String(curClothing.textureChoice);
+  $('clTextureRow').style.display = sum.textureChoices.length > 1 ? '' : 'none';
+  const dsel = $('clDecal');
+  dsel.innerHTML = '<option value="">(none)</option>';
+  for (const n of sum.decals) { const o = document.createElement('option'); o.value = n; o.textContent = n; dsel.appendChild(o); }
+  dsel.value = curClothing.decal ? curClothing.decal.name : '';
+  $('clDecalRow').style.display = sum.decals.length ? '' : 'none';
+  $('clTint').value = hex(cur.tint);
+  $('clGender').value = curClothing.gender;
+  $('clGenderRow').style.display = worn && sum.hasFemale ? '' : 'none';
+  $('clView').value = cur.view || '';
+  const posable = worn && curClothing.skinned;
+  $('clArmRow').style.display = posable ? '' : 'none';
+  $('clLegRow').style.display = posable ? '' : 'none';
+  $('clArm').value = cur.armAngle; $('clArmV').textContent = String(cur.armAngle);
+  $('clLeg').value = cur.legAngle; $('clLegV').textContent = String(cur.legAngle);
+  const hints = [];
+  if (worn) hints.push(KIND_HINT[curClothing.wornKind] || '');
+  else if (sum.modes.includes('worn')) hints.push('Ground: the dropped-item model the game draws on the floor.');
+  if (!worn && curClothing.decal) hints.push('The game leaves the print off the floor model; it is added here for the icon.');
+  if (sum.decals.length > 1) hints.push('The game rolls a random print from the group per item; the icon shows the one picked here.');
+  if (sum.allowTint) hints.push("The game multiplies this icon by the garment's random tint, so keep it white.");
+  if (curClothing.tintMaskFile) hints.push("Tint goes through the texture's TINT overlay, like in game.");
+  $('clHint').textContent = hints.filter(Boolean).join(' ');
+  $('clIft').style.display = curIft ? '' : 'none';
+  if (curIft) $('clIftLine').value = `IconsForTexture = ${curIft.join(';')},`;
+}
+
+/** Re-resolve the garment for the current mode/texture/gender and reload its assets. */
+async function reloadClothing() {
+  if (!curClothing) return;
+  const sel = { clothingMode: cur.clothingMode, textureChoice: cur.textureChoice, gender: cur.gender, decal: cur.decal };
+  const res = await ipc.invoke('resolve-clothing', { icon: curIcon, sel });
+  if (res.error) { status(res.error, false); return; }
+  curClothing = res;
+  $('meshName').textContent = res.meshFile.split(/[\\/]/).pop();
+  $('detailMesh').textContent = res.meshName || '-';
+  $('detailTexture').textContent = res.textureName || '-';
+  await loadMeshTexture(res.meshFile, res.meshFormat, res.textureFile, res);
+  buildClothingUI();
+  scheduleRender();
+}
+
+function wireClothing() {
+  const change = (fn) => async () => { fn(); markDirty(); await reloadClothing(); };
+  $('clMode').addEventListener('change', change(() => { cur.clothingMode = $('clMode').value; }));
+  $('clTexture').addEventListener('change', change(() => { cur.textureChoice = parseInt($('clTexture').value, 10) || 0; }));
+  $('clDecal').addEventListener('change', change(() => { cur.decal = $('clDecal').value; }));
+  $('clGender').addEventListener('change', change(() => { cur.gender = $('clGender').value; }));
+  $('clView').addEventListener('change', () => { cur.view = $('clView').value || null; markDirty(); scheduleRender(); });
+  $('clTint').addEventListener('input', () => { cur.tint = unhex($('clTint').value); markDirty(); scheduleRender(); });
+  $('clIftCopy').addEventListener('click', () => { $('clIftLine').select(); document.execCommand('copy'); status('copied the IconsForTexture line'); });
+  $('clTintReset').addEventListener('click', () => { cur.tint = [1, 1, 1]; $('clTint').value = '#ffffff'; markDirty(); scheduleRender(); });
+  const pose = (id, key) => $(id).addEventListener('input', () => {
+    cur[key] = parseFloat($(id).value);
+    $(id + 'V').textContent = String(cur[key]);
+    if (model && curClothing && (curClothing.skinned || curClothing.rig)) applyDisplayPose(model, cur);
+    markDirty(); scheduleRender();
+  });
+  pose('clArm', 'armAngle');
+  pose('clLeg', 'legAngle');
 }
 
 // --- attachments (weapon parts) ---
@@ -349,7 +490,9 @@ function wire() {
   $('doubleSide').addEventListener('change', () => { cur.doubleSide = $('doubleSide').checked; markDirty(); scheduleRender(); });
   $('flipY').addEventListener('change', () => {
     cur.flipY = $('flipY').checked;
-    if (texture) { texture.flipY = cur.flipY; texture.needsUpdate = true; }
+    if (texture) { texture.flipY = effFlipY(cur, curClothing); texture.needsUpdate = true; }
+    if (tintMask) { tintMask.flipY = effFlipY(cur, curClothing); tintMask.needsUpdate = true; }
+    if (decalTex) { decalTex.flipY = effFlipY(cur, curClothing); decalTex.needsUpdate = true; }
     for (const a of attachObjects) {
       if (a.texture) { a.texture.flipY = cur.flipY; a.texture.needsUpdate = true; }
     }
@@ -392,6 +535,8 @@ function wire() {
   $('openMod').addEventListener('click', openMod);
   $('gameDirBtn').addEventListener('click', chooseGameDir);
 
+  wireClothing();
+
   $('attachTab').addEventListener('click', () => {
     const open = $('attachTab').classList.contains('active');
     showTab(open ? 'adjust' : 'attach');
@@ -433,6 +578,7 @@ const COPY_SETTING_KEYS = [
   'extraYaw', 'extraPitch', 'extraRoll',
   'padding', 'mirror', 'doubleSide', 'flipY', 'downscale',
   'ambient', 'keyDir', 'keyColour',
+  'clothingMode', 'gender', 'view', 'armAngle', 'legAngle',
 ];
 
 function copyCurrentSettings() {
@@ -457,7 +603,8 @@ function pasteCopiedSettings() {
     const value = copiedSettings[key];
     cur[key] = Array.isArray(value) ? value.slice() : value;
   }
-  if (texture) { texture.flipY = cur.flipY; texture.needsUpdate = true; }
+  if (copiedSettings.clothingMode !== undefined && curClothing) reloadClothing();
+  if (texture) { texture.flipY = effFlipY(cur, curClothing); texture.needsUpdate = true; }
   for (const a of attachObjects) {
     if (a.texture) { a.texture.flipY = cur.flipY; a.texture.needsUpdate = true; }
   }
@@ -578,7 +725,7 @@ function buildIconList() {
       const name = document.createElement('span');
       name.className = 'icon-name';
       name.textContent = it.variant && it.variant !== 'base'
-        ? (VARIANT_LABEL[it.variant] || it.variant)
+        ? (VARIANT_LABEL[it.variant] || it.icon.slice(it.baseIcon.length).replace(/^_/, '') || it.icon)
         : it.icon;
       row.appendChild(check);
       row.appendChild(name);
@@ -641,6 +788,8 @@ async function applyModelOverride() {
   $('meshName').textContent = res.meshFile.split(/[\\/]/).pop();
   $('detailMesh').textContent = res.meshName || '-';
   $('detailTexture').textContent = res.textureName || '-';
+  curClothing = null;
+  buildClothingUI();
   await loadMeshTexture(res.meshFile, res.meshFormat, res.textureFile);
   markDirty(); scheduleRender(); status('applied model ' + name);
 }
@@ -662,6 +811,12 @@ function buildOverride() {
   if (JSON.stringify(cur.keyColour) !== JSON.stringify(d.keyColour)) o.keyColour = cur.keyColour;
   if (cur.model) o.model = cur.model;
   if (cur.attachments && Object.keys(cur.attachments).length) o.attachments = { ...cur.attachments };
+  if (curClothing) {
+    for (const k of ['clothingMode', 'textureChoice', 'gender', 'view', 'armAngle', 'legAngle', 'decal']) {
+      if (cur[k] !== (d[k] ?? null)) o[k] = cur[k];
+    }
+    if (JSON.stringify(cur.tint) !== JSON.stringify(d.tint || [1, 1, 1])) o.tint = cur.tint;
+  }
   return o;
 }
 
@@ -678,9 +833,13 @@ async function save() {
 /** Loads an icon's own assets and returns a ready scene (caller must dispose). */
 async function buildSceneFor(info) {
   const p = info.params;
-  const flipY = p.flipY ?? true;
-  const mdl = await loadMesh(info.meshFile, info.meshFormat);
+  const cl = info.clothing;
+  const flipY = effFlipY(p, cl);
+  const mdl = await loadClothingAware(info.meshFile, info.meshFormat, cl, p);
   const tex = info.textureFile ? await loadTexture(info.textureFile, flipY) : null;
+  const mask = cl && cl.tintMaskFile ? await loadTexture(cl.tintMaskFile, flipY) : null;
+  const decal = cl && cl.decal ? await loadTexture(cl.decal.textureFile, flipY) : null;
+  const v = cl ? viewOf(p, cl) : { pitch: p.pitch, yaw: p.yaw };
 
   const atts = [];
   const sel = info.attachments || {};
@@ -696,17 +855,20 @@ async function buildSceneFor(info) {
   }
 
   const { scene, camera, materials } = layoutIconScene(mdl, tex, {
-    pitch: p.pitch, yaw: p.yaw, extraYaw: p.extraYaw, extraPitch: p.extraPitch, extraRoll: p.extraRoll,
+    pitch: v.pitch, yaw: v.yaw, extraYaw: p.extraYaw, extraPitch: p.extraPitch, extraRoll: p.extraRoll,
     doubleSide: p.doubleSide,
     lighting: { ambient: p.ambient, keyDir: p.keyDir, keyColour: p.keyColour },
     attachments: atts,
+    tint: cl ? p.tint : undefined, tintMask: mask, alphaCut: alphaCutOf(cl), decal: decalParam(cl, decal),
   });
   const dispose = () => {
     for (const m of materials) m.dispose();
     if (tex) tex.dispose();
+    if (mask) mask.dispose();
+    if (decal) decal.dispose();
     for (const a of atts) if (a.texture) a.texture.dispose();
   };
-  return { scene, camera, dispose, params: p };
+  return { scene, camera, dispose, params: p, clothing: cl };
 }
 
 // ---- batch drawer ----
@@ -804,7 +966,7 @@ async function generate() {
           const S = j.size * effSS(j.size);
           const rgba = readScene(sc.scene, sc.camera, S);
           await ipc.invoke('write-png', {
-            rgba, width: S, height: S, opts: postOptsFor(sc.params, j.size), outPath: j.outPath,
+            rgba, width: S, height: S, opts: postOptsFor(sc.params, j.size, sc.clothing), outPath: j.outPath,
           });
           done++;
         }

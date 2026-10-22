@@ -223,6 +223,48 @@ A part is only placeable if the parent model declares the named attachment. Part
 mesh or texture cannot be found are reported as unavailable, with the exact path
 expected, rather than silently skipped.
 
+## Clothing
+
+Any item with a `ClothingItem` gets a Clothing panel in the UI, with two ways to render it:
+
+- **Ground model**: the item's `WorldStaticModel`, the folded garment the game draws on
+  the floor. Clothing ground models usually have no texture of their own (vanilla
+  `Shirt_Ground`, `TShirt_Ground`, ...), so, like the game, the tool takes it from the
+  clothing item's XML. Mods that point at vanilla ground models resolve too.
+- **Worn, no body**: the garment as worn, in an A-pose on a bodiless rig. Meshed
+  garments use their own skinned mesh. Garments that are only painted onto the body
+  (most T-shirts and underwear) draw the body mesh with just the garment layer, so the
+  skin never shows. Rigid accessories (hats, glasses) hang off their attach bone.
+  Garments with no ground model at all are listed too, in this mode.
+
+Per icon you can pick the texture choice, a tint (the game's `<texture>TINT.png` overlay
+is honoured when present), the body shape, the view (`iso` like the game, or `front`),
+and the arm and leg angles of the pose.
+
+One item, several textures or colours, follows the game's rules:
+
+- `IconsForTexture = A;B;C` gives one icon per texture index (the base textures when there
+  are several, otherwise the texture choices). `WorldStaticModelsByIndex` swaps the ground
+  model per index too, so wallets and bags come out right.
+- A garment with several textures but no `IconsForTexture` shows the same icon for all of
+  them in game. The tool still lists one icon per texture under it (`<Icon>_Black`,
+  `<Icon>_Brown`, ...) and shows the `IconsForTexture` line to paste into the item script
+  so the game uses them.
+- The game multiplies every inventory icon by the item colour, which for randomly tinted
+  garments is the random tint. Keep those icons white or the tint is applied twice.
+
+Printed garments (`m_DecalGroup`, most vanilla T-shirts) get their print composited the
+way the game does it: the decal over the tinted base, itself untinted, with mod
+`clothingDecals.xml` groups overriding vanilla ones. The game rolls a random print per
+item; pick the one the icon shows, or none. The game only prints worn garments, so on the
+ground model the print is added for the icon's sake.
+
+Config keys: `clothingMode` (`ground` | `worn`), `textureChoice`, `tint` (`[r, g, b]`,
+0 to 1), `gender`, `view`, `armAngle`, `legAngle`, `decal` (`""` for none).
+
+The headless CLI renders the ground model only (with texture choice, tint and print);
+the worn views are in the UI.
+
 ---
 
 # PZ Survivor Studio

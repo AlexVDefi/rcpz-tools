@@ -239,6 +239,24 @@ export function trimSetEnd(text: string, endTick: number, animSet: string | null
   }
   return { text, count };
 }
+/** Freeze a set at `fromTick`: keys after it give way to the pose at that tick, held out to each track's own end. */
+export function holdSetFrom(text: string, fromTick: number, animSet: string | null = null): { text: string; count: number } {
+  const span = findSetSpan(text, animSet), from = Math.round(fromTick);
+  const blocks = [...iterKeyBlocks(text, span)];
+  let count = 0;
+  for (let i = blocks.length - 1; i >= 0; i--) { // splice last-to-first so earlier offsets stay valid
+    const [bs, be, ncomp] = blocks[i], src = ncomp === 4 ? R_KEY_FULL_SRC : T_KEY_FULL_SRC;
+    const body = text.slice(bs, be), keys = parseBodyKeys(body, src);
+    if (!keys.length) continue;
+    const end = keys[keys.length - 1][0];
+    if (end <= from) continue;
+    const at = sampleKeys(keys, from, ncomp === 4 ? slerpVals : lerp3);
+    const kept: TickKey[] = [...keys.filter((k) => k[0] < from), [from, at], [end, at]];
+    text = text.slice(0, bs) + rebuildKeyBody(body, src, kept, ncomp) + text.slice(be);
+    count++;
+  }
+  return { text, count };
+}
 /** Every distinct key tick present in the set = the clip's own frames (for a dopesheet grid / snapping). */
 export function clipFrameTicks(text: string, animSet: string | null = null): number[] {
   const [lo, hi] = findSetSpan(text, animSet);

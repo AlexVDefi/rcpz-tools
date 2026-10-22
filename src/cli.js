@@ -6,6 +6,7 @@ const path = require('path');
 const { spawnRole, dataDir } = require('./runtime');
 const { resolveMod, buildAttachmentSlots, stripModule } = require('./resolve');
 const { resolveMesh, resolveTexture } = require('./vfs');
+const { groundSurface, pickDecal } = require('./clothing');
 const { loadConfig, mergeItemParams, buildStubConfig } = require('./config');
 const { ensureLoadable } = require('./convert');
 const { resolveAttachments } = require('./attachments');
@@ -198,9 +199,13 @@ async function cmdBuild(args) {
     let mesh;
     try { mesh = ensureLoadable(r.meshFile, r.meshFormat); }
     catch (e) { console.error(`  skip ${r.icon}: ${e.message}`); return null; }
+    const surface = groundClothing(r, p, cfg, vfs);
     return {
       id: r.icon,
-      meshFile: mesh.meshFile, meshFormat: mesh.meshFormat, textureFile: r.textureFile,
+      meshFile: mesh.meshFile, meshFormat: mesh.meshFormat, textureFile: surface ? surface.textureFile : r.textureFile,
+      tint: surface ? p.tint : null,
+      tintMaskFile: surface ? surface.tintMaskFile : null,
+      decal: surface ? surface.decal : null,
       attachments: resolveAttachments(r.icon, r.rec, p.attachments, models, vfs),
       size: renderSize,
       outSize: noDownscale ? renderSize : (outSizeArg || p.outSize),
@@ -228,6 +233,16 @@ async function cmdBuild(args) {
   fs.writeFileSync(jobPath, JSON.stringify({ renders }, null, 2));
 
   await runWorker(jobPath);
+}
+
+/** Ground-model clothing as the preview renders it: chosen texture, TINT overlay, tint and print. */
+function groundClothing(r, p, cfg, vfs) {
+  const rec = r.rec;
+  if (!rec || !rec.clothing || !rec.meshFile) return null;
+  const pinned = 'textureChoice' in (cfg.items[r.icon] || {});
+  const g = groundSurface(vfs, rec, (rec.textureChoice !== undefined && !pinned ? rec.textureChoice : p.textureChoice) || 0);
+  const decal = pickDecal(vfs, rec.clothing, p.decal);
+  return { ...g, decal: decal ? { textureFile: decal.textureFile, rect: decal.rect } : null };
 }
 
 function cmdPreview(args) {

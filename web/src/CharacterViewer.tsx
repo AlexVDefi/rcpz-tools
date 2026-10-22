@@ -1,17 +1,31 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
-import { SLOTS, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
-import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo } from './render/character-engine';
+import { SLOTS, BAG_REPLACEMENT, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
+import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem } from './render/character-engine';
+import { SequencePanel, SEQ_STORE, sigOf, type SeqEntry } from './SequencePanel';
+import { parseCrowdFile, layoutCrowd, pickPoses, pickPosesFor, pickOutfit, rng, seedOf, DEFAULT_LAYOUT, type CrowdLayout, type CrowdEntry, type CrowdSlot, type PoseChoice, type Garment } from './crowd/crowd';
+import { PosePickerModal } from './crowd/PosePicker';
 import { Dopesheet, keyId, splitKeySel } from './Dopesheet';
 import { usePoseEditor, type PoseData } from './usePoseEditor';
 import { PoseEditorPanel } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
+import BodyTypePanel from './BodyTypePanel';
+import type { BodyRig } from './body/plz-body';
 import { readScene, writeScene, type SceneDoc, type ActorSave, type CharPreset, type ScenePreset } from './scene-doc';
+import { CameraPanel, createCamStore, type CameraCtl } from './CameraPanel';
+import { cleanShot, type CameraShot, type SavedView } from './render/camera-shot';
 import { AnimEditsModal } from './AnimEditsModal';
 import { AnimExportModal } from './AnimExportModal';
 import { WorklistModal } from './WorklistModal';
 import { STATUS_COLOR, STATUS_LABEL, STATUS_MARK, nextStatus, worklistProgress } from './anim-worklist';
 import { useAnimProject, type AnimProjectApi } from './useAnimProject';
+import { PROJECT_KIND, workspaceFingerprint, projectLibrary, projectStats, newProjectId, readCurrentProject, readExportNaming, writeCurrentProject, writeExportNaming, type CurrentProject, type ProjectFile, type ProjectRecord } from './projects';
+import { ProjectsModal, type ProjectInfo } from './ProjectsModal';
+import { listAnimals, listAnimalTextures, animalTextures, animalIdleClip, resolveAnimal } from '@shared/animals.js';
+import { AnimalTab, type AnimalDef, type AnimalTex, type AnimalClip } from './AnimalPanel';
+import { listVehicles, loadVehicleNames, resolveVehicle, randomVehiclePaint } from '@shared/vehicles.js';
+import type { VehicleAsset } from './render/vehicle-model';
+import { VehiclePaint } from './VehiclePaint';
 
 type AttachSlot = { slot: string; options: AttachOption[] };
 import { ThumbnailProvider } from './render/thumbnail-provider';
@@ -24,6 +38,7 @@ import { AssetGrid, type GridItem } from './AssetGrid';
 import { Thumb } from './Thumb';
 import { exportPng, exportGif, exportVideo, download, codecSupported, type BgConfig, type Content, type VideoCodec, type VideoQuality } from './render/export-media';
 import { discoverSaves, importCharacter, type SaveEntry, type ParsedChar } from './save/save-import';
+import { parseLookCode, looksLikeLookCode } from './save/look-code';
 import { hasPermission, requestPermission } from './platform/idb';
 import { pickDirectory, saveDir, loadDir } from './platform/platform';
 import { type AuthState } from './cloud/auth';
@@ -197,8 +212,10 @@ const FLOOR_PRESETS: [string, string[]][] = [
 // reads at about three quarters of an adult, a mid-teen at about nine tenths); the slider covers
 // everything between and either side of them.
 const SCALE_PRESETS: [string, number][] = [['Child', 0.75], ['Teen', 0.9], ['Adult', 1]];
-const SCALE_MIN = 0.4, SCALE_MAX = 1.3;
+const SCALE_MIN = 0.1, SCALE_MAX = 2;
 interface Clip { id: string; name: string; actor: string; format: string; isMod: boolean; rel: string; modName?: string | null }
+type AnimClipItem = Clip & GridItem & { savedPose?: { name: string; data: PoseData; base: Clip } };
+type AnimalClipItem = AnimalClip & GridItem;
 interface HairStyle { name: string; model?: string; texture?: string; isMod?: boolean; modName?: string | null }
 interface HairData { hair: { male: HairStyle[]; female: HairStyle[] }; beards: HairStyle[] }
 type HairItem = HairStyle & GridItem;
@@ -253,7 +270,7 @@ function RestartIcon({ size = 16 }: { size?: number }) {
   return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>;
 }
 
-export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared }: { ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void }) {
+export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onProjectInfo }: { ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
   const isMobile = useIsMobile();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<CharacterEngine | null>(null);
@@ -265,6 +282,10 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const charNameRef = useRef<string | null>(null);
   const emitCharName = (n: string | null) => { charNameRef.current = n; onCharacterName?.(n); };
   const [importOpen, setImportOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const sceneLoadRef = useRef<Promise<void> | null>(null); // the boot restore of the autosaved scene, which a group build must not overlap
+  const lookErrorsRef = useRef<string[] | null>(null); // set during a group build: garments that failed to load
+  const restoreAbortRef = useRef(false); // a group build replaces the scene, so it stops the boot restore rather than waiting it out
   // Restore the last worked-on character: seed gender/skin from the autosave so the first body load
   // frames the right body, and queue the full look as a pending preset the load effect applies.
   const bootScene = useRef<SceneDoc | null>(readAutosaveScene());
@@ -275,6 +296,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   // pushed into the engine through applyCharScale so the two never drift.
   const [charScale, setCharScale] = useState<number>(bootChar.current?.scale ?? 1);
   const [heldWorldSize, setHeldWorldSize] = useState<boolean>(bootChar.current?.heldWorldSize ?? true);
+  const [bodyTick, setBodyTick] = useState(0); // the body type lives on the engine's actor; this re-renders + autosaves
   const tones = (SKIN_TONES as Record<string, string[]>)[gender];
   // Zombie ("Zed") body skins, discovered from the assets (vanilla + mods) for the current gender.
   const [zombieSkins, setZombieSkins] = useState<string[]>([]);
@@ -319,7 +341,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const [animScope, setAnimScope] = useState<'all' | 'worklist'>('all'); // which set the Animate tab lists
   const [restoreDismissed, setRestoreDismissed] = useState(false); // hides the restore nag for this session; the offer stays in the animations browser
   const [resetConfirm, setResetConfirm] = useState<{ name: string } | null>(null); // "save edited animation before resetting to idle?" prompt
-  const [loadConfirm, setLoadConfirm] = useState<{ clip: Clip; name: string } | null>(null); // "save edits before loading a different animation?" prompt
+  const [loadConfirm, setLoadConfirm] = useState<{ clip: AnimClipItem; name: string } | null>(null); // "save edits before loading a different animation?" prompt
   const [playing, setPlaying] = useState(true);
   const [tab, setTab] = useState<Tab>('character');
   const [equipTick, setEquipTick] = useState(0);
@@ -348,6 +370,14 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const [beardColor, setBeardColor] = useState('#5a3a20');
   const [equipOpen, setEquipOpen] = useState(false);
   const [sceneOpen, setSceneOpen] = useState(false); // the scene/lighting menu over the display view
+  const [camOpen, setCamOpen] = useState(false);
+  const [camViews, setCamViews] = useState<SavedView[]>([]);
+  const [focusPicking, setFocusPicking] = useState(false);
+  const [camTick, setCamTick] = useState(0); // the camera moved: drives the autosave, well behind the per-frame store
+  const camStore = useMemo(createCamStore, []);
+  const camTimer = useRef(0);
+  const camSig = useRef('');
+  const focusPickOff = useRef<(() => void) | null>(null);
   const [attachOpen, setAttachOpen] = useState<string | null>(null); // held item whose attachment picker is expanded
   // studio / export
   const [camPreset, setCamPreset] = useState<CamPreset>('orbit');
@@ -367,11 +397,13 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const [light, setLight] = useState<Light>({ ...LIGHT_DEFAULT });
   const [grid, setGrid] = useState(true);
   const [shadow, setShadow] = useState(true);
+  const [names, setNames] = useState(false);
   const setL = (k: keyof Light, v: number) => { setLight((s) => ({ ...s, [k]: v })); engineRef.current?.setLight(k, v); };
   const [presets, setPresets] = useState<Record<string, CharPreset>>(() => { try { return JSON.parse(localStorage.getItem('pz-char-presets') || '{}'); } catch { return {}; } });
   useEffect(() => { localStorage.setItem('pz-char-presets', JSON.stringify(presets)); }, [presets]);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const quickSaveRef = useRef<() => void>(() => {}); // Ctrl+S target (kept fresh each render)
+  const saveAsRef = useRef<() => void>(() => {});
   const markDirtyRef = useRef<() => void>(() => {}); // flags the pose dirty from the (set-once) onBoneEdit callback
   const poseDirtyRef = useRef(false);                // latest unsaved-edits flag for the beforeunload guard
   const settingsRef = useRef<Settings>(getSettings()); // current keybinds for the keydown handler (kept fresh via subscription)
@@ -484,6 +516,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   // the first time the Build tab opens. selectedTile is the brush for the (upcoming) placement step.
   const tileLib = useMemo(() => new TileLibrary(ctx.resolver as ConstructorParameters<typeof TileLibrary>[0]), [ctx]);
   const [tileReady, setTileReady] = useState<boolean | 'error'>(false);
+  const [tileErr, setTileErr] = useState('');
   const [tileCat, setTileCat] = useState<TileCategory>('floor');
   const [selectedTile, setSelectedTile] = useState<string | null>(null); // the exact piece placed (the brush)
   const [selectedSet, setSelectedSet] = useState<string | null>(null);    // the material set whose pieces are shown
@@ -494,13 +527,14 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const [eraseDepth, setEraseDepth] = useState(0); // phone erase-depth stepper (0 = top layer)
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
+  const [sceneTick, setSceneTick] = useState(0); // built tiles/props changed: drives the autosave + unsaved flag
   const applyBuildMode = (m: 'place' | 'erase') => { setBuildModeState(m); if (m === 'erase') { setEraseDepth(0); engineRef.current?.setEraseLayer(0); } engineRef.current?.setBuildMode(m); };
   const applyRectMode = (on: boolean) => { setRectMode(on); engineRef.current?.setRectMode(on); };
   const applyEraseDepth = (d: number) => { const v = Math.max(0, d); setEraseDepth(v); engineRef.current?.setEraseLayer(v); };
   useEffect(() => {
     if (tab !== 'build' || tileReady) return;
     let ok = true;
-    tileLib.ensure().then(() => { if (ok) setTileReady(true); }).catch(() => { if (ok) setTileReady('error'); });
+    tileLib.ensure().then(() => { if (ok) setTileReady(true); }).catch((e) => { if (ok) { setTileErr(e instanceof Error ? e.message : String(e)); setTileReady('error'); } });
     return () => { ok = false; };
   }, [tab, tileLib, tileReady]);
   // Browse by material set (walls collapse to one card per colour/wallpaper; other tiles are single-piece
@@ -510,13 +544,31 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const selectedSetObj = useMemo(() => tileSets.find((s) => s.id === selectedSet) ?? null, [tileSets, selectedSet]);
   const selPieceTiles = useMemo(() => selectedSetObj?.pieces.find((p) => p.tile.name === selectedTile)?.tiles ?? null, [selectedSetObj, selectedTile]);
   // 3D props: parse the item catalog for records that carry a 3D world/static model.
-  type PropRec = { item: string; variant: string; mesh: string | null; hasModelBlock: boolean; displayCategory?: string; textureName: string | null; scale: number };
-  const [buildTab, setBuildTab] = useState<'2d' | '3d'>('2d'); // Build sub-tab: 2D tile builder vs 3D-props browser
+  type PropRec = { item: string; variant: string; mesh: string | null; hasModelBlock: boolean; displayCategory?: string; textureName: string | null; scale: number; wornBone?: string | null };
+  type VehicleDef = { key: string; name: string; label: string; facet: string; nameKey: string; isMod: boolean; modName: string | null; skins: string[]; forced: number[] | null };
+  const [buildTab, setBuildTab] = useState<'2d' | '3d' | 'vehicles'>('2d'); // Build sub-tab: 2D tile builder vs 3D-props browser
   const [inspectorOpen, setInspectorOpen] = useState(false);   // selected-prop controls popover (anchored to the Props button)
   const [actors, setActors] = useState<ActorInfo[]>([]);       // the cast, mirrored from the engine
   const [activeId, setActiveId] = useState('a1');              // sticky active survivor: every tab targets it
   const [sceneSel, setSceneSel] = useState<{ actors: string[]; props: number }>({ actors: [], props: 0 });
   const [modelOpen, setModelOpen] = useState(false);
+  // Animals: the catalog comes from the model scripts, coats from media/textures/Body.
+  const animals = useMemo(() => listAnimals(index) as AnimalDef[], [index]);
+  const animalByKey = useMemo(() => new Map(animals.map((a) => [a.key, a])), [animals]);
+  const animalTexAll = useMemo(() => (listAnimalTextures(ctx) as Promise<AnimalTex[]>).catch(() => [] as AnimalTex[]), [ctx]);
+  const [animalTex, setAnimalTex] = useState<AnimalTex[]>([]);
+  useEffect(() => { let ok = true; void animalTexAll.then((t) => { if (ok) setAnimalTex(t); }); return () => { ok = false; }; }, [animalTexAll]);
+  const coatsOfDef = useCallback((def: AnimalDef) => animalTextures(def, animalTex, animals) as AnimalTex[], [animalTex, animals]);
+  const animalBodies = useRef(new Map<string, Promise<{ meshGlb: Uint8Array; texture: Uint8Array | null }>>());
+  const animalBody = (def: AnimalDef, texture: string | null) => {
+    const k = `${def.key}|${texture ?? ''}`;
+    let p = animalBodies.current.get(k);
+    if (!p) { p = resolveAnimal(ctx, def, texture) as Promise<{ meshGlb: Uint8Array; texture: Uint8Array | null }>; p.catch(() => animalBodies.current.delete(k)); animalBodies.current.set(k, p); }
+    return p;
+  };
+  const activeAnimal = actors.find((x) => x.id === activeId)?.animal ?? null;
+  const activeAnimalDef = activeAnimal ? animalByKey.get(activeAnimal.key) ?? null : null;
+  const animalClipItems = useMemo(() => (activeAnimalDef?.clips ?? []).map((c) => ({ ...c, key: c.id, label: c.name, facet: clipCategory(c.name), source: c.modName || 'Vanilla' })) as AnimalClipItem[], [activeAnimalDef]);
   // Per-survivor look mirrors. These states drive no engine effect on their own (the setters push
   // imperatively), so switching survivors is a pure display swap, not a reload.
   const lookByActor = useRef(new Map<string, LookMirror>());
@@ -531,19 +583,51 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   // deduped by name. Held come first so weapons keep their friendly labels + weapon categories.
   const propItems = useMemo(() => {
     const seen = new Set<string>();
-    const out: { key: string; label: string; facet: string; isMod: boolean; search?: string; rec: PropRec }[] = [];
+    const out: { key: string; label: string; facet: string; isMod: boolean; search?: string; rec: PropRec; worn?: typeof clothing[number] }[] = [];
     for (const h of held) {
       if (!h.mesh) continue; const k = h.name.toLowerCase(); if (seen.has(k)) continue; seen.add(k);
       out.push({ key: h.name, label: h.label, facet: h.facet || 'Held', isMod: !!h.isMod, search: h.search, rec: { item: h.name, variant: 'base', mesh: h.mesh, textureName: h.texture ?? null, scale: h.scale ?? 1, hasModelBlock: true, displayCategory: h.facet } });
     }
+    for (const c of clothing as (typeof clothing[number] & { attachBone?: string | null; textureChoices?: string[] })[]) {
+      if (!(c.kind === 'static' || (c.kind === 'mesh' && c.attachBone))) continue;
+      const mesh = c.maleModel || c.femaleModel; if (!mesh) continue;
+      const key = `worn:${c.name}`;
+      out.push({ key, label: c.label, facet: c.facet === 'head' ? 'Hats & masks' : 'Worn accessories', isMod: c.isMod, search: c.search, worn: c,
+        rec: { item: key, variant: 'base', mesh, textureName: c.textureChoices?.[0] ?? null, scale: 1, hasModelBlock: true, wornBone: c.attachBone || 'Bip01_Head' } });
+    }
     for (const r of propRecords) { const k = r.item.toLowerCase(); if (seen.has(k)) continue; seen.add(k); out.push({ key: r.item, label: r.item, facet: r.displayCategory || 'Other', isMod: false, rec: r }); }
     return out;
-  }, [held, propRecords]);
+  }, [held, clothing, propRecords]);
   const placeProp = async (rec: PropRec) => {
     try {
       const a = await resolveIconAssets(ctx, rec) as { meshGlb: Uint8Array | null; texture: Uint8Array | null; scale: number; subMesh: string | null };
-      if (a.meshGlb) { await engineRef.current?.beginPropPlacement(a.meshGlb, a.texture, a.scale, rec.item, a.subMesh); if (isMobile) setDrawerOpen(false); } // prop rides the cursor; click to drop
+      if (a.meshGlb) { await engineRef.current?.beginPropPlacement(a.meshGlb, a.texture, a.scale, rec.item, a.subMesh, rec.wornBone); if (isMobile) setDrawerOpen(false); } // prop rides the cursor; click to drop
     } catch (e) { console.warn('prop place failed', e); }
+  };
+  const vehicles = useMemo<VehicleDef[]>(() => { try { return listVehicles(index) as VehicleDef[]; } catch { return []; } }, [index]);
+  const vehicleByKey = useMemo(() => new Map(vehicles.map((v) => [v.key, v])), [vehicles]);
+  const [vehicleNames, setVehicleNames] = useState<Map<string, string>>(() => new Map());
+  useEffect(() => { let ok = true; void (loadVehicleNames(ctx) as Promise<Map<string, string>>).then((m) => { if (ok) setVehicleNames(m); }, () => {}); return () => { ok = false; }; }, [ctx]);
+  const vehicleLabel = useCallback((v: VehicleDef) => vehicleNames.get(v.nameKey.toLowerCase()) ?? v.label, [vehicleNames]);
+  const vehicleItems = useMemo(() => vehicles.map((v) => ({ key: v.key, label: vehicleLabel(v), facet: v.facet, isMod: v.isMod, source: v.modName ?? undefined, search: `${v.name} ${vehicleLabel(v)}`.toLowerCase(), def: v })), [vehicles, vehicleLabel]);
+  const vehicleAssets = useRef(new Map<string, Promise<VehicleAsset>>());
+  const vehicleAsset = (v: VehicleDef, skin: number) => {
+    const k = `${v.key}|${skin}`;
+    let p = vehicleAssets.current.get(k);
+    if (!p) { p = resolveVehicle(ctx, v, skin) as Promise<VehicleAsset>; p.catch(() => vehicleAssets.current.delete(k)); vehicleAssets.current.set(k, p); }
+    return p;
+  };
+  const placeVehicle = async (v: VehicleDef) => {
+    try {
+      await engineRef.current?.beginVehiclePlacement(await vehicleAsset(v, 0), randomVehiclePaint(v) as number[]);
+      if (isMobile) setDrawerOpen(false);
+    } catch (e) { console.warn('vehicle place failed', e); }
+  };
+  const paintVehicle = (paint: number[], commit: boolean) => engineRef.current?.setSelectedVehiclePaint(paint, commit);
+  const skinVehicle = async (v: VehicleDef, skin: number) => {
+    const r = ctx.resolver as { resolveTexture(n: string): Promise<{ src: { readBytes(p: string): Promise<Uint8Array> }; realPath: string } | null> };
+    const hit = v.skins[skin] ? await r.resolveTexture(v.skins[skin]) : null;
+    await engineRef.current?.setSelectedVehicleSkin(skin, hit ? await hit.src.readBytes(hit.realPath) : null);
   };
   // Rehydrate placed props from a preset: re-resolve each by item name, restore transform + sticky + weapon parts.
   const loadProps = async (saves: PropSave[] | undefined) => {
@@ -552,12 +636,13 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     if (!saves?.length) return;
     for (const s of saves) {
       try {
+        if (s.vehicle) { const v = vehicleByKey.get(s.item); if (v) await eng.addSavedVehicle(await vehicleAsset(v, s.vehicle.skin), s); continue; }
         const it = propItems.find((p) => p.key === s.item); if (!it) continue; // item no longer in the loaded mod set
         const a = await resolveIconAssets(ctx, it.rec) as { meshGlb: Uint8Array | null; texture: Uint8Array | null; scale: number; subMesh: string | null };
         if (!a.meshGlb) continue;
         const slots = heldSlots.get(s.item);
         const attachments = s.attachments.map((sa) => { const opt = slots?.find((x) => x.slot === sa.slot)?.options.find((o) => o.partName === sa.partName); return opt ? { slot: sa.slot, option: opt } : null; }).filter(Boolean) as { slot: string; option: AttachOption }[];
-        await eng.addSavedProp({ glb: a.meshGlb, texture: a.texture, subMesh: a.subMesh, baseScale: a.scale, save: s, attachments });
+        await eng.addSavedProp({ glb: a.meshGlb, texture: a.texture, subMesh: a.subMesh, baseScale: a.scale, save: s, attachments, wornBone: it.rec.wornBone });
       } catch (e) { console.warn('prop load failed', s.item, e); }
     }
     eng.relinkPropAttachments();
@@ -567,6 +652,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     const eng = engineRef.current; if (!eng) return;
     eng.clearTiles();
     if (!saves?.length) return;
+    try { await tileLib.ensure(); } catch { return; } // the tile index is otherwise only built when the Build tab opens
     for (const t of saves) {
       try {
         if (t.slot === 'floor' || t.slot === 'rug') {
@@ -580,7 +666,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     }
   };
   type PropTexXf = { flipU: boolean; flipV: boolean; rot: number };
-  const [selectedProp, setSelectedProp] = useState<{ name: string; count: number; texXf: PropTexXf; sticky: boolean; align: boolean; attached: string | null; attachments: { slot: string; partName: string }[] } | null>(null);
+  const [selectedProp, setSelectedProp] = useState<{ name: string; count: number; texXf: PropTexXf; sticky: boolean; align: boolean; attached: string | null; attachments: { slot: string; partName: string }[]; vehicle: { key: string; skin: number; paint: number[] } | null } | null>(null);
   const [marqueeRect, setMarqueeRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null); // shift-drag selection box, drawn over the canvas
   const [twistInfo, setTwistInfo] = useState<{ x: number; y: number; axis: 'view' | 'x' | 'y' | 'z'; dir: { x: number; y: number }; tilt: number } | null>(null); // scroll-rotate axis gizmo over the dragged bone
   const [editState, setEditState] = useState<{ active: boolean; clip: string | null; editable: boolean; bones: string[] }>({ active: false, clip: null, editable: false, bones: [] }); // animation pose editor
@@ -589,6 +675,11 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const bottomBarRef = useRef<HTMLDivElement>(null); // dopesheet + transport bar, so the editor panel can sit above it
   const [bottomBarH, setBottomBarH] = useState(0);
   const [timelineOpen, setTimelineOpen] = useState(false); // the scene timeline outside pose editing (position keys, follow, paths)
+  const [seqOpen, setSeqOpen] = useState(false);
+  const [seqEntries, setSeqEntriesState] = useState<SeqEntry[]>(() => { try { return JSON.parse(localStorage.getItem(SEQ_STORE) || '[]'); } catch { return []; } });
+  const setSeqEntries = (e: SeqEntry[]) => { setSeqEntriesState(e); try { localStorage.setItem(SEQ_STORE, JSON.stringify(e)); } catch { /* storage off: the sequence lives for this session */ } };
+  const [seqBuilt, setSeqBuilt] = useState<string | null>(null);
+  const [seqBuilding, setSeqBuilding] = useState(false);
   useEffect(() => { const el = bottomBarRef.current; if (!el) { setBottomBarH(0); return; } const ro = new ResizeObserver(() => setBottomBarH(el.offsetHeight)); ro.observe(el); setBottomBarH(el.offsetHeight); return () => ro.disconnect(); }, [editState.active, isMobile]);
   const [keySel, setKeySel] = useState<Set<string>>(() => new Set()); // selected keyframes as "bone@tick" ids (shared with the Dopesheet + the keydown handler)
   const keySelRef = useRef(keySel); keySelRef.current = keySel; // for the global keydown handler
@@ -597,8 +688,21 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const [boneSearch, setBoneSearch] = useState('');
   const [saveAsName, setSaveAsName] = useState('');
   const capturePreview = (): string | undefined => { try { return engineRef.current?.snapshotFront(260, 340, '#1b1d24'); } catch { return undefined; } };
-  const pose = usePoseEditor({ engineRef, editState, saveAsName, capture: capturePreview, bump: () => setBoneTick((t) => t + 1), toast: setNowPlaying });
+  const pose = usePoseEditor({ engineRef, editState, contextKey: activeId, saveAsName, capture: capturePreview, bump: () => setBoneTick((t) => t + 1), toast: setNowPlaying, onSavedAs: (n) => { setSaveAsName(n); setCurrentClipId(`saved-pose:${n}`); } });
   const animProject = useAnimProject({ engineRef, boneTick, bump: () => setBoneTick((t) => t + 1), toast: setNowPlaying });
+  const savedPoseClips = useMemo<AnimClipItem[]>(() => {
+    const out: AnimClipItem[] = [];
+    for (const [name, data] of Object.entries(pose.posePresets)) {
+      const base = clips.find((c) => (data.rel && c.rel === data.rel) || (data.id && c.id === data.id))
+        ?? clips.find((c) => c.name === data.clip);
+      if (!base) continue;
+      out.push({ ...base, id: `saved-pose:${name}`, key: `saved-pose:${name}`, name, label: name,
+        rel: `saved-pose:${name}`, format: data.format || base.format, facet: 'Saved animations',
+        source: 'Saved animations', isMod: false, search: `${name} ${data.clip}`.toLowerCase(),
+        savedPose: { name, data, base } });
+    }
+    return out;
+  }, [clips, pose.posePresets]);
 
   // Animation-browsing state read back out of the engine after every edit: which clips carry edits,
   // when each was last touched (the "last modified" sort), and the worklist slice of the clip list.
@@ -609,16 +713,21 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     for (const c of engineRef.current?.editedClips() ?? []) m.set(c.rel, c.editedAt);
     return m;
   }, [boneTick, index]); // eslint-disable-line react-hooks/exhaustive-deps
+  const crowdPoseItems = useMemo(() => [...savedPoseClips, ...clipItems] as AnimClipItem[], [savedPoseClips, clipItems]);
+  const renderClipThumb = (it: AnimClipItem) => (it.savedPose?.data.thumb
+    ? <img src={it.savedPose.data.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+    : <ClipThumb clip={it} thumbs={thumbs} preview={preview} />);
   const animClips = useMemo(() => {
     const eng = engineRef.current;
-    if (animScope !== 'worklist' || !eng?.worklist()) return clipItems;
+    if (animScope !== 'worklist' || !eng?.worklist()) return [...savedPoseClips, ...clipItems] as AnimClipItem[];
     // in worklist mode the list's own groups replace the name-derived category, so the facet dropdown
     // becomes the tier picker
     const out: typeof clipItems = [];
     for (const c of clipItems) { const w = eng.worklistItem(c.name); if (w) out.push({ ...c, facet: w.group }); }
     return out;
-  }, [clipItems, animScope, boneTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [clipItems, savedPoseClips, animScope, boneTick]); // eslint-disable-line react-hooks/exhaustive-deps
   quickSaveRef.current = pose.requestSave;
+  saveAsRef.current = pose.requestSaveAs;
   markDirtyRef.current = pose.markDirty; // onBoneEdit (set once) flags the pose dirty through this
   poseDirtyRef.current = pose.dirty;      // read by the beforeunload guard (registered once)
   const [placeHint, setPlaceHint] = useState<'character' | 'prop' | 'floor' | null>(null); // live target while a prop rides the cursor
@@ -640,7 +749,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   // prop clicks stay enabled on every tab (engine setPropMode(true) at boot); they just yield to an active tile brush.
   useEffect(() => {
     const eng = engineRef.current; if (!eng) return;
-    if (tab === 'build' && buildTab === '3d') eng.applyCameraPreset('orbit');
+    if (tab === 'build' && buildTab !== '2d') eng.applyCameraPreset('orbit');
   }, [tab, buildTab]);
   // exports render the live scene, so deselect (drop the selection rim + close the inspector) before an export
   useEffect(() => { if (tab === 'export') { engineRef.current?.selectProp(null); setInspectorOpen(false); } }, [tab]);
@@ -717,6 +826,12 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         if (matchBind(e, kbd.stepPrev)) { e.preventDefault(); eng.stepFrame(-1); return; }
         if (matchBind(e, kbd.stepNext)) { e.preventDefault(); eng.stepFrame(1); return; }
       }
+      if (!tiles && !eng.boneModalActive()) {
+        const views: [string, CameraView][] = [['viewFrame', 'frame'], ['viewFront', 'front'], ['viewBack', 'back'], ['viewRight', 'right'], ['viewLeft', 'left'], ['viewTop', 'top'], ['viewBottom', 'bottom'], ['viewOpposite', 'opposite'], ['orbitLeft', 'orbitLeft'], ['orbitRight', 'orbitRight'], ['orbitUp', 'orbitUp'], ['orbitDown', 'orbitDown']];
+        const hit = views.find(([id]) => matchBind(e, kbd[id]));
+        if (hit) { e.preventDefault(); eng.viewNumpad(hit[1]); return; }
+        if (matchBind(e, kbd.viewIso)) { e.preventDefault(); eng.setCamMode('iso'); return; }
+      }
       if (!hasSel && !tiles && !editing) return; // no build/edit context: leave the remaining keys alone
       // Deselect / cancel: clear a keyframe selection first, else drop a modal transform / placement.
       if (matchBind(e, kbd.deselect)) { if (eng.boneModalActive()) { e.preventDefault(); eng.cancelBoneModal(); return; } if (keySelRef.current.size) { e.preventDefault(); setKeySel(new Set()); return; } eng.modalCancel(); eng.cancelPropPlacement(); eng.clearSelection(); return; } // never clears the ACTIVE survivor, only the transform selection
@@ -726,6 +841,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         if (hasSel) { e.preventDefault(); eng.deleteSelectedProp(); return; }
         return;
       }
+      if (editing && matchBind(e, kbd.saveAs)) { e.preventDefault(); saveAsRef.current(); return; }
       if (editing && matchBind(e, kbd.savePose)) { e.preventDefault(); quickSaveRef.current(); return; } // save the current pose
       if (hasSel && matchBind(e, kbd.duplicate)) { e.preventDefault(); eng.duplicateSelectedProp(); return; } // duplicate selected prop
       if (editing && matchBind(e, kbd.copyKeys) && keySelRef.current.size) { e.preventDefault(); eng.copyKeys(splitKeySel(keySelRef.current).bones); return; } // copy selected bone keyframes
@@ -790,8 +906,15 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     eng.onSceneFrame = (frame, total) => { const ph = playheadRef.current; if (!ph) return; const g = trackGeomRef.current; ph.style.left = `${g.pad + Math.max(0, Math.min(1, frame / Math.max(1, total))) * g.usable}px`; };
     eng.onPlaying = setPlaying; // a one-shot clip finishing flips the play/pause button back to play
     eng.onCamMode = setCamMode; // keep the Scene-tab toggle in sync with auto-switches
+    eng.onShot = (info) => {
+      camStore.set(info);
+      const sig = JSON.stringify(info.shot); // not the whole info: its blur progress changes every frame while sharpening
+      if (sig === camSig.current) return;
+      camSig.current = sig;
+      clearTimeout(camTimer.current); camTimer.current = window.setTimeout(() => setCamTick((t) => t + 1), 400);
+    };
     eng.onViewfinder = setViewfinder; // studio letterbox rect (CSS px)
-    eng.onHistory = (u, r) => { setCanUndo(u); setCanRedo(r); }; // enable/disable undo+redo affordances
+    eng.onHistory = (u, r) => { setCanUndo(u); setCanRedo(r); setSceneTick((t) => t + 1); }; // every tile/prop commit, undo and redo passes here
     eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) setDrawerOpen(false); else setInspectorOpen(true); setSceneOpen(false); setEquipOpen(false); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
     eng.onActors = (list, id) => { setActors(list); setActiveId(id); };
     eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length) { setModelOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); } };
@@ -809,6 +932,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     eng.onPlacing = setPlacingProp; // highlight the placing item's thumbnail until it drops
     eng.onModalChange = setModalLabel; // Blender-style modal-transform status ("Move X")
     eng.setPropMode(true); // prop clicks enabled on every tab (the engine yields to an active tile brush)
+    eng.tileDepth = (name) => tileLib.depthTexture(name);
     engineRef.current = eng;
     eng.refreshActors();
     const applyEngineSettings = (st: Settings) => { eng.setCameraControls(st.camera); eng.setNodeStyle({ scale: st.nodes.scale, opacity: st.nodes.opacity, selectedOpacity: st.nodes.selectedOpacity, colors: Object.fromEntries(Object.entries(st.nodes.colors).map(([k, v]) => [k, hexToInt(v)])) }); };
@@ -817,7 +941,8 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     const ro = new ResizeObserver(() => eng.resize());
     if (canvasRef.current?.parentElement) ro.observe(canvasRef.current.parentElement);
     return () => { unsubSettings(); ro.disconnect(); eng.dispose(); engineRef.current = null; };
-  }, [ctx]);
+  }, [ctx, tileLib]);
+  useEffect(() => { engineRef.current?.setHairCatalog(hairData.hair); }, [ctx, tileLib, hairData]);
 
   // Mobile: size the whole character view to the visible viewport below the header, tracking the
   // address-bar show/hide (visualViewport) so the canvas + bottom tab bar always fill the screen.
@@ -838,12 +963,15 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   // On mobile, keep the whole body auto-framed as the canvas/layout/device-mode changes (until the user
   // adjusts the camera or picks a preset). Off on desktop. Re-applies when the form factor flips.
   useEffect(() => { engineRef.current?.setAutoFrame(isMobile); }, [isMobile]);
-  // Active survivor changed: stash the outgoing look and restore the incoming one.
+  // Active survivor changed: stash the outgoing look and restore the incoming one. The stash is the look
+  // as last committed: adding a survivor batches its setGender into this same render.
   useEffect(() => {
     const prev = prevActiveRef.current;
     if (prev === activeId) return;
-    lookByActor.current.set(prev, { gender, skin, charScale, heldWorldSize, hairSel, beardSel, hairColor, beardColor, currentClipId });
+    const eng = engineRef.current;
+    if (!eng?.actorById(prev)?.animal) lookByActor.current.set(prev, committedLookRef.current ?? { gender, skin, charScale, heldWorldSize, hairSel, beardSel, hairColor, beardColor, currentClipId });
     prevActiveRef.current = activeId;
+    if (eng?.actorById(activeId)?.animal) return; // an animal has no survivor look; the last survivor's stays in the tabs
     const n = lookByActor.current.get(activeId);
     if (!n) return;   // a brand new survivor keeps the defaults its body load will apply
     setGender(n.gender); setSkin(n.skin); setCharScale(n.charScale); setHeldWorldSize(n.heldWorldSize);
@@ -851,15 +979,29 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     setCurrentClipId(n.currentClipId);
     setEquipTick((t) => t + 1);
   }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const committedLookRef = useRef<LookMirror | null>(null);
+  const bodyEffectActiveRef = useRef<string | null>(null);
+  useEffect(() => { committedLookRef.current = { gender, skin, charScale, heldWorldSize, hairSel, beardSel, hairColor, beardColor, currentClipId }; });
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const eng = engineRef.current; if (!eng) return;
+      if (eng.actorById(activeId)?.animal) return; // addAnimal loads its own mesh and clip
       // One signature per survivor: switching back to one already loaded must not reload it (which
       // would clear its body attachments and reset its skin through the fresh-gender branch below).
       const sig = `${gender}|${bodySourceId ?? ''}|${idleClip?.id ?? ''}`;
-      if (loadedSig.current.get(activeId) === sig && eng.activeHasBody() && !pendingImportRef.current && !pendingPresetRef.current) return;
+      const switched = bodyEffectActiveRef.current !== activeId;
+      bodyEffectActiveRef.current = activeId;
+      const pending = !!pendingImportRef.current || !!pendingPresetRef.current;
+      // Selecting a survivor that already has a body never reloads it: this render still holds the previous
+      // survivor's gender, and a load started from it landed after the restore and swapped the body.
+      if (switched && !pending && eng.activeHasBody() && loadedSig.current.has(activeId)) {
+        const own = eng.actorById(activeId)?.gender;
+        if (own && own !== gender) setGender(own);
+        eng.cancelBodyLoad(); setStatus(''); return;
+      }
+      if (loadedSig.current.get(activeId) === sig && eng.activeHasBody() && !pending) { eng.cancelBodyLoad(); setStatus(''); return; } // a load cancelled by this switch left its status behind
       setStatus('loading body…');
       try {
         // a picked body-model source (a body mod that replaced the default) - discover it fresh for the
@@ -882,14 +1024,19 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         // (same gender re-run, e.g. when the idle clip finishes loading, leaves the current look alone)
         initedGenderRef.current = gender; bootedRef.current = true;
         loadedSig.current.set(activeId, sig);
-        bodyWaiters.current.splice(0).forEach((f) => f());
         if ((!startedRef.current || !eng.activeHasClip()) && idleClip) { // every survivor needs a clip of its own
           startedRef.current = true;
           try { await eng.playClip(idleClip); setPlaying(true); setCurrentClipId(idleClip.id); setEditState({ active: false, clip: idleClip.name, editable: !!eng.canEditClip(), bones: [] }); } catch { /* non-fatal */ }
         }
+        bodyWaiters.current.splice(0).forEach((f) => f()); // after the idle, or a restore replaying the saved clip races it
         // Only once this survivor is fully set up: the restore adds the next one and makes it active,
         // so starting it any earlier hands this one's clip to its successor.
-        if (!sceneRestoredRef.current) { sceneRestoredRef.current = true; const d = bootScene.current; if (d && d.characters.length > 1) void restoreRef.current(d); }
+        if (!sceneRestoredRef.current) {
+          sceneRestoredRef.current = true;
+          const d = bootScene.current;
+          // a lone survivor's edits stay behind the explicit "restore" offer, as before multi-survivor scenes
+          if (d) sceneLoadRef.current = restoreRef.current(d.characters.length > 1 ? d : { ...d, characters: [{ ...d.characters[0], anim: undefined }] }).catch(() => {});
+        }
         // Frame the POSED character on mobile: wait two frames so the idle clip's pose is actually
         // applied (the silhouette fit measures the rendered body, not the un-posed bind geometry).
         if (isMobileRef.current) requestAnimationFrame(() => requestAnimationFrame(() => { if (!cancelled) engineRef.current?.frameToBody(); }));
@@ -903,6 +1050,12 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   const addSurvivor = async (kind: 'blank' | 'preset' | 'duplicate', presetName?: string, srcId?: string) => {
     const eng = engineRef.current; if (!eng) return;
     const src = srcId ?? activeId;
+    const srcAnimal = kind === 'duplicate' ? eng.actorById(src)?.animal : null;
+    if (srcAnimal) {
+      const id = await addAnimal(srcAnimal.key, { texture: srcAnimal.texture, name: eng.actorById(src)!.name + ' copy', clip: eng.actorById(src)?.currentClip ?? null });
+      if (id) { eng.copyPlacement(src, id); eng.setActorScale(id, eng.actorById(src)!.charScale); }
+      return;
+    }
     let preset: CharPreset | null = null;
     if (kind === 'duplicate') { if (src !== activeId) eng.setActiveActorId(src); preset = buildPresetRef.current?.(eng.actorById(src)?.name + ' copy') ?? null; }
     else if (kind === 'preset' && presetName) preset = presets[presetName] ?? null;
@@ -913,14 +1066,89 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     setModelOpen(true);
   };
   const addSurvivorRef = useRef(addSurvivor); addSurvivorRef.current = addSurvivor;
+  /** Add an animal and give it its mesh, a coat (its best match unless one is given) and a clip
+   *  (its idle unless one is given). Resolves to the new actor's id, or null when the model is gone. */
+  const addAnimal = async (key: string, opt: { texture?: string | null; name?: string; clip?: { id: string; rel: string } | null } = {}): Promise<string | null> => {
+    const eng = engineRef.current, def = animalByKey.get(key);
+    if (!eng || !def) return null;
+    if (eng.isEditing()) eng.exitEditMode();
+    const texture = opt.texture !== undefined ? opt.texture : (animalTextures(def, await animalTexAll, animals) as AnimalTex[]).find((t) => !t.dead)?.name ?? null;
+    const a = eng.addActor(opt.name, { key: def.key, label: def.label, texture });
+    setModelOpen(true);
+    setStatus(`loading ${def.label}…`);
+    try {
+      await eng.loadAnimal(a.id, await animalBody(def, texture));
+      const clip = (opt.clip && def.clips.find((c) => c.id === opt.clip!.id || c.rel === opt.clip!.rel)) || animalIdleClip(def);
+      if (clip) { await eng.playActorClip(a.id, clip); setPlaying(true); }
+      setStatus('');
+    } catch (e) { setStatus(`${def.label}: ${e instanceof Error ? e.message : String(e)}`); }
+    setBoneTick((t) => t + 1);
+    return a.id;
+  };
+  const setAnimalCoat = (id: string, texture: string | null) => guard(async () => {
+    const eng = engineRef.current!, a = eng.actorById(id); if (!a?.animal) return;
+    const def = animalByKey.get(a.animal.key);
+    const bytes = def ? (await animalBody(def, texture)).texture : null;
+    await eng.setAnimalTexture(id, texture, bytes);
+  });
+  const playAnimalClip = (id: string, clip: AnimalClip) => guard(async () => { await engineRef.current!.playActorClip(id, clip); setPlaying(true); setBoneTick((t) => t + 1); });
+  const animalThumb = (def: AnimalDef, texture: string | null, clip: AnimalClip | null) =>
+    <Thumb depKey={`animal:${def.key}:${texture ?? ''}:${clip?.id ?? ''}`} getUrl={() => thumbs.animal(def.key, texture, clip, () => animalBody(def, texture))} />;
+  const defaultCoat = (def: AnimalDef) => coatsOfDef(def).find((t) => !t.dead)?.name ?? null;
 
   async function guard(fn: () => Promise<unknown>) {
     try { await fn(); } catch (e) { setNowPlaying('error: ' + (e instanceof Error ? e.message : String(e))); }
     finally { setBusy(''); setEquipTick((t) => t + 1); }
   }
   const playClip = (c: Clip) => guard(async () => { const wasEditing = editState.active; const eng = engineRef.current!; await eng.playClip(c); setPlaying(true); setCurrentClipId(c.id); setEditState({ active: false, clip: c.name, editable: !!eng.canEditClip(), bones: [] }); if (wasEditing && eng.canEditClip()) { eng.enterEditMode(); setEditOpen(true); } }); // keep editing when browsing to another clip
-  // Loading a different clip while the current one has unsaved edits: prompt to save first.
-  const tryLoadClip = (clip: Clip) => { const e = engineRef.current; if (e?.hasCurrentEdits() && clip.id !== currentClipId) setLoadConfirm({ clip, name: (editState.clip || 'anim') + '_Edited' }); else playClip(clip); };
+  const discardCurrentClip = () => {
+    engineRef.current?.forgetCurrentClipEdits();
+    pose.resetSession();
+    setBoneTick((t) => t + 1);
+  };
+  const playAnimItem = async (c: AnimClipItem) => {
+    if (!c.savedPose) { await playClip(c); return; }
+    await playClip(c.savedPose.base);
+    pose.loadPose(c.savedPose.name);
+    setCurrentClipId(c.id);
+    setSaveAsName(c.savedPose.name);
+  };
+  // Only genuinely unsaved changes need a prompt. Clicking the active entry means "reload it": clear
+  // the source clip's project entry first, then load either vanilla or the named saved animation.
+  const tryLoadClip = (clip: AnimClipItem) => {
+    const eng = engineRef.current, hasEdits = !!eng?.hasCurrentEdits(), same = clip.id === currentClipId;
+    if (hasEdits && pose.dirty) {
+      setLoadConfirm({ clip, name: pose.savedName || (editState.clip || 'anim') + '_Edited' });
+      return;
+    }
+    if (hasEdits && (same || !!pose.savedName)) discardCurrentClip();
+    void playAnimItem(clip);
+  };
+  const discardAndLoad = (clip: AnimClipItem) => { discardCurrentClip(); void playAnimItem(clip); };
+  const playSequence = async () => {
+    const eng = engineRef.current; if (!eng || !seqEntries.length) return;
+    const items: SeqItem[] = [];
+    for (const e of seqEntries) {
+      const base = clips.find((c) => c.rel === e.rel) ?? clips.find((c) => c.id === e.id);
+      if (!base) { setNowPlaying(`${e.name}: not in the loaded animations (is its mod active?)`); return; }
+      const data = e.savedName ? pose.posePresets[e.savedName] : null;
+      if (e.savedName && !data) { setNowPlaying(`${e.name}: that saved animation no longer exists`); return; }
+      items.push({ clip: base, edit: data, label: e.name, loops: e.loops, blend: e.blend });
+    }
+    setSeqBuilding(true);
+    try {
+      await eng.playSequence(items);
+      setSeqBuilt(sigOf(seqEntries)); setPlaying(true); setCurrentClipId(null);
+      setEditState({ active: false, clip: 'Sequence', editable: false, bones: [] });
+    } catch (err) { setNowPlaying(String((err as Error)?.message ?? err)); } finally { setSeqBuilding(false); }
+  };
+  const saveAndLoad = (name: string, clip: AnimClipItem) => { pose.savePose(name); discardCurrentClip(); void playAnimItem(clip); };
+  const resetToIdle = (saveName?: string) => {
+    if (!idleClip) return;
+    if (saveName) pose.savePose(saveName);
+    discardCurrentClip();
+    void playClip(idleClip);
+  };
   const toggleCloth = (it: { name: string }) => guard(() => engineRef.current!.toggleClothing(it, pendingTints[it.name] ?? null));
   const setClothTint = (name: string, tint: number[] | null) => guard(() => engineRef.current!.setClothingTint(name, tint));
   // The colour shown on a tintable garment's swatch: the live tint if it's worn, else the pending pick.
@@ -975,6 +1203,43 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   // The orbit button always snaps back to the default centred front view (a quick reset after panning/
   // zooming, and a clean exit from iso that ignores its facing/angle). Restores mobile auto-framing.
   const recenterView = () => applyCam('orbit');
+  const cancelFocusPick = () => { focusPickOff.current?.(); focusPickOff.current = null; setFocusPicking(false); };
+  const leaveIso = () => { setCamPreset('orbit'); const e = engineRef.current; if (e) { e.applyCameraPreset('orbit'); e.setFacing(0); } };
+  const camCtl: CameraCtl = {
+    store: camStore,
+    set: (patch, opt) => engineRef.current?.setShot(patch, opt),
+    setPosition: (p) => engineRef.current?.setCameraPosition(p),
+    fit: () => engineRef.current?.frameCrowd(),
+    aim: () => engineRef.current?.aimAtActive(),
+    reset: () => { cancelFocusPick(); engineRef.current?.setShot({ lens: null, fstop: null, focus: null, focusActor: null, roll: 0 }); applyCam('orbit'); },
+    free: leaveIso,
+    pickFocus: () => {
+      const e = engineRef.current; if (!e) return;
+      cancelFocusPick(); setFocusPicking(true);
+      focusPickOff.current = e.armFocusPick((hit) => { focusPickOff.current = null; setFocusPicking(false); if (!hit) setNowPlaying('nothing to focus on there'); });
+    },
+    cancelPick: cancelFocusPick,
+    nameOf: (id) => actors.find((a) => a.id === id)?.name ?? null,
+    views: camViews,
+    saveView: (name) => {
+      const e = engineRef.current; if (!e) return;
+      setCamViews((list) => {
+        let n = name.trim();
+        for (let i = list.length + 1; !n; i++) if (!list.some((v) => v.name === `View ${i}`)) n = `View ${i}`;
+        const view = { name: n, shot: e.getShot() };
+        return list.some((v) => v.name === n) ? list.map((v) => (v.name === n ? view : v)) : [...list, view];
+      });
+    },
+    applyView: (v) => { if (engineRef.current?.camMode === 'iso') leaveIso(); engineRef.current?.applyShot(v.shot); },
+    deleteView: (name) => setCamViews((list) => list.filter((v) => v.name !== name)),
+    keys: {
+      add: () => { const e = engineRef.current; if (!e) return; const f = e.keyCameraAtPlayhead(); setBoneTick((t) => t + 1); setNowPlaying(`camera keyed at frame ${f}`); },
+      remove: () => { if (engineRef.current?.deleteCameraKeyAtPlayhead()) setBoneTick((t) => t + 1); },
+      clear: () => { engineRef.current?.clearCameraKeys(); setBoneTick((t) => t + 1); },
+      step: (dir) => { engineRef.current?.stepCameraKey(dir); },
+    },
+  };
+  useEffect(() => { if (sceneOpen || equipOpen || inspectorOpen || modelOpen || editOpen) setCamOpen(false); }, [sceneOpen, equipOpen, inspectorOpen, modelOpen, editOpen]);
   useEffect(() => { engineRef.current?.setTurntable(turntable); }, [turntable]);
 
   // ---- first-time guided tour ----
@@ -1163,6 +1428,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     const g = p.gender || gender;
     const tone = mapSkinTone(p, g);
     if (tone) { setSkin(tone); await eng.setSkin(tone).catch(() => {}); }
+    applyBodyShape(p.bodyShape ?? null);
     let hairSelName = 'None', hairColorHex = hairColor;
     if (p.hair) {
       const hs = findHairStyle(p.hair.model, g);
@@ -1181,7 +1447,13 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     let worn = 0;
     for (const c of p.clothing || []) {
       const item = findClothingItem(c);
-      if (item) { try { await eng.toggleClothing(item, c.tint ? rgb01(c.tint) : null); worn++; } catch { /* skip */ } }
+      if (item) { try { await eng.toggleClothing(item, c.tint ? rgb01(c.tint) : null, { textureChoice: c.textureChoice, baseTexture: c.baseTexture }); worn++; } catch { /* skip */ } }
+    }
+    let gearNote = '';
+    if (p.held || p.attached) {
+      const missing: string[] = [], { hands, onBody } = gearFromParsed(p, missing);
+      await applyGear(eng, hands, onBody, g);
+      gearNote = `, ${hands.length + onBody.length}/${(p.held?.length ?? 0) + (p.attached?.length ?? 0)} gear`;
     }
     setEquipTick((t) => t + 1);
     // an imported save auto-becomes a named saved character, using the survivor's name
@@ -1189,18 +1461,46 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     if (nm) {
       const thumb = capturePreview();
       const preset: CharPreset = {
-        name: nm, gender: g, skin: tone || skin, thumb,
+        name: nm, gender: g, skin: tone || skin, thumb, bodyShape: eng.bodyShapeCode() ?? undefined,
         hair: { sel: hairSelName, color: hairColorHex }, beard: { sel: beardSelName, color: beardColorHex },
         clothing: eng.clothingState(), held: eng.heldState(),
+        bodyAttachments: eng.bodyAttachState().map((b) => ({ slot: b.slotType, name: b.itemName, tint: b.tint })),
         props: eng.propsState(), tiles: eng.tilesState(),
-        scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow },
+        scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow, names },
       };
       setPresets((pr) => ({ ...pr, [nm]: preset }));
       emitCharName(nm);
     } else emitCharName(null);
-    setNowPlaying(`imported${nm ? ' & saved ' + nm : ''}: ${worn}/${p.clothing?.length || 0} clothing` + (p.warnings.length ? '. ' + p.warnings.join('; ') : ''));
+    setNowPlaying(`imported${nm ? ' & saved ' + nm : ''}: ${worn}/${p.clothing?.length || 0} clothing` + gearNote + (eng.bodyShapeCode() ? ', PLZ body type' : '') + (p.warnings.length ? '. ' + p.warnings.join('; ') : ''));
   };
   applyLookRef.current = applyLook;
+
+  const applyGear = async (eng: CharacterEngine, hands: CharPreset['held'], onBody: NonNullable<CharPreset['bodyAttachments']>, g: 'male' | 'female') => {
+    await eng.clearAllHeld();
+    eng.clearItemTints();
+    for (const x of [...hands, ...onBody]) eng.setItemTint(x.name, x.tint ?? null);
+    for (const h of hands) { const item = held.find((x) => x.name === h.name); if (item) { try { await eng.toggleHeld(item, h.hand); for (const a of h.attachments) await eng.setHeldAttachment(h.name, a.slot, a.option); if (h.hidden) await eng.setItemHidden(h.name, true); } catch { /* skip */ } } }
+    // body attachments (gun in holster, weapon on back/belt, light on webbing, ...). Slots depend on the
+    // just-restored clothing, so read it straight off the engine (the `worn` memo is stale in this async
+    // flow) and recompute each item's location/transform for the restored gender.
+    eng.clearBodyAttachments();
+    const wornNow = slotsFromWorn((eng.clothingState() || []).map((c: { name: string }) => c.name), providers);
+    wornNow.provided.add('SmallBeltLeft'); wornNow.provided.add('SmallBeltRight'); // studio: belt always available
+    for (const b of onBody) {
+      const item = heldByName.get(b.name);
+      if (!item || !item.attachmentType) continue;
+      const opt = (bodyAttachOptions(item.attachmentType, { provided: wornNow.provided, hasBag: wornNow.hasBag, gender: g }) as BodyOpt[]).find((o) => o.slotType === b.slot);
+      if (opt) { try { await eng.attachToBody(item, b.slot, opt.attachmentName, opt.transform); } catch { /* skip */ } }
+    }
+  };
+  /** A look code's hands and belt/back gear as preset entries; anything the loaded mods lack goes to `missing`. */
+  const gearFromParsed = (p: ParsedChar, missing: string[]) => {
+    const hands: CharPreset['held'] = [];
+    for (const h of p.held ?? []) { const item = findHeldItem(h); if (item) hands.push({ name: item.name, hand: h.hand, hidden: false, attachments: [], tint: h.tint ? rgb01(h.tint) : null }); else missing.push(h.fullType); }
+    const onBody: NonNullable<CharPreset['bodyAttachments']> = [];
+    for (const a of p.attached ?? []) { const item = findHeldItem(a), slot = slotOfLocation(a.location); if (item && slot) onBody.push({ slot, name: item.name, tint: a.tint ? rgb01(a.tint) : null }); else missing.push(a.fullType); }
+    return { hands, onBody };
+  };
 
   // ---- save / load a full character preset (looks + equipment + scene) ----
   const applyFloor = async (floor: string | null) => {
@@ -1215,6 +1515,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     setLight({ ...s.light }); (['ambient', 'keyBright', 'kx', 'ky', 'kz'] as const).forEach((k) => eng?.setLight(k, s.light[k]));
     setGrid(s.grid); eng?.setGridVisible(s.grid);
     setShadow(s.shadow); eng?.setShadowVisible(s.shadow);
+    setNames(!!s.names); eng?.setNameLabels(!!s.names);
     void applyFloor(s.floor);
   };
   const resetScene = () => applyScene({ ...SCENE_DEFAULT, light: { ...LIGHT_DEFAULT } });
@@ -1225,30 +1526,41 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   // actually applied rather than trusting the slider value.
   const applyCharScale = (v: number) => { const eng = engineRef.current; eng?.setCharScale(v); setCharScale(eng ? eng.charScaleValue() : v); };
   const applyHeldWorldSize = (on: boolean) => { engineRef.current?.setHeldWorldSize(on); setHeldWorldSize(on); };
+  const applyBodyShape = (shape: BodyRig | string | null) => { engineRef.current?.setBodyShape(shape); setBodyTick((t) => t + 1); };
   const buildPreset = (name: string): CharPreset => ({
     name, gender, skin, scale: charScale, heldWorldSize,
+    bodyShape: engineRef.current?.bodyShapeCode() ?? undefined,
     hair: { sel: hairSel, color: hairColor }, beard: { sel: beardSel, color: beardColor },
     clothing: engineRef.current?.clothingState() ?? [],
     held: engineRef.current?.heldState() ?? [],
-    bodyAttachments: (engineRef.current?.bodyAttachState() ?? []).map((b) => ({ slot: b.slotType, name: b.itemName })),
+    bodyAttachments: (engineRef.current?.bodyAttachState() ?? []).map((b) => ({ slot: b.slotType, name: b.itemName, tint: b.tint })),
     props: engineRef.current?.propsState() ?? [],
     tiles: engineRef.current?.tilesState() ?? [],
-    scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow },
+    scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow, names },
   });
   buildPresetRef.current = buildPreset;
   // One survivor's full save: the look half comes from React (the active one's live state, or the
   // stashed mirror for anyone else) and the placement half from the engine.
   const buildActorSave = (id: string): ActorSave => {
     const eng = engineRef.current!;
+    const animal = eng.actorById(id);
+    if (animal?.animal) {
+      return {
+        name: animal.name, gender: 'male', skin: '', scale: animal.charScale, heldWorldSize: true,
+        hair: { sel: 'None', color: '' }, beard: { sel: 'None', color: '' }, clothing: [], held: [],
+        scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow, names },
+        ...(eng.actorPlacement(id) ?? {}),
+      } as ActorSave;
+    }
     const live = { gender, skin, charScale, heldWorldSize, hairSel, beardSel, hairColor, beardColor };
     const l = id === activeId ? live : (lookByActor.current.get(id) ?? live);
     const st = eng.lookStateOf(id);
     const place = eng.actorPlacement(id);
     return {
-      name: place?.name ?? '', gender: l.gender, skin: l.skin, scale: l.charScale, heldWorldSize: l.heldWorldSize,
+      name: place?.name ?? '', gender: l.gender, skin: l.skin, scale: l.charScale, heldWorldSize: l.heldWorldSize, bodyShape: st?.bodyShape ?? undefined,
       hair: { sel: l.hairSel, color: l.hairColor }, beard: { sel: l.beardSel, color: l.beardColor },
       clothing: st?.clothing ?? [], held: st?.held ?? [], bodyAttachments: st?.bodyAttachments ?? [],
-      scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow },
+      scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow, names },
       ...(place ?? {}),
     } as ActorSave;
   };
@@ -1259,8 +1571,11 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
       characters: eng.listActors().map((a) => buildActorSave(a.id)),
       activeId,
       props: eng.propsState(), tiles: eng.tilesState(),
-      scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow },
+      scene: { bg, turntable, camPreset, studioAspect, facing, floor: floorSel, light, grid, shadow, names },
       timeline: { fps: eng.sceneFps(), frames: eng.sceneFramesValue() },
+      camera: isMobile ? undefined : eng.getShot(), // a phone keeps the whole body fitted to its own screen instead
+      cameras: camViews.length ? camViews : undefined,
+      cameraKeys: eng.cameraKeysState().length ? eng.cameraKeysState() : undefined, // absent when unused, so older projects keep their fingerprint
     };
   };
   /** Wait for the body-load effect to settle for whichever survivor is active. */
@@ -1268,31 +1583,160 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     bodyWaiters.current.push(res);
     setTimeout(() => { const i = bodyWaiters.current.indexOf(res); if (i >= 0) { bodyWaiters.current.splice(i, 1); res(); } }, 25000);
   });
-  /** Restore every survivor after the first, which the normal boot path already loaded. */
+  // Let React commit what was just set. The timeout covers a minimised window, where rAF never fires.
+  const settle = () => new Promise<void>((r) => { let done = false; const go = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 120); });
+  /** Play a saved survivor's clip on the active survivor. Its placement (timing + edits) goes on after. */
+  const replayClip = async (c: ActorSave) => {
+    const s = c.clip; if (!s) return;
+    const clip = clips.find((x) => x.id === s.id) ?? clips.find((x) => x.rel === s.rel);
+    if (clip && clip.id !== engineRef.current?.actorPlacement(engineRef.current.activeActorId())?.clip?.id) await playClip(clip);
+  };
+  /** Restore the rest of a scene document once its first survivor's look is on: every other survivor,
+   *  each one's clip and placement, then the scene's tiles and props. */
   const restoreRestOfScene = async (doc: SceneDoc) => {
     const eng = engineRef.current; if (!eng) return;
+    eng.holdLiveLoop(true);
+    try { await restoreSceneActors(eng, doc); } finally { eng.holdLiveLoop(false); }
+  };
+  const restoreSceneActors = async (eng: CharacterEngine, doc: SceneDoc) => {
     if (doc.timeline) { eng.setSceneFps(doc.timeline.fps); eng.setSceneFrames(doc.timeline.frames); }
     const first = doc.characters[0];
-    if (first) eng.applyActorPlacement(eng.activeActorId(), { ...first, id: eng.activeActorId() });
+    const liveIds: (string | null)[] = [];
+    if (first) { await replayClip(first); eng.applyActorPlacement(eng.activeActorId(), { ...first, id: eng.activeActorId() }); liveIds.push(eng.activeActorId()); }
     for (const c of doc.characters.slice(1)) {
+      if (restoreAbortRef.current) break;
+      await settle(); // the outgoing survivor's clip + look must be committed before it is stashed
+      if (c.animal) {
+        const id = await addAnimal(c.animal.key, { texture: c.animal.texture, name: c.name, clip: c.clip ?? null });
+        if (id) { if (c.scale) eng.setActorScale(id, c.scale); eng.applyActorPlacement(id, { ...c, id }); }
+        liveIds.push(id);
+        continue;
+      }
       const a = eng.addActor(c.name);
       pendingPresetRef.current = c as CharPreset;
       setGender(c.gender);
       await waitBody();
+      await replayClip(c);
       eng.applyActorPlacement(a.id, { ...c, id: a.id });
+      liveIds.push(a.id);
     }
     // Follow targets are ids from the saved document, and addActor mints fresh ones, so re-point them.
-    const idMap = new Map(doc.characters.map((c, i) => [c.id ?? '', eng.listActors()[i]?.id ?? '']));
+    const idMap = new Map<string, string>();
+    doc.characters.forEach((c, i) => { if (c.id && liveIds[i]) idMap.set(c.id, liveIds[i]!); });
     for (let i = 0; i < doc.characters.length; i++) {
-      const c = doc.characters[i], live = eng.listActors()[i];
+      const c = doc.characters[i], live = liveIds[i];
       if (!c.follow || !live) continue;
       const target = idMap.get(c.follow.target);
-      eng.setActorFollow(live.id, target ? { ...c.follow, target } : null);
+      eng.setActorFollow(live, target ? { ...c.follow, target } : null);
     }
+    await loadTiles(doc.tiles);
+    await loadProps(doc.props?.map((p) => (p.attach?.kind === 'bone' && p.attach.actorId && idMap.get(p.attach.actorId) ? { ...p, attach: { ...p.attach, actorId: idMap.get(p.attach.actorId) } } : p)));
     const act = idMap.get(doc.activeId ?? '') ?? eng.listActors()[0]?.id;
     if (act) eng.setActiveActorId(act);
+    const reshot = (raw: unknown): CameraShot | null => { const s = cleanShot(raw); return s && { ...s, focusActor: s.focusActor ? idMap.get(s.focusActor) ?? null : null }; };
+    setCamViews((doc.cameras ?? []).flatMap((v) => { const shot = reshot(v?.shot); return shot && typeof v.name === 'string' ? [{ name: v.name, shot }] : []; }));
+    const cam = reshot(doc.camera);
+    if (cam && !isMobileRef.current) eng.applyShot(cam); // last, after every body load that could claim the camera
+    eng.setCameraKeys(doc.cameraKeys);
+    eng.resetHistory();
+    setEquipTick((t) => t + 1); // tiles/props change no React state, and the autosave must see the finished scene
   };
   const restoreRef = useRef(restoreRestOfScene); restoreRef.current = restoreRestOfScene;
+
+  // ---- projects: the whole workspace (scene, per-survivor edits + worklist, saved animations) ----
+  const [currentProject, setCurrentProject] = useState<CurrentProject | null>(() => readCurrentProject());
+  const [projectDirty, setProjectDirty] = useState(false);
+  const projectBusyRef = useRef(false);
+  const genderRef = useRef(gender); genderRef.current = gender;
+  useEffect(() => { writeCurrentProject(currentProject); }, [currentProject]);
+  useEffect(() => { onProjectInfo?.({ name: currentProject?.name ?? null, dirty: projectDirty }); }, [currentProject, projectDirty]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projectSig = () => workspaceFingerprint(buildScene(), pose.posePresets, readExportNaming());
+  const projectSigRef = useRef(projectSig); projectSigRef.current = projectSig;
+  /** Everything the project references that the loaded game + mods do not have. */
+  const missingRefs = (f: ProjectFile): string[] => {
+    const out = new Set<string>();
+    const cl = new Set(clothing.map((c) => c.name)), pr = new Set([...propItems.map((p) => p.key), ...vehicles.map((v) => v.key)]);
+    const cids = new Set(clips.map((c) => c.id)), crels = new Set(clips.map((c) => c.rel));
+    for (const c of f.scene.characters) {
+      if (c.animal) {
+        const def = animalByKey.get(c.animal.key);
+        if (!def) out.add(c.animal.label);
+        else if (c.clip && !def.clips.some((x) => x.id === c.clip!.id || x.rel === c.clip!.rel)) out.add(c.clip.name);
+        continue;
+      }
+      if (c.hair.sel !== 'None' && !findHairByName(c.hair.sel, c.gender)) out.add(c.hair.sel);
+      if (c.beard.sel !== 'None' && !findBeardByName(c.beard.sel)) out.add(c.beard.sel);
+      for (const x of c.clothing) if (!cl.has(x.name)) out.add(x.name);
+      for (const x of c.held) if (!heldByName.has(x.name)) out.add(x.name);
+      for (const x of c.bodyAttachments ?? []) if (!heldByName.has(x.name)) out.add(x.name);
+      if (c.clip && !cids.has(c.clip.id) && !crels.has(c.clip.rel)) out.add(c.clip.name);
+    }
+    for (const p of f.scene.props ?? []) if (!pr.has(p.item)) out.add(p.item);
+    return [...out];
+  };
+  /** Replace the whole scene in place: down to one survivor, dress it, then restore the rest. */
+  const openSceneDoc = async (doc: SceneDoc) => {
+    const eng = engineRef.current; if (!eng) return;
+    if (editState.active) eng.exitEditMode();
+    setEditOpen(false); setModelOpen(false); setInspectorOpen(false);
+    eng.cancelPropPlacement(); eng.clearSelection();
+    eng.clearProps(); eng.clearTiles();
+    eng.resetActors();
+    for (const k of [...loadedSig.current.keys()]) if (!eng.actorById(k)) loadedSig.current.delete(k);
+    for (const k of [...lookByActor.current.keys()]) if (!eng.actorById(k)) lookByActor.current.delete(k);
+    await settle(); // the cast mirror + active-survivor effect must land before the first survivor is dressed
+    const first = doc.characters[0];
+    if (first.gender !== genderRef.current) { pendingPresetRef.current = first; setGender(first.gender); await waitBody(); }
+    else await applyPresetLookRef.current?.(first);
+    await restoreRef.current(doc);
+  };
+  const openProjectFile = async (f: ProjectFile, rec: ProjectRecord | null): Promise<boolean> => {
+    if (!engineRef.current || projectBusyRef.current) return false;
+    projectBusyRef.current = true;
+    try {
+      const missing = missingRefs(f);
+      pose.replaceLibrary(f.savedAnimations);
+      if (f.exportNaming) writeExportNaming(f.exportNaming);
+      await openSceneDoc(f.scene);
+      animProject.dismissRestore(); setRestoreDismissed(true);
+      await settle(); await settle();
+      setCurrentProject(rec ? { id: rec.id, name: rec.name, sig: projectSigRef.current() } : null);
+      setProjectDirty(false);
+      if (rec && !rec.thumb) { const thumb = capturePreview(); if (thumb) await projectLibrary.put({ ...rec, thumb }).catch(() => {}); } // an imported file carries no thumbnail
+      setNowPlaying((rec ? `opened "${rec.name}"` : 'new project') + (missing.length ? ` - not in the loaded game/mods: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? ` +${missing.length - 4} more` : ''}` : ''));
+      return true;
+    } catch (e) {
+      setNowPlaying('could not open the project: ' + (e instanceof Error ? e.message : String(e)));
+      return false;
+    } finally { projectBusyRef.current = false; setEquipTick((t) => t + 1); }
+  };
+  const saveProject = async (asName?: string): Promise<boolean> => {
+    if (!engineRef.current || projectBusyRef.current) return false;
+    const asNew = asName != null || !currentProject;
+    const name = (asName ?? currentProject?.name ?? '').trim() || 'Untitled';
+    const now = Date.now();
+    const prev = asNew || !currentProject ? undefined : await projectLibrary.get(currentProject.id).catch(() => undefined);
+    const data: ProjectFile = { kind: PROJECT_KIND, version: 1, name, savedAt: now, scene: buildScene(), savedAnimations: pose.posePresets, exportNaming: readExportNaming() };
+    const rec: ProjectRecord = { id: asNew || !currentProject ? newProjectId() : currentProject.id, name, createdAt: prev?.createdAt ?? now, savedAt: now, thumb: capturePreview(), stats: projectStats(data), data };
+    try { await projectLibrary.put(rec); }
+    catch (e) { setNowPlaying('could not save the project: ' + (e instanceof Error ? e.message : String(e))); return false; }
+    setCurrentProject({ id: rec.id, name, sig: projectSig() }); setProjectDirty(false);
+    setNowPlaying(`saved project "${name}"`);
+    return true;
+  };
+  const newProject = () => openProjectFile({
+    kind: PROJECT_KIND, version: 1, name: '', savedAt: 0, savedAnimations: {},
+    scene: {
+      version: 2, props: [], tiles: [], scene: { ...SCENE_DEFAULT, light: { ...LIGHT_DEFAULT } }, timeline: { fps: 30, frames: null },
+      characters: [{
+        name: 'Survivor 1', gender, skin: (SKIN_TONES as Record<string, string[]>)[gender][0], scale: 1, heldWorldSize: true,
+        hair: { sel: 'None', color: '#5a3a20' }, beard: { sel: 'None', color: '#5a3a20' }, clothing: [], held: [], bodyAttachments: [],
+        scene: { ...SCENE_DEFAULT, light: { ...LIGHT_DEFAULT } },
+        clip: idleClip ? { id: idleClip.id, name: idleClip.name, format: idleClip.format, rel: idleClip.rel } : null,
+        anim: { version: 1, clips: [], setDeltas: [], worklist: null },
+      }],
+    },
+  }, null);
   // Front-35mm portrait snapshot of the current character (facing the camera), for the preset card.
   // Switch which body model to use (Vanilla vs a body mod's). Capture the current look first so the
   // body-reload effect re-applies clothing/held/attachments/skin onto the freshly-loaded body.
@@ -1327,11 +1771,13 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
   useEffect(() => {
     if (!bootedRef.current || status) return;
     const id = setTimeout(() => {
+      if (projectBusyRef.current) return; // a half-opened project is neither the old workspace nor the new one
       if (!writeScene(buildScene())) setNowPlaying('scene too large to autosave'); // once, not per keystroke
+      setProjectDirty(!!currentProject && projectSig() !== currentProject.sig);
     }, 500);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actors, activeId, gender, skin, charScale, heldWorldSize, hairSel, hairColor, beardSel, beardColor, equipTick, boneTick, bg, turntable, camPreset, studioAspect, facing, floorSel, light, grid, shadow, status]);
+  }, [actors, activeId, gender, skin, charScale, heldWorldSize, bodyTick, hairSel, hairColor, beardSel, beardColor, equipTick, boneTick, bg, turntable, camPreset, studioAspect, facing, floorSel, light, grid, shadow, names, status, pose.posePresets, currentProject, sceneTick, camTick, camViews]);
   // Clear the current character to a clean default (keeps gender + scene): the "New character" button.
   const newCharacter = async () => {
     const eng = engineRef.current; if (!eng) return;
@@ -1341,6 +1787,8 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     await eng.clearAllClothing().catch(() => {});
     await eng.clearAllHeld().catch(() => {});
     eng.clearBodyAttachments();
+    eng.clearItemTints();
+    applyBodyShape(null);
     const tone0 = (SKIN_TONES as Record<string, string[]>)[gender][0];
     setSkin(tone0); await eng.setSkin(tone0).catch(() => {});
     setEquipTick((t) => t + 1); emitCharName(null); setNowPlaying('new character');
@@ -1349,32 +1797,29 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     const eng = engineRef.current; if (!eng) return;
     applyHeldWorldSize(preset.heldWorldSize ?? true);
     applyCharScale(preset.scale ?? 1); // before the props load: their bone offsets bake against the scaled rig
+    applyBodyShape(preset.bodyShape ?? null);
     setSkin(preset.skin); await eng.setSkin(preset.skin).catch(() => {});
     const hs = findHairByName(preset.hair.sel, preset.gender);
     setHairSel(preset.hair.sel); setHairColor(preset.hair.color);
-    eng.applyPart('hair', hs || { name: 'None' }, preset.hair.sel === 'None' ? null : hexRgb(preset.hair.color)).catch(() => {});
+    await eng.applyPart('hair', hs || { name: 'None' }, preset.hair.sel === 'None' ? null : hexRgb(preset.hair.color)).catch(() => {});
     const bs = findBeardByName(preset.beard.sel);
     setBeardSel(preset.beard.sel); setBeardColor(preset.beard.color);
-    eng.applyPart('beard', bs || { name: 'None' }, preset.beard.sel === 'None' ? null : hexRgb(preset.beard.color)).catch(() => {});
-    await eng.clearAllClothing();
-    for (const cl of preset.clothing) { const item = clothing.find((x) => x.name === cl.name); if (item) { try { await eng.toggleClothing(item, cl.tint); if (cl.hidden) await eng.setItemHidden(cl.name, true); } catch { /* skip */ } } }
-    await eng.clearAllHeld();
-    for (const h of preset.held) { const item = held.find((x) => x.name === h.name); if (item) { try { await eng.toggleHeld(item, h.hand); for (const a of h.attachments) await eng.setHeldAttachment(h.name, a.slot, a.option); if (h.hidden) await eng.setItemHidden(h.name, true); } catch { /* skip */ } } }
-    // body attachments (gun in holster, weapon on back/belt, light on webbing, ...). Slots depend on the
-    // just-restored clothing, so read it straight off the engine (the `worn` memo is stale in this async
-    // flow) and recompute each item's location/transform for the restored gender.
-    eng.clearBodyAttachments();
-    const wornNow = slotsFromWorn((eng.clothingState() || []).map((c: { name: string }) => c.name), providers);
-    wornNow.provided.add('SmallBeltLeft'); wornNow.provided.add('SmallBeltRight'); // studio: belt always available
-    for (const b of preset.bodyAttachments || []) {
-      const item = heldByName.get(b.name);
-      if (!item || !item.attachmentType) continue;
-      const opt = (bodyAttachOptions(item.attachmentType, { provided: wornNow.provided, hasBag: wornNow.hasBag, gender: preset.gender }) as BodyOpt[]).find((o) => o.slotType === b.slot);
-      if (opt) { try { await eng.attachToBody(item, b.slot, opt.attachmentName, opt.transform); } catch { /* skip */ } }
-    }
+    await eng.applyPart('beard', bs || { name: 'None' }, preset.beard.sel === 'None' ? null : hexRgb(preset.beard.color)).catch(() => {});
+    eng.beginDressHold();
+    try {
+      await eng.clearAllClothing();
+      for (const cl of preset.clothing) {
+        const item = clothing.find((x) => x.name === cl.name);
+        if (!item) continue;
+        try { await eng.toggleClothing(item, cl.tint, { textureChoice: cl.textureChoice, baseTexture: cl.baseTexture }); if (cl.hidden) await eng.setItemHidden(cl.name, true); }
+        catch (e) { lookErrorsRef.current?.push(`${cl.name}: ${e instanceof Error ? e.message : String(e)}`); }
+      }
+    } finally { await eng.endDressHold(); }
+    await applyGear(eng, preset.held, preset.bodyAttachments ?? [], preset.gender);
     applyScene(preset.scene);
-    await loadTiles(preset.tiles); // placed 2D tiles (build tab)
-    await loadProps(preset.props); // placed 3D props (build tab) - after the body + scene exist (bone attachments need the skeleton)
+    // A survivor inside a scene document carries no tiles/props (they are scene-level), so it must leave them alone.
+    if (preset.tiles) await loadTiles(preset.tiles);
+    if (preset.props) await loadProps(preset.props); // after the body + scene exist (bone attachments need the skeleton)
     engineRef.current?.resetHistory(); // a loaded preset is a fresh start, not undo steps back into the old scene
     setEquipTick((t) => t + 1);
     setNowPlaying(preset.name ? `loaded ${preset.name}` : ''); // an unnamed look is the restored working char
@@ -1390,6 +1835,176 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     if (!p.ok && !(p.gender || p.hair || p.clothing?.length)) { setNowPlaying('import failed: ' + (p.warnings.join('; ') || 'could not read character')); return; }
     if (p.gender && p.gender !== gender) { pendingImportRef.current = p; setGender(p.gender); } // effect reloads body, then applies
     else await applyLook(p);
+  };
+
+  // ---- group photo: a ranked crowd file of look codes as one posed crowd ----
+  const heldLowerRef = useRef<{ src: typeof held; map: Map<string, HeldItem> } | null>(null);
+  const findHeldItem = (h: { fullType: string; model: string }) => {
+    if (heldLowerRef.current?.src !== held) heldLowerRef.current = { src: held, map: new Map(held.map((x) => [x.name.toLowerCase(), x as HeldItem])) };
+    const bare = (s: string) => (s.split('.').pop() ?? '').toLowerCase(), map = heldLowerRef.current.map;
+    return map.get(bare(h.model)) ?? map.get(bare(h.fullType));
+  };
+  const slotOfLocation = (location: string): string | null => {
+    for (const [slot, def] of Object.entries(SLOTS as Record<string, { attach: Record<string, string> }>)) if (Object.values(def.attach).includes(location)) return slot;
+    return Object.values(BAG_REPLACEMENT as Record<string, string | null>).includes(location) ? 'Back' : null;
+  };
+  const presetFromParsed = (p: ParsedChar, name: string, scene: ScenePreset): { preset: CharPreset; missing: string[] } => {
+    const g = p.gender ?? 'male', missing: string[] = [];
+    const hs = p.hair?.model ? findHairStyle(p.hair.model, g) : undefined;
+    if (p.hair?.model && !hs) missing.push(p.hair.model);
+    const bs = g === 'male' && p.beard?.model ? findBeardStyle(p.beard.model) : undefined;
+    if (g === 'male' && p.beard?.model && !bs) missing.push(p.beard.model);
+    const worn: CharPreset['clothing'] = [];
+    for (const c of p.clothing ?? []) { const item = findClothingItem(c); if (item) worn.push({ name: item.name, tint: c.tint ? rgb01(c.tint) : null, hidden: false, textureChoice: c.textureChoice, baseTexture: c.baseTexture }); else missing.push(c.fullType); }
+    const { hands, onBody } = gearFromParsed(p, missing);
+    return {
+      missing,
+      preset: {
+        name, gender: g, skin: mapSkinTone(p, g), scale: 1, heldWorldSize: true, bodyShape: p.bodyShape,
+        hair: { sel: hs?.name ?? 'None', color: p.hair?.color ? rgbHex(p.hair.color) : '#5a3a20' },
+        beard: { sel: bs?.name ?? 'None', color: p.beard?.color ? rgbHex(p.beard.color) : '#5a3a20' },
+        clothing: worn, held: hands, bodyAttachments: onBody, scene,
+      },
+    };
+  };
+  /** The clip a crowd member plays for a saved pose (null = the idle), plus that pose's edits. */
+  const crowdPose = (name: string | null) => {
+    if (name?.startsWith(CROWD_CLIP)) {
+      const id = name.slice(CROWD_CLIP.length);
+      return { clip: clips.find((c) => c.id === id) ?? idleClip ?? null, edit: [] as AnimProject['clips'] };
+    }
+    const pd: (PoseData & { baked?: AnimProject['clips'][number]['baked'] }) | null = name ? pose.posePresets[name] ?? null : null;
+    const base = pd ? (clips.find((c) => (pd.rel && c.rel === pd.rel) || (pd.id && c.id === pd.id)) ?? clips.find((c) => c.name === pd.clip)) : null;
+    const clip = base ?? idleClip ?? null;
+    const edit = pd && base ? [{ rel: base.rel, name: base.name, format: base.format, id: base.id, lengthScale: pd.lengthScale, clipEnd: pd.clipEnd, ...(pd.freezeAt != null ? { freezeAt: pd.freezeAt } : {}), bones: pd.bones as AnimProject['clips'][number]['bones'], ...(pd.grips?.length ? { grips: pd.grips } : {}), ...(pd.baked ? { baked: pd.baked } : {}) }] : [];
+    return { clip, edit };
+  };
+  /** Deal the picked poses to the survivors already in the scene, without rebuilding anyone. Roll 0 repeats the build's deal. */
+  const reposeCrowd = async (opt: { seed: string; poses: PoseChoice[]; roll: number }): Promise<string> => {
+    const eng = engineRef.current;
+    if (!eng || projectBusyRef.current) return 'the studio is busy, try again in a moment';
+    const people = eng.listActors().filter((a) => !a.animal);
+    if (!people.length) return 'no survivors in the scene';
+    const rand = rng(seedOf(opt.roll ? `${opt.seed}|poses|${opt.roll}` : `${opt.seed}|poses`));
+    const picks = pickPosesFor(people.map((a) => (eng.lookStateOf(a.id)?.held.length ?? 0) > 0), opt.poses, rand);
+    const wasPlaying = eng.playing;
+    projectBusyRef.current = true;
+    eng.holdLiveLoop(true);
+    try {
+      for (let i = 0; i < people.length; i++) {
+        const { clip, edit } = crowdPose(picks[i]);
+        if (clip) await eng.playActorClip(people[i].id, clip);
+        eng.applyActorPlacement(people[i].id, { startOffset: edit.length ? 0 : rand() * 4, anim: { version: 1, clips: edit, setDeltas: [], worklist: null } });
+      }
+    } finally { eng.holdLiveLoop(false); projectBusyRef.current = false; }
+    if (!wasPlaying && eng.playing) setPlaying(eng.togglePlay());
+    setBoneTick((t) => t + 1);
+    const msg = opt.poses.length ? `re-posed ${people.length} survivors from ${opt.poses.length} pose${opt.poses.length === 1 ? '' : 's'}` : `put ${people.length} survivors back on the idle`;
+    setNowPlaying(msg);
+    return msg;
+  };
+  const garmentsRef = useRef<{ src: typeof clothing; map: Map<string, Garment> } | null>(null);
+  /** One crowd-file entry as a scene survivor: its look, spare clothes when it came undressed, a slot and a pose. */
+  const crowdSurvivor = (e: CrowdEntry, id: string, slot: CrowdSlot, pick: string | null, scene: ScenePreset, opt: GroupPhotoOptions, rand: () => number, missing: Map<string, number>, dressed: string[]): ActorSave => {
+    if (garmentsRef.current?.src !== clothing) { const map = new Map<string, Garment>(); for (const c of clothing) if (!map.has(c.name)) map.set(c.name, c); garmentsRef.current = { src: clothing, map }; }
+    const garments = garmentsRef.current.map;
+    const { preset, missing: miss } = presetFromParsed(e.look, e.account, scene);
+    for (const m of miss) missing.set(m, (missing.get(m) ?? 0) + 1);
+    const extra = pickOutfit(preset.gender, preset.clothing.flatMap((w) => garments.get(w.name) ?? []), (n) => garments.get(n), rng(seedOf(`${opt.seed}|wardrobe|${e.account}`)));
+    if (extra.length) { dressed.push(e.account); preset.clothing.push(...extra.map((x) => ({ ...x, hidden: false }))); }
+    const { clip, edit } = crowdPose(pick);
+    return {
+      ...preset, id, pos: slot.pos, facing: slot.facing,
+      hidden: false, locked: false, stick: opt.layout.rise === 0, autoFace: false, follow: null,
+      startOffset: edit.length ? 0 : rand() * 4, clipSpeed: 1, clipLoop: true,
+      clip: clip ? { id: clip.id, name: clip.name, format: clip.format, rel: clip.rel } : null,
+      posKeys: [], anim: { version: 1, clips: edit, setDeltas: [], worklist: null },
+    };
+  };
+  const buildGroupPhoto = async (opt: GroupPhotoOptions): Promise<string> => {
+    const eng = engineRef.current;
+    if (sceneLoadRef.current) { restoreAbortRef.current = true; setNowPlaying('stopping the last scene load…'); await sceneLoadRef.current; restoreAbortRef.current = false; sceneLoadRef.current = null; }
+    if (!eng || projectBusyRef.current) return 'the studio is busy, try again in a moment';
+    const entries = parseCrowdFile(opt.text).entries.slice(0, Math.max(1, opt.max));
+    if (!entries.length) return 'no look codes found in that file';
+    const rand = rng(seedOf(opt.seed + '|poses'));
+    const slots = layoutCrowd(entries.length, opt.layout, layoutRng(opt.seed, opt.scatter));
+    const picks = pickPoses(entries, opt.poses, rand);
+    const scene: ScenePreset = { bg, turntable: false, camPreset: 'orbit', studioAspect: opt.aspect > 0 ? opt.aspect : studioAspect, facing: null, floor: floorSel, light, grid: false, shadow, names };
+    const missing = new Map<string, number>();
+    const dressed: string[] = [];
+    const characters: ActorSave[] = entries.map((e, i) => crowdSurvivor(e, `g${i + 1}`, slots[i], picks[i], scene, opt, rand, missing, dressed));
+    const doc: SceneDoc = { version: 2, characters, activeId: 'g1', props: [], tiles: [], scene, timeline: { fps: eng.sceneFps(), frames: null } };
+    const started = performance.now();
+    projectBusyRef.current = true;
+    eng.holdLiveLoop(true);
+    lookErrorsRef.current = [];
+    try { await openSceneDoc(doc); }
+    finally { eng.holdLiveLoop(false); projectBusyRef.current = false; setEquipTick((t) => t + 1); }
+    const failed = new Map<string, number>();
+    for (const e of lookErrorsRef.current ?? []) failed.set(e, (failed.get(e) ?? 0) + 1);
+    lookErrorsRef.current = null;
+    await settle();
+    if (eng.playing) setPlaying(eng.togglePlay()); // a hundred animated rigs drop the live view to a few fps; a still needs no playback
+    eng.frameCrowd({ downDeg: opt.downDeg, yawDeg: 0, fill: opt.fill });
+    const secs = Math.round((performance.now() - started) / 1000);
+    const top = [...missing.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} (${c})`);
+    const broken = [...failed.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} (${c})`);
+    const msg = `built ${characters.length} survivors in ${secs}s` + (top.length ? `. Not in the loaded game/mods: ${top.slice(0, 6).join(', ')}${top.length > 6 ? ` +${top.length - 6} more` : ''}` : '')
+      + (broken.length ? `. Failed to load: ${broken.slice(0, 6).join('; ')}${broken.length > 6 ? ` +${broken.length - 6} more` : ''}` : '')
+      + (dressed.length ? `. Gave spare clothes to ${dressed.length} who came undressed: ${dressed.slice(0, 8).join(', ')}${dressed.length > 8 ? ` +${dressed.length - 8} more` : ''}` : '');
+    (window as { __groupPhotoReport?: unknown }).__groupPhotoReport = { missing: Object.fromEntries(missing), failed: Object.fromEntries(failed), dressed };
+    setNowPlaying(msg);
+    return msg;
+  };
+  /** Add the crowd-file people who are not in the scene yet, without rebuilding anyone. They join the cast last, so they stand at the back. */
+  const extendGroupPhoto = async (opt: GroupPhotoOptions & { scatter: number; reframe: boolean }): Promise<string> => {
+    const eng = engineRef.current;
+    if (!eng || projectBusyRef.current) return 'the studio is busy, try again in a moment';
+    if (sceneLoadRef.current) { setNowPlaying('waiting for the scene to finish loading…'); await sceneLoadRef.current; sceneLoadRef.current = null; }
+    const have = new Set(eng.listActors().map((a) => a.name));
+    const entries = parseCrowdFile(opt.text).entries.slice(0, Math.max(1, opt.max)).filter((e) => !have.has(e.account));
+    if (!entries.length) return 'everyone in that file is already in the scene';
+    const scene: ScenePreset = { bg, turntable: false, camPreset: 'orbit', studioAspect, facing: null, floor: floorSel, light, grid: false, shadow, names };
+    const missing = new Map<string, number>(), dressed: string[] = [];
+    const shot = eng.getShot(), wasPlaying = eng.playing, started = performance.now();
+    projectBusyRef.current = true;
+    eng.holdLiveLoop(true);
+    lookErrorsRef.current = [];
+    try {
+      for (const e of entries) {
+        const rand = rng(seedOf(`${opt.seed}|poses|${e.account}`));
+        const c = crowdSurvivor(e, '', { pos: [0, 0, 0], facing: 0, row: 0 }, pickPoses([e], opt.poses, rand)[0], scene, opt, rand, missing, dressed);
+        await settle();
+        const a = eng.addActor(c.name);
+        pendingPresetRef.current = c as CharPreset;
+        setGender(c.gender);
+        await waitBody();
+        await replayClip(c);
+        eng.applyActorPlacement(a.id, { ...c, id: a.id });
+      }
+    } finally { eng.holdLiveLoop(false); projectBusyRef.current = false; setEquipTick((t) => t + 1); }
+    const failed = [...new Set(lookErrorsRef.current ?? [])];
+    lookErrorsRef.current = null;
+    await settle();
+    if (!wasPlaying && eng.playing) setPlaying(eng.togglePlay());
+    eng.applyShot(shot);
+    arrangeCrowd({ seed: opt.seed, scatter: opt.scatter, layout: opt.layout, fill: opt.fill, reframe: opt.reframe });
+    const absent = [...missing.keys()];
+    const msg = `added ${entries.map((e) => e.account).slice(0, 6).join(', ')}${entries.length > 6 ? ` +${entries.length - 6} more` : ''} in ${Math.round((performance.now() - started) / 1000)}s, at the back of the crowd`
+      + (absent.length ? `. Not in the loaded game/mods: ${absent.slice(0, 6).join(', ')}${absent.length > 6 ? ` +${absent.length - 6} more` : ''}` : '')
+      + (failed.length ? `. Failed to load: ${failed.slice(0, 6).join('; ')}` : '')
+      + (dressed.length ? `. Gave spare clothes to ${dressed.join(', ')}` : '');
+    setNowPlaying(msg);
+    return msg;
+  };
+  /** Re-lay the scene's survivors (build order = rank order) with new layout settings, without rebuilding anyone. */
+  const arrangeCrowd = (opt: ArrangeOptions) => {
+    const eng = engineRef.current; if (!eng || projectBusyRef.current) return;
+    const people = eng.listActors().filter((a) => !a.animal);
+    const slots = layoutCrowd(people.length, opt.layout, layoutRng(opt.seed, opt.scatter));
+    eng.arrangeActors(people.map((a, i) => ({ id: a.id, pos: slots[i].pos, facing: slots[i].facing, stick: opt.layout.rise === 0 })));
+    if (opt.reframe) eng.frameCrowd({ fill: opt.fill });
   };
 
   function startDrag(e: React.MouseEvent) {
@@ -1418,24 +2033,35 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
     // AssetGrid keeps its search/facet/sort/scroll when you leave and come back.
     <div style={{ flex: 1, minHeight: 0 }}>
       <div style={{ display: tab === 'animate' ? 'flex' : 'none', flexDirection: 'column', minHeight: 0, height: '100%' }}>
+        {activeAnimalDef && (
+          <AssetGrid<AnimalClipItem>
+            key={`animal:${activeAnimalDef.key}`}
+            items={animalClipItems}
+            facetLabel="categories"
+            viewKey="anim-animal"
+            active={(it) => { void boneTick; return it.id === engineRef.current?.actorById(activeId)?.currentClip?.id; }}
+            onPick={(it) => playAnimalClip(activeId, it)}
+            renderThumb={(it) => animalThumb(activeAnimalDef, activeAnimal?.texture ?? null, it)} />
+        )}
+        <div style={{ display: activeAnimalDef ? 'none' : 'contents' }}>
         <WorklistBar engine={engineRef.current} boneTick={boneTick} scope={animScope} setScope={setAnimScope} onOpen={() => setWorklistOpen(true)} project={animProject} />
-        <AssetGrid<typeof clipItems[number] & GridItem>
+        <AssetGrid<AnimClipItem>
           key={animScope}
-          items={animClips as (typeof clipItems[number] & GridItem)[]}
+          items={animClips as AnimClipItem[]}
           facetLabel={animScope === 'worklist' ? 'groups' : 'categories'}
           viewKey="anim"
           active={(it) => it.id === currentClipId}
           onPick={(it) => tryLoadClip(it)}
-          modifiedOf={(it) => clipEditedAt.get(it.rel)}
+          modifiedOf={(it) => it.savedPose?.data.saved ?? clipEditedAt.get(it.rel)}
           badge={(it) => <ClipStatusMark engine={engineRef.current} name={it.name} boneTick={boneTick} bump={() => setBoneTick((t) => t + 1)} />}
-          listExtra={(it) => { const n = clipEditMap.get(it.rel)?.length; return n ? <span style={{ fontSize: 10.5, color: '#33cc66', border: '1px solid #33cc6655', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap' }}>{n} node{n === 1 ? '' : 's'}</span> : null; }}
+          listExtra={(it) => { const n = it.savedPose ? Object.keys(it.savedPose.data.bones || {}).length : clipEditMap.get(it.rel)?.length; return n ? <span style={{ fontSize: 10.5, color: '#33cc66', border: '1px solid #33cc6655', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap' }}>{n} node{n === 1 ? '' : 's'}{it.savedPose ? ' · saved' : ''}</span> : null; }}
           extraControls={(
             <>
               <button className="secondary" onClick={() => setExportOpen(true)}
                 title="Save the open animation, or bulk-export any number of edited ones"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '0 10px', height: 30, borderRadius: 6, border: '1px solid var(--line)', whiteSpace: 'nowrap' }}>
                 <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>
-                Export{editedCount ? ` (${editedCount})` : ''}
+                Export{editedCount + savedPoseClips.length ? ` (${editedCount + savedPoseClips.length})` : ''}
               </button>
               <button className="secondary" onClick={() => pose.setPosesOpen(true)}
                 title="Browse and apply your custom saved poses"
@@ -1445,9 +2071,16 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
               </button>
             </>
           )}
-          renderThumb={(it) => <ClipThumb clip={it} thumbs={thumbs} preview={preview} />} />
+          renderThumb={renderClipThumb} />
+        </div>
       </div>
-      <div style={{ display: tab === 'clothing' ? 'contents' : 'none' }}>{(
+      {activeAnimal && (tab === 'clothing' || tab === 'held') && (
+        <div style={{ padding: 16, fontSize: 12, color: 'var(--muted)', lineHeight: 1.6 }}>
+          <b style={{ color: 'var(--text)' }}>{actors.find((x) => x.id === activeId)?.name}</b> is an animal, so it wears no clothing and holds nothing.
+          Pick a survivor in the cast to dress it. Props from the Build tab still stick to an animal.
+        </div>
+      )}
+      <div style={{ display: tab === 'clothing' && !activeAnimal ? 'contents' : 'none' }}>{(
         <AssetGrid<typeof clothing[number] & GridItem>
           items={clothingShown as (typeof clothing[number] & GridItem)[]}
           facetLabel="groups"
@@ -1500,7 +2133,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
           )}
           renderThumb={(it) => <Thumb depKey={`c:${it.name}:${gender}:${clothOnBody}`} getUrl={() => thumbs.clothing(it, gender, clothOnBody)} />} />
       )}</div>
-      <div style={{ display: tab === 'held' ? 'contents' : 'none' }}>{(
+      <div style={{ display: tab === 'held' && !activeAnimal ? 'contents' : 'none' }}>{(
         <AssetGrid<typeof held[number] & GridItem>
           items={held as (typeof held[number] & GridItem)[]}
           facetLabel="types"
@@ -1539,13 +2172,17 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
       )}</div>
       <div style={{ display: tab === 'build' ? 'flex' : 'none', flexDirection: 'column', height: '100%', minHeight: 0 }}>
         <div style={{ display: 'flex', gap: 4, padding: 6, borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
-          {(['2d', '3d'] as const).map((t) => (
+          {(['2d', '3d', 'vehicles'] as const).map((t) => (
             <button key={t} className="secondary" onClick={() => setBuildTab(t)}
-              style={{ flex: 1, padding: '7px 10px', fontSize: 12.5, fontWeight: 600, borderRadius: 7, cursor: 'pointer', background: buildTab === t ? 'var(--accent)' : 'transparent', color: buildTab === t ? '#fff' : 'var(--text)', border: `1px solid ${buildTab === t ? 'var(--accent)' : 'var(--line)'}` }}>{t === '2d' ? '2D Tiles' : '3D Props'}</button>
+              style={{ flex: 1, padding: '7px 10px', fontSize: 12.5, fontWeight: 600, borderRadius: 7, cursor: 'pointer', background: buildTab === t ? 'var(--accent)' : 'transparent', color: buildTab === t ? '#fff' : 'var(--text)', border: `1px solid ${buildTab === t ? 'var(--accent)' : 'var(--line)'}` }}>{t === '2d' ? '2D Tiles' : t === '3d' ? '3D Props' : 'Vehicles'}</button>
           ))}
         </div>
         <div style={{ display: buildTab === '2d' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>{(
-        tileReady === 'error' || (tileReady === true && !tileLib.list().length) ? (
+        tileReady === 'error' ? (
+          <div style={{ padding: 20, color: 'var(--muted)', fontSize: 13, lineHeight: 1.55 }}>
+            Couldn't read the tile packs from your game files: <code>{tileErr}</code>
+          </div>
+        ) : tileReady === true && !tileLib.list().length ? (
           <div style={{ padding: 20, color: 'var(--muted)', fontSize: 13, lineHeight: 1.55 }}>
             Building scenes from tiles reads the vanilla tile packs, which are only available from your
             installed game files. Switch to <b>use my game files</b> (local mode) to browse and place tiles.
@@ -1599,7 +2236,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
               facetLabel="categories"
               active={(it) => it.rec.item === placingProp}
               onPick={(it) => placeProp(it.rec)}
-              renderThumb={(it) => <Thumb depKey={`prop:${it.rec.item}`} getUrl={() => thumbs.prop(it.rec)} />} />
+              renderThumb={(it) => <Thumb depKey={`prop:${it.rec.item}`} getUrl={() => it.worn ? thumbs.clothing(it.worn, 'male', false) : thumbs.prop(it.rec)} />} />
           )}
           <div style={{ padding: '8px 12px', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 14, fontSize: 12, color: 'var(--muted)' }}>
             <span style={{ fontSize: 10, letterSpacing: '.04em' }}>NEW PROPS</span>
@@ -1610,32 +2247,58 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
             Pick an item, then <b style={{ color: 'var(--text)' }}>click</b> to drop it (on the character or a prop it sticks + follows; right-click or Esc cancels). Placed props can be clicked and moved from <b style={{ color: 'var(--text)' }}>any tab</b>; select one to open its controls, then <b style={{ color: 'var(--text)' }}>G</b> move, <b style={{ color: 'var(--text)' }}>R</b> rotate, <b style={{ color: 'var(--text)' }}>S</b> scale.
           </div>
         </div>
+        <div style={{ display: buildTab === 'vehicles' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          {vehicleItems.length === 0 ? (
+            <div style={{ padding: 20, color: 'var(--muted)', fontSize: 13, lineHeight: 1.55 }}>
+              Vehicles load from your installed game files. Switch to <b>use my game files</b> (local mode) to browse and park them.
+            </div>
+          ) : (
+            <AssetGrid<typeof vehicleItems[number] & GridItem>
+              items={vehicleItems as (typeof vehicleItems[number] & GridItem)[]}
+              facetLabel="types"
+              active={(it) => it.key === placingProp}
+              onPick={(it) => placeVehicle(it.def)}
+              renderThumb={(it) => <Thumb depKey={`veh:${it.key}`} getUrl={() => thumbs.vehicle(it.key, it.def.forced ?? [0.58, 0.85, 0.7], () => vehicleAsset(it.def, 0))} />} />
+          )}
+          <div style={{ padding: '8px 12px', borderTop: '1px solid var(--line)', fontSize: 12, color: 'var(--muted)', lineHeight: 1.4 }}>
+            Pick a vehicle, then <b style={{ color: 'var(--text)' }}>click</b> the floor to park it (scroll turns it while placing; right-click or Esc cancels). Each one gets a random factory paint. Select a parked vehicle to repaint it or <b style={{ color: 'var(--text)' }}>G</b> move, <b style={{ color: 'var(--text)' }}>R</b> rotate it.
+          </div>
+        </div>
       </div>
-      <div style={{ display: tab === 'character' ? 'contents' : 'none' }}><CharacterTab hairData={hairData} gender={gender} setGender={setGender} charScale={charScale} onCharScale={applyCharScale} heldWorldSize={heldWorldSize} onHeldWorldSize={applyHeldWorldSize} skin={skin} tones={tones} zombieSkins={zombieSkins} skinThumbUrl={skinThumbUrl} bodyOptions={bodySources.map((b) => ({ id: b.id, label: b.label }))} bodySel={bodySourceId || bodySources[0]?.id || ''} onBody={changeBody} uvVerdict={uvVerdict} textureOptions={texSources.map((t) => ({ id: t.id, label: t.label }))} textureSel={texSourceId || texSources[0]?.id || ''} onTexture={changeTexture} onSkin={(t) => { setSkin(t); engineRef.current?.setSkin(t); }} thumbs={thumbs} hairSel={hairSel} beardSel={beardSel} hairColor={hairColor} beardColor={beardColor} matchBeard={matchBeard} onToggleMatchBeard={toggleMatchBeard} onPickPart={applyHairPart} onRecolour={recolourPart} favs={favs} onToggleFav={toggleFav} onImport={() => setImportOpen(true)} onNew={() => { void newCharacter(); }}
+      {activeAnimal && tab === 'character' && (
+        <AnimalTab def={activeAnimalDef} texture={activeAnimal.texture} coats={activeAnimalDef ? coatsOfDef(activeAnimalDef) : []}
+          scale={actors.find((x) => x.id === activeId)?.scale ?? 1}
+          thumb={(t) => (activeAnimalDef ? animalThumb(activeAnimalDef, t, null) : null)}
+          onCoat={(t) => setAnimalCoat(activeId, t)}
+          onScale={(v) => { engineRef.current?.setActorScale(activeId, v); setBoneTick((t) => t + 1); }} />
+      )}
+      <div style={{ display: tab === 'character' && !activeAnimal ? 'contents' : 'none' }}><CharacterTab hairData={hairData} gender={gender} setGender={setGender} charScale={charScale} onCharScale={applyCharScale} heldWorldSize={heldWorldSize} onHeldWorldSize={applyHeldWorldSize} skin={skin} tones={tones} zombieSkins={zombieSkins} skinThumbUrl={skinThumbUrl} bodyOptions={bodySources.map((b) => ({ id: b.id, label: b.label }))} bodySel={bodySourceId || bodySources[0]?.id || ''} onBody={changeBody} uvVerdict={uvVerdict} textureOptions={texSources.map((t) => ({ id: t.id, label: t.label }))} textureSel={texSourceId || texSources[0]?.id || ''} onTexture={changeTexture} onSkin={(t) => { setSkin(t); engineRef.current?.setSkin(t); }} thumbs={thumbs} hairSel={hairSel} beardSel={beardSel} hairColor={hairColor} beardColor={beardColor} matchBeard={matchBeard} onToggleMatchBeard={toggleMatchBeard} onPickPart={applyHairPart} onRecolour={recolourPart} favs={favs} onToggleFav={toggleFav} onImport={() => setImportOpen(true)} onGroupPhoto={() => setGroupOpen(true)} onNew={() => { void newCharacter(); }}
         savedCount={Object.keys(presets).length} onOpenSaved={() => setPresetsOpen(true)}
-        dressShown={dressState.shown} dressWorn={dressState.worn} onToggleDress={(on) => engineRef.current?.setDressVisible(on)} /></div>
+        dressShown={dressState.shown} dressWorn={dressState.worn} onToggleDress={(on) => engineRef.current?.setDressVisible(on)}
+        bodyType={<BodyTypePanel shape={engineRef.current?.bodyShapeValue() ?? null} gender={gender} charScale={charScale} onChange={applyBodyShape} />} /></div>
       <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>{(
         <div style={{ padding: 12, overflow: 'auto', height: '100%' }}>
           <ExportSection cloud={cloud}
-            studio={{ camPreset, setCamPreset, studioAspect, setStudioAspect, bg, setBg, turntable, setTurntable, gifMode, setGifMode, mp4Seconds, setMp4Seconds, exp, setExp, devMode, onExportCharacterData: runCharacterDataExport, exporting, runExport }} />
+            studio={{ camPreset, setCamPreset, openCamera: isMobile ? undefined : () => { setCamOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); setModelOpen(false); }, studioAspect, setStudioAspect, bg, setBg, turntable, setTurntable, gifMode, setGifMode, mp4Seconds, setMp4Seconds, exp, setExp, devMode, onExportCharacterData: runCharacterDataExport, exporting, runExport }} />
         </div>
       )}</div>
     </div>
   );
 
   return (
-    <div ref={containerRef} style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 8 : 0, height: isMobile ? (mobileViewH || '80vh') : 'calc(100vh - 128px)', minHeight: isMobile ? 0 : 460 }}>
+    <div ref={containerRef} style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 8 : 0, height: isMobile ? (mobileViewH || '80vh') : proMode ? '100vh' : 'calc(100vh - 128px)', minHeight: isMobile ? 0 : 460 }}>
       {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={applyImport} />}
+      {groupOpen && <GroupPhotoModal poses={pose.posePresets} clips={clips} poseItems={crowdPoseItems} renderPoseThumb={renderClipThumb} onAdd={extendGroupPhoto} sceneNames={actors.filter((a) => !a.animal).map((a) => a.name)} onClose={() => setGroupOpen(false)} onBuild={buildGroupPhoto} onFrame={(o) => engineRef.current?.frameCrowd(o)} cam={camCtl} picking={focusPicking} people={actors.filter((a) => !a.animal).length} onArrange={arrangeCrowd} onRepose={reposeCrowd} />}
       {resetConfirm && idleClip && (
         <div style={{ position: 'fixed', inset: 0, background: '#000000aa', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setResetConfirm(null)}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: 430, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 18 }}>
             <div style={{ fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
             <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>The current animation has unsaved pose edits. Save them as a pose before resetting to the vanilla idle?</div>
-            <input value={resetConfirm.name} onChange={(e) => setResetConfirm({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && resetConfirm.name.trim()) { pose.savePose(resetConfirm.name.trim()); engineRef.current?.forgetClipEdits(idleClip); playClip(idleClip); setResetConfirm(null); } }} placeholder="pose name" style={{ width: '100%', boxSizing: 'border-box', background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
+            <input value={resetConfirm.name} onChange={(e) => setResetConfirm({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && resetConfirm.name.trim()) { resetToIdle(resetConfirm.name.trim()); setResetConfirm(null); } }} placeholder="animation name" style={{ width: '100%', boxSizing: 'border-box', background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button className="secondary" onClick={() => setResetConfirm(null)} style={{ padding: '8px 14px' }}>Cancel</button>
-              <button className="secondary" onClick={() => { engineRef.current?.forgetClipEdits(idleClip); playClip(idleClip); setResetConfirm(null); }} style={{ padding: '8px 14px' }}>Discard & reset</button>
-              <button disabled={!resetConfirm.name.trim()} onClick={() => { pose.savePose(resetConfirm.name.trim()); engineRef.current?.forgetClipEdits(idleClip); playClip(idleClip); setResetConfirm(null); }} style={{ padding: '8px 14px' }}>Save & reset</button>
+              <button className="secondary" onClick={() => { resetToIdle(); setResetConfirm(null); }} style={{ padding: '8px 14px' }}>Discard & reset</button>
+              <button disabled={!resetConfirm.name.trim()} onClick={() => { resetToIdle(resetConfirm.name.trim()); setResetConfirm(null); }} style={{ padding: '8px 14px' }}>Save & reset</button>
             </div>
           </div>
         </div>
@@ -1644,15 +2307,21 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         <div style={{ position: 'fixed', inset: 0, background: '#000000aa', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setLoadConfirm(null)}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: 440, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 18 }}>
             <div style={{ fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
-            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>You have unsaved edits to <b>{editState.clip}</b>. Save them as a pose before loading <b>{loadConfirm.clip.name}</b>?</div>
-            <input value={loadConfirm.name} onChange={(e) => setLoadConfirm((c) => c && { ...c, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && loadConfirm.name.trim()) { pose.savePose(loadConfirm.name.trim()); playClip(loadConfirm.clip); setLoadConfirm(null); } }} placeholder="pose name" style={{ width: '100%', boxSizing: 'border-box', background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
+            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>You have unsaved edits to <b>{editState.clip}</b>. Save them as a named animation before {loadConfirm.clip.id === currentClipId ? 'reloading it' : <>loading <b>{loadConfirm.clip.name}</b></>}?</div>
+            <input value={loadConfirm.name} onChange={(e) => setLoadConfirm((c) => c && { ...c, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && loadConfirm.name.trim()) { saveAndLoad(loadConfirm.name.trim(), loadConfirm.clip); setLoadConfirm(null); } }} placeholder="animation name" style={{ width: '100%', boxSizing: 'border-box', background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button className="secondary" onClick={() => setLoadConfirm(null)} style={{ padding: '8px 14px' }}>Cancel</button>
-              <button className="secondary" onClick={() => { playClip(loadConfirm.clip); setLoadConfirm(null); }} style={{ padding: '8px 14px' }}>Discard & load</button>
-              <button disabled={!loadConfirm.name.trim()} onClick={() => { pose.savePose(loadConfirm.name.trim()); playClip(loadConfirm.clip); setLoadConfirm(null); }} style={{ padding: '8px 14px' }}>Save & load</button>
+              <button className="secondary" onClick={() => { discardAndLoad(loadConfirm.clip); setLoadConfirm(null); }} style={{ padding: '8px 14px' }}>Discard & {loadConfirm.clip.id === currentClipId ? 'reload' : 'load'}</button>
+              <button disabled={!loadConfirm.name.trim()} onClick={() => { saveAndLoad(loadConfirm.name.trim(), loadConfirm.clip); setLoadConfirm(null); }} style={{ padding: '8px 14px' }}>Save & {loadConfirm.clip.id === currentClipId ? 'reload' : 'load'}</button>
             </div>
           </div>
         </div>
+      )}
+      {projectsOpen && (
+        <ProjectsModal current={currentProject} dirty={projectDirty} onClose={() => onProjectsClose?.()}
+          onSave={saveProject} onOpen={(r) => openProjectFile(r.data, r)} onNew={newProject}
+          onCurrentRenamed={(name) => setCurrentProject((c) => c && { ...c, name })} onCurrentDeleted={() => { setCurrentProject(null); setProjectDirty(false); }}
+          toast={setNowPlaying} />
       )}
       {presetsOpen && <PresetsModal presets={presets} onClose={() => setPresetsOpen(false)} onSave={savePreset} onLoad={(p) => { void applyPreset(p); setPresetsOpen(false); }} onDelete={deletePreset} onDuplicate={duplicatePreset} />}
       {animBrowser && engineRef.current && (
@@ -1672,6 +2341,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         <AnimExportModal
           engine={engineRef.current}
           clips={clipItems}
+          savedPoses={pose.posePresets}
           currentClip={editState.clip}
           saveAsName={saveAsName}
           setSaveAsName={setSaveAsName}
@@ -1695,7 +2365,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
           toast={setNowPlaying}
         />
       )}
-      {pose.posesOpen && <PosesModal poses={pose.posePresets} currentClip={editState.clip} clips={clipItems} preview={preview} onClose={() => pose.setPosesOpen(false)} onSave={(n) => pose.savePose(n)} onLoad={(n) => pose.loadPose(n)} onDelete={(n) => pose.deletePose(n)} />}
+      {pose.posesOpen && <PosesModal poses={pose.posePresets} currentClip={editState.clip} clips={clipItems} preview={preview} onClose={() => pose.setPosesOpen(false)} onSave={(n) => pose.savePose(n)} onLoad={(n) => { const c = savedPoseClips.find((x) => x.savedPose?.name === n); if (c) tryLoadClip(c); }} onDelete={(n) => pose.deletePose(n)} />}
       {/* Held-browser location popout: a small menu anchored to the card's attach badge. Fixed-position
           so it never clips inside the grid; a backdrop catches outside clicks. */}
       {cardLoc && (() => {
@@ -1718,7 +2388,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
           </div>
         );
       })()}
-      <div style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', background: '#14141a', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
+      <div style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', background: '#14141a', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
         {/* studio layer: background sits behind the (transparent) WebGL canvas. With a framing
             aspect it's clipped to the viewfinder rect (outside stays the neutral letterbox); in
             "Fit" mode there's no viewfinder, so it fills the whole view. */}
@@ -1734,9 +2404,16 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
             {exporting.label === 'video' && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>recording in real time</div>}
           </div>
         )}
+        {proMode && onExitProMode && (
+          <button className="secondary" title="Exit pro mode (bring back the header)" aria-label="Exit pro mode" onClick={onExitProMode}
+            style={{ position: 'absolute', left: 12, top: 48, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 6, padding: '7px 11px', fontSize: 13, lineHeight: 1 }}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /></svg>
+            Exit pro
+          </button>
+        )}
         <div style={{ position: 'absolute', left: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'center', maxWidth: isMobile ? 'calc(100% - 185px)' : undefined }}>
           {status && !isMobile && <span style={{ color: 'var(--muted)', background: '#00000099', padding: '4px 8px', borderRadius: 6 }}>{status}</span>}
-          <span style={{ color: 'var(--muted)', background: '#00000099', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11.5 : undefined, maxWidth: isMobile ? '100%' : 340, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nowPlaying || 'pick a clip →'}</span>
+          <span title={nowPlaying || undefined} style={{ color: 'var(--muted)', background: '#00000099', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11.5 : undefined, maxWidth: isMobile ? '100%' : 340, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nowPlaying || 'pick a clip →'}</span>
           {(() => { void boneTick; return !editState.active && pose.dirty && engineRef.current?.hasCurrentEdits(); })() && (
             <span title="This animation has unsaved pose edits. Save it from the pose editor, or Idle will offer to save before it resets." style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#ffd23f', background: '#00000099', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
               <span style={{ width: 7, height: 7, borderRadius: 999, background: '#ffd23f', flexShrink: 0 }} />Unsaved edits
@@ -1750,7 +2427,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
               <span role="button" onClick={() => setRestoreDismissed(true)} title="Not now (still available from the animations browser)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 2px' }}>✕</span>
             </span>
           )}
-          {idleClip && <button data-tour="idle" className="secondary" title="Reset to idle animation" onClick={() => { const e = engineRef.current; if (e?.hasCurrentEdits()) setResetConfirm({ name: (editState.clip || 'anim') + '_Edited' }); else { e?.forgetClipEdits(idleClip); playClip(idleClip); } }} style={{ padding: isMobile ? '9px 14px' : '4px 10px', fontSize: isMobile ? 14 : 12, lineHeight: 1, flexShrink: 0 }}>↺ Idle</button>}
+          {idleClip && <button data-tour="idle" className="secondary" title="Reset to idle animation" onClick={() => { const e = engineRef.current; if (e?.hasCurrentEdits() && pose.dirty) setResetConfirm({ name: pose.savedName || (editState.clip || 'anim') + '_Edited' }); else resetToIdle(); }} style={{ padding: isMobile ? '9px 14px' : '4px 10px', fontSize: isMobile ? 14 : 12, lineHeight: 1, flexShrink: 0 }}>↺ Idle</button>}
         </div>
         <div style={{ position: 'absolute', right: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -1762,6 +2439,11 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
               style={{ borderRadius: 6, padding: isMobile ? 0 : '7px 12px', width: isMobile ? 36 : undefined, height: isMobile ? 36 : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: sceneOpen ? 'var(--accent)' : 'var(--panel)', color: sceneOpen ? '#fff' : 'var(--text)' }}>
               {isMobile ? <SunIcon /> : 'Scene'}
             </button>
+            {!isMobile && (
+              <button className="secondary" title="Camera: lens, position, depth of field and saved views" aria-label="Camera settings"
+                onClick={() => { setCamOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); setModelOpen(false); }}
+                style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: camOpen ? 'var(--accent)' : 'var(--panel)', color: camOpen ? '#fff' : 'var(--text)' }}>Camera</button>
+            )}
             {!isMobile && (
               <button title="Pose editor - edit the current animation and browse clips" aria-label="Pose editor" onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active && editOpen) { e.exitEditMode(); return; } if (editState.active) { setEditOpen(true); return; } setTab('animate'); setDrawerOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setModelOpen(false); if (editState.editable) { e.enterEditMode(); setEditOpen(true); } }}
                 style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: `1px solid ${editState.active ? 'var(--accent)' : 'var(--line)'}`, background: editState.active ? 'var(--accent)' : 'var(--panel)', color: editState.active ? '#fff' : 'var(--text)' }}>Pose</button>
@@ -1810,7 +2492,16 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
         {modelOpen && !isMobile && (
           <ModelPanel engine={engineRef.current} actors={actors} activeId={activeId} selActors={sceneSel.actors} selProps={sceneSel.props}
             isMobile={isMobile} bottomBarH={bottomBarH} boneTick={boneTick} presetNames={Object.keys(presets)}
-            onAdd={(kind, name) => { void addSurvivor(kind, name); }} bump={() => setBoneTick((t) => t + 1)} onClose={() => setModelOpen(false)} />
+            onAdd={(kind, name) => { void addSurvivor(kind, name); }} bump={() => setBoneTick((t) => t + 1)} onClose={() => setModelOpen(false)}
+            animals={{
+              list: animals,
+              thumb: (def) => animalThumb(def, defaultCoat(def), null),
+              onAdd: (key) => { void addAnimal(key); },
+              coatsOf: (id) => { const k = actors.find((x) => x.id === id)?.animal?.key; const def = k ? animalByKey.get(k) : null; return def ? coatsOfDef(def) : []; },
+              onCoat: (id, t) => { void setAnimalCoat(id, t); },
+              clipsOf: (id) => { const k = actors.find((x) => x.id === id)?.animal?.key; return (k ? animalByKey.get(k)?.clips : null) ?? []; },
+              onClip: (id, c) => { void playAnimalClip(id, c); },
+            }} />
         )}
         {equipOpen && (
           <div data-tour="equipmenu" style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, width: isMobile ? 'min(340px, calc(100% - 12px))' : 264, maxHeight: isMobile ? '76%' : '68%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: isMobile ? 10 : 8 }}>
@@ -1936,7 +2627,16 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
               <span role="button" onClick={() => setSceneOpen(false)} title="close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
             </div>
             <SceneControls floorSel={floorSel} onPreset={pickPreset} onClear={clearFloor}
-              scene={{ light, setL, grid, setGrid: (v) => { setGrid(v); engineRef.current?.setGridVisible(v); }, shadow, setShadow: (v) => { setShadow(v); engineRef.current?.setShadowVisible(v); }, onReset: resetScene }} />
+              scene={{ light, setL, grid, setGrid: (v) => { setGrid(v); engineRef.current?.setGridVisible(v); }, shadow, setShadow: (v) => { setShadow(v); engineRef.current?.setShadowVisible(v); }, names, setNames: (v) => { setNames(v); engineRef.current?.setNameLabels(v); }, onReset: resetScene }} />
+          </div>
+        )}
+        {camOpen && !isMobile && !groupOpen && (
+          <div style={{ position: 'absolute', right: 12, top: 54, width: 330, maxHeight: '82%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <span style={{ fontSize: 12, color: 'var(--muted)' }}>Camera</span>
+              <span role="button" onClick={() => setCamOpen(false)} title="close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
+            </div>
+            <CameraPanel cam={camCtl} picking={focusPicking} />
           </div>
         )}
         {/* Selected-prop inspector: same panel style as Scene/Equipped, anchored under the Prop button. */}
@@ -1949,10 +2649,11 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
           const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11, color: 'var(--muted)' };
           const slots = heldSlots.get(sp.name);
           const cur = (slot: string) => sp.attachments.find((a) => a.slot === slot)?.partName ?? null;
+          const veh = sp.vehicle ? vehicleByKey.get(sp.vehicle.key) ?? null : null;
           return (
             <div style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, width: isMobile ? 'min(300px, calc(100% - 12px))' : 280, maxHeight: '74%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 12, color: 'var(--text)', maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{multi ? `${sp.count} props selected` : sp.name}</span>
+                <span style={{ fontSize: 12, color: 'var(--text)', maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{multi ? `${sp.count} props selected` : veh ? vehicleLabel(veh) : sp.name}</span>
                 <span role="button" onClick={() => setInspectorOpen(false)} title="Close (the prop stays selected)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
               </div>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
@@ -1985,7 +2686,18 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
                   <div style={{ marginTop: 6, fontSize: 11, color: 'var(--accent)', wordBreak: 'break-all', lineHeight: 1.35 }}>on {sp.attached}</div>
                 )}
               </div>
-              {!multi && (
+              {!multi && sp.vehicle && veh && (
+                <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
+                  <div style={secLabel}>Paint</div>
+                  <VehiclePaint paint={sp.vehicle.paint} onPaint={paintVehicle} onRandom={() => paintVehicle(randomVehiclePaint({ ...veh, forced: null }) as number[], true)} />
+                  {veh.skins.length > 1 && (
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 8 }}>
+                      {veh.skins.map((s, i) => (<button key={s + i} className="secondary" title={s} onClick={() => { void skinVehicle(veh, i); }} style={chip(sp.vehicle!.skin === i)}>{s.split('/').pop()}</button>))}
+                    </div>
+                  )}
+                </div>
+              )}
+              {!multi && !sp.vehicle && (
               <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
                 <div style={secLabel}>Texture</div>
                 <div style={row}>
@@ -2069,12 +2781,20 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
               />
             );
           })()}
+          {seqOpen && !editState.active && !timelineOpen && engineRef.current && (
+            <SequencePanel engine={engineRef.current} entries={seqEntries} setEntries={setSeqEntries} catalog={crowdPoseItems} currentId={currentClipId}
+              builtSig={seqBuilt} building={seqBuilding} onPlay={() => { void playSequence(); }} onClose={() => setSeqOpen(false)} isMobile={isMobile} />
+          )}
           {!editState.active && !timelineOpen && ( // the dopesheet toolbar carries the transport while it is open; this standalone bar is for plain playback
           <div style={{ display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'center', padding: isMobile ? '6px 8px' : '6px 10px' }}>
           <button className="secondary" onClick={togglePlay} style={{ padding: isMobile ? '4px 10px' : '4px 12px', flexShrink: 0 }}>{playing ? '❚❚' : '▶'}</button>
           <button className="secondary" title="Play from the start" aria-label="Replay from start" onClick={() => { engineRef.current?.replay(); setPlaying(true); }}
             style={{ padding: 0, width: isMobile ? 32 : 30, height: isMobile ? 30 : 28, display: 'grid', placeItems: 'center', flexShrink: 0 }}><RestartIcon size={isMobile ? 16 : 15} /></button>
-          <button className="secondary" title="Scene timeline: keyframe where each survivor stands" aria-label="Scene timeline" onClick={() => setTimelineOpen(true)}
+          <button className="secondary" title="Sequence: play several animations in a row and see how they blend into each other" aria-label="Sequence" onClick={() => setSeqOpen((v) => !v)}
+            style={{ padding: 0, width: isMobile ? 32 : 30, height: isMobile ? 30 : 28, display: 'grid', placeItems: 'center', flexShrink: 0, background: seqOpen ? 'var(--accent)' : undefined, color: seqOpen ? '#fff' : undefined }}>
+            <svg width={15} height={15} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"><rect x="1.5" y="5" width="4.2" height="6" rx="1" /><rect x="10.3" y="5" width="4.2" height="6" rx="1" /><path d="M6.4 8h3.2M8.4 6.6 9.8 8l-1.4 1.4" /></svg>
+          </button>
+          <button className="secondary" title="Scene timeline: keyframe where each survivor stands" aria-label="Scene timeline" onClick={() => { setTimelineOpen(true); setSeqOpen(false); }}
             style={{ padding: 0, width: isMobile ? 32 : 30, height: isMobile ? 30 : 28, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
             <svg width={15} height={15} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round"><path d="M2 5h12M2 8.5h12M2 12h12" /><rect x="4" y="3.2" width="3.6" height="3.6" rx="0.6" fill="currentColor" stroke="none" /><rect x="8" y="10.2" width="3.6" height="3.6" rx="0.6" fill="currentColor" stroke="none" /></svg>
           </button>
@@ -2100,7 +2820,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
       </div>
 
       {!isMobile && (
-        <div onMouseDown={startDrag} title="drag to resize" style={{ width: 12, cursor: 'col-resize', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <div onMouseDown={startDrag} title="drag to resize" style={{ width: proMode ? 6 : 12, cursor: 'col-resize', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           <div style={{ width: 4, height: 44, borderRadius: 2, background: 'var(--line)' }} />
         </div>
       )}
@@ -2114,7 +2834,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
           ))}
         </div>
       ) : (
-        <div style={{ width: panelW, flexShrink: 0, minWidth: 300, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8 }}>
+        <div style={{ width: panelW, flexShrink: 0, minWidth: 300, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--panel)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8 }}>
           <TabStrip tabs={tabs} active={tab} onSelect={setTab} />
           {panelBody}
         </div>
@@ -2203,9 +2923,10 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
 
       {/* Mobile 3D-prop controls: one bottom sheet. Persistent on the 3D-props tab (Select mode reachable before
           anything is picked) and whenever a prop is selected on any tab. Keeps the scene live below it. */}
-      {isMobile && !drawerOpen && (tab === 'build' ? buildTab === '3d' : !!selectedProp) && (() => {
+      {isMobile && !drawerOpen && (tab === 'build' ? buildTab !== '2d' : !!selectedProp) && (() => {
         const sp = selectedProp;
         const multi = (sp?.count ?? 0) > 1;
+        const veh = sp?.vehicle ? vehicleByKey.get(sp.vehicle.key) ?? null : null;
         const slots = sp && !multi ? heldSlots.get(sp.name) : undefined;
         const cur = (slot: string) => sp?.attachments.find((a) => a.slot === slot)?.partName ?? null;
         const act = (o: { danger?: boolean; accent?: boolean } = {}): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 46, padding: '0 12px', fontSize: 13.5, fontWeight: 600, borderRadius: 12, cursor: 'pointer', border: `1px solid ${o.danger ? '#b23b30' : o.accent ? 'var(--accent)' : 'var(--line)'}`, background: o.accent ? 'var(--accent)' : '#16161d', color: o.danger ? '#ff7a6b' : o.accent ? '#fff' : 'var(--text)' });
@@ -2219,7 +2940,7 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
             {sp ? (<>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ display: 'grid', placeItems: 'center', width: 30, height: 30, borderRadius: 8, background: '#5b8cff22', color: 'var(--accent)', flexShrink: 0 }}><BoxIcon size={17} /></span>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{multi ? `${sp.count} props selected` : sp.name}</span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{multi ? `${sp.count} props selected` : veh ? vehicleLabel(veh) : sp.name}</span>
                 <button className="secondary" onClick={() => { setPropMore(false); engineRef.current?.selectProp(null); }} style={{ ...act(), minHeight: 38, padding: '0 16px' }}>Done</button>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
@@ -2237,12 +2958,23 @@ export function CharacterViewer({ ctx, index, onCharacterName, auth, onRequestSi
                 {!multi && sp.attached && <div style={{ marginTop: 7, fontSize: 12, color: 'var(--accent)', wordBreak: 'break-all', lineHeight: 1.35 }}>on {sp.attached}</div>}
                 {!multi && !sp.attached && <div style={{ marginTop: 7, fontSize: 11.5, color: 'var(--muted)' }}>{sp.sticky ? 'Drag onto the character or another prop to stick it.' : 'Grounded (drag on the floor).'}</div>}
               </div>
-              {!multi && (
+              {!multi && sp.vehicle && veh && (
+                <div>
+                  <div style={secLabel}>Paint</div>
+                  <VehiclePaint big paint={sp.vehicle.paint} onPaint={paintVehicle} onRandom={() => paintVehicle(randomVehiclePaint({ ...veh, forced: null }) as number[], true)} />
+                  {veh.skins.length > 1 && (
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                      {veh.skins.map((s, i) => (<button key={s + i} className="secondary" onClick={() => { void skinVehicle(veh, i); }} style={chip(sp.vehicle!.skin === i)}>{s.split('/').pop()}</button>))}
+                    </div>
+                  )}
+                </div>
+              )}
+              {!multi && !sp.vehicle && (
                 <button className="secondary" onClick={() => setPropMore((v) => !v)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 40, borderRadius: 10, border: '1px solid var(--line)', background: '#16161d', color: 'var(--text)', fontSize: 12.5, cursor: 'pointer' }}>
                   {propMore ? 'Hide' : 'Texture & attachments'} <ChevronIcon dir={propMore ? 'up' : 'down'} size={13} />
                 </button>
               )}
-              {!multi && propMore && (<>
+              {!multi && !sp.vehicle && propMore && (<>
                 <div>
                   <div style={secLabel}>Texture</div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -2609,6 +3341,7 @@ const SCENE_DEFAULT: ScenePreset = { bg: BG_DEFAULT, turntable: false, camPreset
 
 interface StudioCtl {
   camPreset: CamPreset; setCamPreset: (p: CamPreset) => void;
+  openCamera?: () => void;
   studioAspect: number | null; setStudioAspect: (a: number | null) => void;
   bg: BgConfig; setBg: (b: BgConfig) => void;
   turntable: boolean; setTurntable: (v: boolean) => void;
@@ -2624,6 +3357,7 @@ interface SceneCtl {
   light: Light; setL: (k: keyof Light, v: number) => void;
   grid: boolean; setGrid: (v: boolean) => void;
   shadow: boolean; setShadow: (v: boolean) => void;
+  names: boolean; setNames: (v: boolean) => void;
   onReset: () => void;
 }
 
@@ -2643,7 +3377,7 @@ interface CloudCtl {
 function SceneControls({ floorSel, onPreset, onClear, scene }: {
   floorSel: string | null; onPreset: (name: string, tiles: string[]) => void; onClear: () => void; scene: SceneCtl;
 }) {
-  const { light, setL, grid, setGrid, shadow, setShadow } = scene;
+  const { light, setL, grid, setGrid, shadow, setShadow, names, setNames } = scene;
   const label = { color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.05em', display: 'block', margin: '12px 0 6px' } as const;
   const slider = (k: keyof Light, name: string, min: number, max: number) => {
     const atDefault = Math.abs(light[k] - LIGHT_DEFAULT[k]) < 1e-6;
@@ -2684,6 +3418,7 @@ function SceneControls({ floorSel, onPreset, onClear, scene }: {
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="secondary" onClick={() => setGrid(!grid)} style={toggle(grid)} title="Show the floor grid">Floor grid</button>
         <button className="secondary" onClick={() => setShadow(!shadow)} style={toggle(shadow)} title="Cast a shadow under the character">Shadow</button>
+        <button className="secondary" onClick={() => setNames(!names)} style={toggle(names)} title="Show each survivor's name above their head; it is in exports too while on">Names</button>
       </div>
 
       <button className="secondary" onClick={scene.onReset} title="Reset lighting, floor and camera to defaults"
@@ -2710,6 +3445,7 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
       <label style={label}>Camera</label>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {CAMS.map(([p, name]) => <button key={p} className="secondary" onClick={() => s.setCamPreset(p)} style={chip(s.camPreset === p)}>{name}</button>)}
+        {s.openCamera && <button className="secondary" onClick={s.openCamera} title="Focal length, position, tilt, depth of field and saved views" style={chip(false)}>Lens, position and blur…</button>}
       </div>
 
       <label style={label}>Framing</label>
@@ -2916,7 +3652,24 @@ const NONE_HAIR: HairItem = { name: 'None', key: 'None', label: 'None', facet: '
 // Character tab: identity (gender + skin texture) as a compact header, then a browsable
 // thumbnail grid for the active appearance kind (Hair or Beard) filling the rest. Selection
 // and colour are lifted to the parent so the Favorites tab stays in sync.
-function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, heldWorldSize, onHeldWorldSize, skin, tones, zombieSkins, skinThumbUrl, bodyOptions, bodySel, onBody, uvVerdict, textureOptions, textureSel, onTexture, onSkin, thumbs, hairSel, beardSel, hairColor, beardColor, matchBeard, onToggleMatchBeard, onPickPart, onRecolour, favs, onToggleFav, onImport, onNew, savedCount, onOpenSaved, dressShown, dressWorn, onToggleDress }: {
+// Commits on Enter/blur, not per keystroke: a live commit would clamp a half-typed "0." back to the minimum.
+function ScaleInput({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    const v = Number(draft);
+    if (draft !== null && draft.trim() !== '' && Number.isFinite(v)) onCommit(Math.min(SCALE_MAX, Math.max(SCALE_MIN, v)));
+    setDraft(null);
+  };
+  return (
+    <input type="number" min={SCALE_MIN} max={SCALE_MAX} step={0.01} value={draft ?? value.toFixed(3)}
+      onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setDraft(null); }}
+      title={`Type any size from ${SCALE_MIN} to ${SCALE_MAX}, 1.00 being a normal adult`}
+      style={{ width: 64, fontSize: 11.5, textAlign: 'right', fontFamily: 'monospace', color: value === 1 ? 'var(--muted)' : 'var(--text)' }} />
+  );
+}
+
+function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, heldWorldSize, onHeldWorldSize, skin, tones, zombieSkins, skinThumbUrl, bodyOptions, bodySel, onBody, uvVerdict, textureOptions, textureSel, onTexture, onSkin, thumbs, hairSel, beardSel, hairColor, beardColor, matchBeard, onToggleMatchBeard, onPickPart, onRecolour, favs, onToggleFav, onImport, onGroupPhoto, onNew, savedCount, onOpenSaved, dressShown, dressWorn, onToggleDress, bodyType }: {
   hairData: HairData;
   gender: 'male' | 'female';
   setGender: (g: 'male' | 'female') => void;
@@ -2948,12 +3701,14 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
   favs: Set<string>;
   onToggleFav: (kind: FavKind, name: string) => void;
   onImport: () => void;
+  onGroupPhoto: () => void;
   onNew: () => void;
   savedCount: number;
   onOpenSaved: () => void;
   dressShown: boolean;
   dressWorn: boolean;
   onToggleDress: (on: boolean) => void;
+  bodyType: React.ReactNode;
 }) {
   const [kind, setKind] = useState<'hair' | 'beard'>('hair');
   const isMobile = useIsMobile(); // phones can't reach local PZ saves, so hide the save-import action
@@ -2996,6 +3751,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
           </button>
         </div>
         {!isMobile && <button className="secondary" onClick={onImport} style={{ width: '100%', padding: '8px 12px', marginBottom: 12, background: 'var(--accent)', color: '#fff' }}>Import from a PZ save file…</button>}
+        {!isMobile && <button className="secondary" onClick={onGroupPhoto} style={{ width: '100%', padding: '8px 12px', marginBottom: 12 }}>Group photo from a crowd file…</button>}
         <label style={{ color: 'var(--muted)', fontSize: 12 }}>Gender</label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 12px' }}>
           <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
@@ -3018,7 +3774,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
           <input type="range" min={SCALE_MIN} max={SCALE_MAX} step={0.005} value={charScale}
             onChange={(e) => onCharScale(Number(e.target.value))} title="Size of the whole character, 1.00 being a normal adult"
             style={{ flex: 1, accentColor: 'var(--accent)' }} />
-          <span style={{ width: 44, fontSize: 11.5, textAlign: 'right', fontFamily: 'monospace', color: charScale === 1 ? 'var(--muted)' : 'var(--text)' }}>{charScale.toFixed(3)}</span>
+          <ScaleInput value={charScale} onCommit={onCharScale} />
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 8px' }}>
           {SCALE_PRESETS.map(([name, v]) => (
@@ -3031,6 +3787,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
           <input type="checkbox" checked={heldWorldSize} onChange={(e) => onHeldWorldSize(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
           Held items keep their real size
         </label>
+        {bodyType}
         {bodyOptions.length > 1 && (
           <>
             <label style={{ color: 'var(--muted)', fontSize: 12 }}>Body</label>
@@ -3264,16 +4021,237 @@ const relTime = (ms: number) => {
   return `${Math.round(mo / 12)} yr ago`;
 };
 
+type GroupPhotoOptions = { text: string; max: number; seed: string; scatter: number; layout: CrowdLayout; poses: PoseChoice[]; downDeg: number; fill: number; aspect: number };
+type ArrangeOptions = { seed: string; scatter: number; layout: CrowdLayout; fill: number; reframe: boolean };
+type CrowdFrame = { downDeg?: number; yawDeg?: number; fill?: number };
+// Layout and poses draw from separate streams, so re-rolling the scatter never changes anyone's pose.
+const layoutRng = (seed: string, scatter: number) => rng(seedOf(`${seed}|layout|${scatter}`));
+type GroupPhotoPrefs = { max: number; seed: string; scatter: number; layout: CrowdLayout; downDeg: number; fill: number; aspect: number; keepFramed: boolean; picked: Record<string, { use: boolean; armed: boolean }>; clipIds: string[] };
+// A crowd pool entry that is a plain animation rather than a saved pose: `clip:<clip id>`.
+const CROWD_CLIP = 'clip:';
+const HOLDING_CLIP = /rifle|_2h|2handed|hgun|handgun|pistol|shotgun|aim|spear|bat\b|axe|knife|weapon|holding|carry/i;
+const GROUP_PREFS_KEY = 'pz-group-photo';
+const GROUP_PREFS_BASE: GroupPhotoPrefs = { max: 100, seed: 'plz', scatter: 0, layout: { ...DEFAULT_LAYOUT }, downDeg: 18, fill: 0.92, aspect: 3, keepFramed: true, picked: {}, clipIds: [] };
+
+// Side panel (no backdrop, so the crowd stays in view): build a crowd from a crowd file, then re-arrange it live.
+function GroupPhotoModal({ poses, clips, poseItems, renderPoseThumb, onClose, onBuild, onAdd, sceneNames, onFrame, cam, picking, people, onArrange, onRepose }: {
+  poses: Record<string, PoseData>; clips: Clip[]; poseItems: AnimClipItem[]; renderPoseThumb: (it: AnimClipItem) => ReactNode; onClose: () => void; onBuild: (o: GroupPhotoOptions) => Promise<string>; onAdd: (o: GroupPhotoOptions & { reframe: boolean }) => Promise<string>; sceneNames: string[]; onFrame: (o: CrowdFrame) => void;
+  cam: CameraCtl; picking: boolean;
+  people: number; onArrange: (o: ArrangeOptions) => void; onRepose: (o: { seed: string; poses: PoseChoice[]; roll: number }) => Promise<string>;
+}) {
+  const canArrange = people > 0;
+  const [roll, setRoll] = useState(0);
+  const [prefs, setPrefs] = useState<GroupPhotoPrefs>(() => {
+    try { const raw = localStorage.getItem(GROUP_PREFS_KEY); if (raw) { const p = JSON.parse(raw) as Partial<GroupPhotoPrefs>; const picked = p.picked ?? {}; return { ...GROUP_PREFS_BASE, ...p, layout: { ...GROUP_PREFS_BASE.layout, ...p.layout }, picked, clipIds: (p.clipIds ?? []).filter((id) => picked[CROWD_CLIP + id]?.use !== false) }; } } catch { /* defaults */ }
+    return GROUP_PREFS_BASE;
+  });
+  useEffect(() => { try { localStorage.setItem(GROUP_PREFS_KEY, JSON.stringify(prefs)); } catch { /* per-viewer convenience only */ } }, [prefs]);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const parsed = useMemo(() => parseCrowdFile(text), [text]);
+  const clipById = useMemo(() => new Map(clips.map((c) => [c.id, c])), [clips]);
+  const poseKey = (it: AnimClipItem) => (it.savedPose ? it.savedPose.name : CROWD_CLIP + it.id);
+  const labelOf = (n: string) => (n.startsWith(CROWD_CLIP) ? clipById.get(n.slice(CROWD_CLIP.length))?.name ?? n : n);
+  const [posesOpen, setPosesOpen] = useState(false);
+  const pickedSet = useMemo(() => { const have = new Set(poseItems.map(poseKey)); return new Set([...Object.keys(poses).filter((n) => prefs.picked[n]?.use), ...prefs.clipIds.map((id) => CROWD_CLIP + id)].filter((k) => have.has(k))); }, [poseItems, poses, prefs.picked, prefs.clipIds]);
+  const armedByDefault = (n: string) => (n.startsWith(CROWD_CLIP) ? HOLDING_CLIP.test(clipById.get(n.slice(CROWD_CLIP.length))?.name ?? '') : !!poses[n]?.grips?.length);
+  const armedOf = useMemo(() => (n: string) => prefs.picked[n]?.armed ?? armedByDefault(n), [prefs.picked, poses, clipById]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setPosesPicked = (keys: string[], on: boolean) => setPrefs((p) => {
+    const picked = { ...p.picked }, ids = new Set(p.clipIds);
+    for (const k of keys) {
+      if (k.startsWith(CROWD_CLIP)) { if (on) ids.add(k.slice(CROWD_CLIP.length)); else ids.delete(k.slice(CROWD_CLIP.length)); }
+      else picked[k] = { use: on, armed: picked[k]?.armed ?? armedByDefault(k) };
+    }
+    return { ...p, picked, clipIds: [...ids] };
+  });
+  const setPosesArmed = (keys: string[], on: boolean) => setPrefs((p) => {
+    const picked = { ...p.picked };
+    for (const k of keys) {
+      const clip = k.startsWith(CROWD_CLIP);
+      if (clip && on === armedByDefault(k)) delete picked[k]; // only a changed animation is stored: there are thousands
+      else picked[k] = { use: clip ? true : !!picked[k]?.use, armed: on };
+    }
+    return { ...p, picked };
+  });
+  const setLayout = (k: keyof CrowdLayout, v: number) => setPrefs((p) => ({ ...p, layout: { ...p.layout, [k]: v } }));
+  const chosen = poseItems.map(poseKey).filter((k) => pickedSet.has(k));
+  const loadFile = async (f: File | undefined) => { if (f) setText(await f.text()); };
+  const build = async () => {
+    setBusy(true); setMsg('Building… this loads every survivor one by one.');
+    try { setMsg(await onBuild({ text, max: prefs.max, seed: prefs.seed, scatter: prefs.scatter, layout: prefs.layout, downDeg: prefs.downDeg, fill: prefs.fill, aspect: prefs.aspect, poses: chosen.map((n) => ({ name: n, armed: armedOf(n) })) })); }
+    catch (e) { setMsg('error: ' + (e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const absent = useMemo(() => { const have = new Set(sceneNames); return parsed.entries.slice(0, Math.max(1, prefs.max)).filter((e) => !have.has(e.account)); }, [parsed, sceneNames.join('\n'), prefs.max]); // eslint-disable-line react-hooks/exhaustive-deps
+  const addAbsent = async () => {
+    setBusy(true); setMsg(`Adding ${absent.length}… nobody else is rebuilt.`);
+    try { setMsg(await onAdd({ text, max: prefs.max, seed: prefs.seed, scatter: prefs.scatter, layout: prefs.layout, downDeg: prefs.downDeg, fill: prefs.fill, aspect: prefs.aspect, reframe: prefs.keepFramed, poses: chosen.map((n) => ({ name: n, armed: armedOf(n) })) })); }
+    catch (e) { setMsg('error: ' + (e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const repose = async (nextRoll: number) => {
+    setRoll(nextRoll); setBusy(true); setMsg('Re-posing… every survivor reloads its animation.');
+    try { setMsg(await onRepose({ seed: prefs.seed, roll: nextRoll, poses: chosen.map((n) => ({ name: n, armed: armedOf(n) })) })); }
+    catch (e) { setMsg('error: ' + (e as Error).message); }
+    finally { setBusy(false); }
+  };
+  // Live re-arrange, at most once per frame while a slider is dragged. Opening the panel must not move a hand-placed scene.
+  const arrangeRef = useRef(onArrange); arrangeRef.current = onArrange;
+  const arrangeKey = JSON.stringify([prefs.seed, prefs.scatter, prefs.layout, prefs.keepFramed]);
+  const openedKey = useRef<string | null>(arrangeKey);
+  useEffect(() => {
+    if (arrangeKey === openedKey.current) return;
+    openedKey.current = null;
+    if (!canArrange || busy) return;
+    const id = requestAnimationFrame(() => arrangeRef.current({ seed: prefs.seed, scatter: prefs.scatter, layout: prefs.layout, fill: prefs.fill, reframe: prefs.keepFramed }));
+    return () => cancelAnimationFrame(id);
+  }, [canArrange, busy, prefs.seed, prefs.scatter, prefs.layout, prefs.keepFramed]);
+  // The fill is the camera's alone: it re-fits, and must not re-lay a crowd someone placed by hand.
+  const fillSeen = useRef(prefs.fill);
+  useEffect(() => {
+    if (fillSeen.current === prefs.fill) return;
+    fillSeen.current = prefs.fill;
+    if (canArrange && !busy) onFrame({ fill: prefs.fill });
+  }, [prefs.fill]); // eslint-disable-line react-hooks/exhaustive-deps
+  // With keep framed on the fit owns distance and target, so a change of angle or lens is followed by a new fit.
+  const crowdCam: CameraCtl = {
+    ...cam,
+    set: (patch, opt) => {
+      cam.set(patch, opt);
+      if (patch.pitch != null) setPrefs((p) => ({ ...p, downDeg: patch.pitch! }));
+      if (prefs.keepFramed && canArrange && (patch.yaw != null || patch.pitch != null || patch.roll != null || patch.lens !== undefined)) onFrame({ fill: prefs.fill });
+    },
+    fit: () => onFrame({ fill: prefs.fill }),
+    applyView: (v) => { cam.applyView(v); setPrefs((p) => ({ ...p, downDeg: v.shot.pitch })); },
+  };
+
+  const lay = { ...DEFAULT_LAYOUT, ...prefs.layout };
+  const input = { background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '5px 7px', fontSize: 12.5, width: '100%', boxSizing: 'border-box' } as const;
+  const num = (label: string, value: number, set: (v: number) => void, step: number, title: string) => (
+    <label title={title} style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--muted)' }}>{label}
+      <input type="number" value={value} step={step} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) set(v); }} style={input} />
+    </label>
+  );
+  const slider = (label: string, value: number, min: number, max: number, step: number, set: (v: number) => void, title: string, unit = '') => (
+    <label title={title} style={{ display: 'grid', gridTemplateColumns: '96px 1fr 52px', alignItems: 'center', gap: 8, fontSize: 11.5, color: 'var(--muted)', opacity: canArrange ? 1 : 0.45 }}>
+      <span>{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} disabled={!canArrange || busy} onChange={(e) => set(Number(e.target.value))} />
+      <span style={{ textAlign: 'right', color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{+value.toFixed(2)}{unit}</span>
+    </label>
+  );
+  const section = { borderTop: '1px solid var(--line)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 } as const;
+  return (
+    <div style={{ position: 'fixed', top: 72, right: 16, width: 400, maxWidth: 'calc(100vw - 32px)', maxHeight: 'calc(100vh - 96px)', zIndex: 400, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 10px 30px #00000080' }}>
+      <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ fontWeight: 600 }}>Group photo</span>
+        {!busy && <span role="button" onClick={onClose} title="close" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>}
+      </div>
+      <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto', minHeight: 0 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <label className="secondary" style={{ padding: '6px 11px', border: '1px solid var(--line)', borderRadius: 6, cursor: 'pointer', fontSize: 12.5, whiteSpace: 'nowrap' }}>
+            Choose crowd file…
+            <input type="file" accept=".txt,text/plain" style={{ display: 'none' }} onChange={(e) => void loadFile(e.target.files?.[0])} />
+          </label>
+          <span style={{ fontSize: 12, color: 'var(--muted)' }}>{parsed.entries.length ? `${parsed.entries.length} looks${parsed.skipped ? `, ${parsed.skipped} unreadable` : ''}` : 'or paste the codes below'}</span>
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={'one look code per line, best first\naccount<TAB>score<TAB>PZSS1;…'} spellCheck={false} rows={2} style={{ ...input, fontFamily: 'ui-monospace, monospace', resize: 'vertical' }} />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+          {num('People', prefs.max, (v) => setPrefs((p) => ({ ...p, max: Math.max(1, Math.round(v)) })), 1, 'how many from the top of the file')}
+          {num('Aspect (w/h)', prefs.aspect, (v) => setPrefs((p) => ({ ...p, aspect: Math.max(0, v) })), 0.1, 'shape of the photo, 3 = three times as wide as tall; 0 keeps the current one. Applied on build')}
+          <label title="the same file and seed rebuild the same photo" style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--muted)' }}>Seed
+            <input value={prefs.seed} onChange={(e) => setPrefs((p) => ({ ...p, seed: e.target.value }))} style={input} />
+          </label>
+        </div>
+        <div>
+          <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>Poses ({chosen.length} picked)</div>
+          <div style={{ color: 'var(--muted)', fontSize: 11, marginBottom: 6, lineHeight: 1.45 }}>Each person gets a random pick from the ticked ones. Someone holding something gets one marked "holding" when any are. None picked leaves everyone on the idle.</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button className="secondary" disabled={busy} onClick={() => setPosesOpen(true)} title="browse every saved pose and animation by thumbnail" style={{ padding: '6px 11px' }}>Choose poses…</button>
+            <span style={{ flex: 1, fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={chosen.map(labelOf).join(', ')}>{chosen.length ? chosen.slice(0, 4).map(labelOf).join(', ') + (chosen.length > 4 ? ` +${chosen.length - 4} more` : '') : 'none picked: everyone stands on the idle'}</span>
+          </div>
+          {posesOpen && <PosePickerModal<AnimClipItem> items={poseItems} keyOf={poseKey} picked={pickedSet} armed={armedOf} onPick={setPosesPicked} onArm={setPosesArmed} renderThumb={renderPoseThumb} onClose={() => setPosesOpen(false)} />}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
+            <button className="secondary" disabled={busy || !people} onClick={() => void repose(roll)} title="give the survivors already in the scene a pose from the picked ones, without rebuilding them" style={{ padding: '6px 11px' }}>Apply to current crowd</button>
+            <button className="secondary" disabled={busy || !people || !chosen.length} onClick={() => void repose(roll + 1)} title="re-deal the picked poses differently; nobody moves" style={{ padding: '6px 11px' }}>New poses</button>
+            <span style={{ fontSize: 11, color: 'var(--muted)' }}>{people ? `${people} in the scene` : ''}</span>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span style={{ flex: 1, fontSize: 11, color: 'var(--muted)' }}>Replaces the current scene. Save your project first.</span>
+          {people > 1 && absent.length > 0 && absent.length < parsed.entries.length && <button className="secondary" onClick={() => void addAbsent()} disabled={busy} title={`in the file but not in the scene: ${absent.map((e) => e.account).join(', ')}. They are added at the back; nobody else is rebuilt`} style={{ padding: '7px 12px', whiteSpace: 'nowrap' }}>Add {absent.length} missing</button>}
+          <button onClick={() => void build()} disabled={busy || !parsed.entries.length} style={{ padding: '7px 16px' }}>{busy ? 'Building…' : `Build ${Math.min(prefs.max, parsed.entries.length) || ''} survivors`}</button>
+        </div>
+        {msg && <div style={{ fontSize: 12, color: msg.startsWith('error') ? '#ff8a8a' : 'var(--muted)', lineHeight: 1.45 }}>{msg}</div>}
+
+        <div style={section}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 600, flex: 1 }}>Arrange</span>
+            <label style={{ fontSize: 11.5, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }} title="re-fit the camera after every change">
+              <input type="checkbox" checked={prefs.keepFramed} onChange={(e) => setPrefs((p) => ({ ...p, keepFramed: e.target.checked }))} />keep framed
+            </label>
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.45 }}>
+            {canArrange ? `Moves the ${people} survivors in this scene live, in their cast order (first = front row). Any change re-lays everyone, so hand-placed spots are replaced.` : 'Build a crowd, or add survivors to the scene, to arrange them.'}
+          </div>
+          {slider('Rows', lay.rows, 1, 20, 1, (v) => setLayout('rows', v), 'rows front to back; the best ranked stand in front')}
+          {slider('Spacing', lay.spacing, 0.2, 1.5, 0.01, (v) => setLayout('spacing', v), 'side by side distance; below ~0.5 people overlap', ' m')}
+          {slider('Row depth', lay.rowDepth, 0.2, 1.5, 0.01, (v) => setLayout('rowDepth', v), 'distance between rows', ' m')}
+          {slider('Stagger', lay.stagger!, 0, 1, 0.01, (v) => setLayout('stagger', v), 'how far every other row shifts sideways, as a share of the spacing')}
+          {slider('Curve', lay.curve!, 0, 1.5, 0.01, (v) => setLayout('curve', v), 'bend the rows into an arc around the camera')}
+          {slider('Riser', lay.rise, 0, 0.5, 0.01, (v) => setLayout('rise', v), 'each row stands this much higher than the one in front', ' m')}
+          {slider('Scatter', lay.jitter, 0, 0.6, 0.01, (v) => setLayout('jitter', v), 'random shuffle out of the grid, as a share of the spacing')}
+          {slider('Turn', lay.turnDeg, 0, 60, 1, (v) => setLayout('turnDeg', v), 'random turn per person', '°')}
+          {slider('Face camera', lay.faceCamera!, 0, 1, 0.01, (v) => setLayout('faceCamera', v), '0 = everyone faces straight ahead, 1 = everyone turns to the camera')}
+          {slider('Rotation', lay.yawDeg!, -180, 180, 1, (v) => setLayout('yawDeg', v), 'turn the whole crowd', '°')}
+          {slider('Move X', lay.offsetX!, -10, 10, 0.05, (v) => setLayout('offsetX', v), 'slide the whole crowd sideways', ' m')}
+          {slider('Move Z', lay.offsetZ!, -10, 10, 0.05, (v) => setLayout('offsetZ', v), 'slide the whole crowd forward or back', ' m')}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="secondary" disabled={!canArrange || busy} onClick={() => setPrefs((p) => ({ ...p, scatter: p.scatter + 1 }))} title="re-roll the random scatter and turns; nobody changes pose or row" style={{ padding: '6px 11px' }}>New scatter</button>
+            <button className="secondary" disabled={!canArrange || busy} onClick={() => setPrefs((p) => ({ ...p, layout: { ...DEFAULT_LAYOUT } }))} style={{ padding: '6px 11px' }}>Reset layout</button>
+          </div>
+        </div>
+
+        <div style={section}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 600, flex: 1 }}>Camera</span>
+            <button className="secondary" disabled={!canArrange || busy} onClick={() => { cam.set({ yaw: 0, pitch: GROUP_PREFS_BASE.downDeg, roll: 0 }); setPrefs((p) => ({ ...p, downDeg: GROUP_PREFS_BASE.downDeg, fill: GROUP_PREFS_BASE.fill })); onFrame({ fill: GROUP_PREFS_BASE.fill }); }} title="from the front, looking 18° down, level, fitted to the crowd; the lens and blur stay" style={{ padding: '5px 9px', fontSize: 12 }}>Front view</button>
+            <button className="secondary" disabled={!canArrange || busy} onClick={() => onFrame({ fill: prefs.fill })} title="fit the camera to the crowd again from the current angle, e.g. after changing the aspect or orbiting" style={{ padding: '5px 9px', fontSize: 12 }}>Re-frame</button>
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.45 }}>
+            {prefs.keepFramed ? 'Keep framed is on: pick the angle, lens and tilt, and the distance and look-at point follow so everyone stays in the frame.' : 'Keep framed is off: every camera setting is yours, and dragging in the view moves the camera freely.'}
+          </div>
+          {slider('Frame fill', prefs.fill, 0.5, 1, 0.01, (v) => setPrefs((p) => ({ ...p, fill: v })), 'how much of the frame the crowd takes up when it is fitted; lower leaves more room around it')}
+          <CameraPanel cam={crowdCam} picking={picking} solved={prefs.keepFramed && canArrange} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p: ParsedChar) => Promise<void> }) {
   const [saves, setSaves] = useState<SaveEntry[] | null>(null);
+  const [joinedServers, setJoinedServers] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<'recent' | 'name' | 'save'>('recent');
   const [needReconnect, setNeedReconnect] = useState<FileSystemDirectoryHandle | null>(null);
+  const [code, setCode] = useState('');
+  const [codeErr, setCodeErr] = useState('');
   const scan = async (dir: FileSystemDirectoryHandle) => {
     setBusy('Scanning saves…');
-    try { const s = await discoverSaves(dir); setSaves(s); setBusy(s.length ? '' : 'No saves with a character were found in that folder.'); }
-    catch (e) { setBusy('error: ' + (e as Error).message); }
+    try {
+      const d = await discoverSaves(dir);
+      setSaves(d.entries); setJoinedServers(d.joinedServers);
+      setBusy(d.entries.length ? '' : 'No saves with a character were found in that folder.');
+    } catch (e) { setBusy('error: ' + (e as Error).message); }
+  };
+  const importCode = async () => {
+    const parsed = parseLookCode(code);
+    if (!parsed.ok) { setCodeErr(parsed.warnings.join('. ')); return; }
+    setCodeErr('');
+    try { await onImport(parsed); onClose(); }
+    catch (e) { setCodeErr('error applying the look: ' + (e as Error).message); }
   };
   // remember the Zomboid folder for the session: auto-scan if we still have permission, else offer a one-click reconnect
   useEffect(() => {
@@ -3305,7 +4283,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
   const shown = useMemo(() => {
     if (!saves) return [];
     const f = q.trim().toLowerCase();
-    const rows = f ? saves.filter((s) => (s.name + ' ' + s.save + ' ' + s.mode).toLowerCase().includes(f)) : saves.slice();
+    const rows = f ? saves.filter((s) => (s.name + ' ' + s.save + ' ' + s.mode + ' ' + (s.username ?? '')).toLowerCase().includes(f)) : saves.slice();
     rows.sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : sort === 'save' ? (a.mode.localeCompare(b.mode) || b.save.localeCompare(a.save)) : b.lastModified - a.lastModified);
     return rows;
   }, [saves, q, sort]);
@@ -3326,7 +4304,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
             <button className="secondary" onClick={pick} style={{ padding: '8px 14px', background: saves || needReconnect ? 'var(--panel)' : 'var(--accent)', color: saves || needReconnect ? 'var(--text)' : '#fff' }}>{saves || needReconnect ? 'Choose another folder' : 'Choose your Zomboid folder…'}</button>
             {saves && saves.length > 0 && (
               <>
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${saves.length} saves…`} style={{ ...input, flex: '1 1 140px', minWidth: 120 }} />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${saves.length} characters…`} style={{ ...input, flex: '1 1 140px', minWidth: 120 }} />
                 <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} style={input} title="sort">
                   <option value="recent">Last played</option>
                   <option value="name">Character name</option>
@@ -3342,12 +4320,27 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
               <button key={i} className="secondary" onClick={() => doImport(s)} style={row}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
                   <span style={{ fontSize: 13, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</span>
+                  {s.isDead && <span style={{ fontSize: 10.5, color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 4, padding: '0 5px', flexShrink: 0 }}>dead</span>}
                   <span style={{ fontSize: 11, color: 'var(--muted)', flexShrink: 0 }}>{relTime(s.lastModified)}</span>
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.mode} · {s.save} · v{s.worldVersion}</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.mode} · {s.save}{s.username ? ` · ${s.username}` : ''} · v{s.worldVersion}</div>
               </button>
             ))}
             {saves && saves.length > 0 && !shown.length && <div style={{ color: 'var(--muted)', fontSize: 13, padding: 12, textAlign: 'center' }}>No saves match “{q}”.</div>}
+            {saves && joinedServers.length > 0 && !q && (
+              <div style={{ color: 'var(--muted)', fontSize: 11.5, padding: '8px 2px', lineHeight: 1.45 }}>
+                You also joined {joinedServers.length === 1 ? 'a server' : `${joinedServers.length} servers`} ({joinedServers.slice(0, 3).join(', ')}{joinedServers.length > 3 ? ', …' : ''}). Those characters are stored on the server, not on your PC, so they can't be read from here. Use a look code instead (below).
+              </div>
+            )}
+          </div>
+          <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 10 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>Playing on someone else's server?</div>
+            <div style={{ color: 'var(--muted)', fontSize: 11, marginBottom: 6, lineHeight: 1.45 }}>If the server runs the Survivor Studio Export mod, open your character's Info tab in game (C), press “Copy look for Survivor Studio” and paste the code here.</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input value={code} onChange={(e) => { setCode(e.target.value); setCodeErr(''); }} onKeyDown={(e) => { if (e.key === 'Enter' && code.trim()) void importCode(); }} placeholder="PZSS1;…" spellCheck={false} style={{ ...input, flex: 1, minWidth: 0, fontFamily: 'ui-monospace, monospace' }} />
+              <button onClick={() => void importCode()} disabled={!looksLikeLookCode(code)} style={{ padding: '6px 14px' }}>Import</button>
+            </div>
+            {codeErr && <div style={{ color: '#ff8a8a', fontSize: 11.5, marginTop: 6 }}>{codeErr}</div>}
           </div>
         </div>
       </div>

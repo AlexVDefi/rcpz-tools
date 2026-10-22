@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { parseScriptText, walkBlocks, prop } = require('./scriptParser');
 const { buildVfs, resolveMesh, resolveTexture } = require('./vfs');
+const { readClothingItem, resolveClothingTexture, textureOptions } = require('./clothing');
 
 const MODEL_FIELD_PRIORITY_DEFAULT = ['WorldStaticModel', 'WeaponSprite', 'StaticModel'];
 
@@ -38,6 +39,18 @@ function parseModelWeaponPart(line) {
   if (ss.length < 2) return null;
   const nz = (v) => (v && v.toLowerCase() !== 'none' ? v : null);
   return { partType: ss[0], modelName: ss[1], attachSelf: nz(ss[2]), attachParent: nz(ss[3]) };
+}
+
+/** "clothes/x/ridingboots_black", ".._brown" -> ["Black", "Brown"]: texture basenames minus their shared prefix. */
+function distinctSuffixes(textures) {
+  const bases = textures.map((t) => String(t).split(/[\\/]/).pop().replace(/[^\w]/g, ''));
+  let n = 0;
+  while (bases.length > 1 && bases.every((b) => b.length > n && b[n].toLowerCase() === bases[0][n].toLowerCase())) n++;
+  if (!bases.every((b) => b.length === n || b[n] === '_')) n = bases[0].lastIndexOf('_', n - 1) + 1;
+  return bases.map((b) => {
+    const s = b.slice(n).replace(/^_+/, '');
+    return s ? s[0].toUpperCase() + s.slice(1) : 'Default';
+  });
 }
 
 /** Recursively list files under dir (returns absolute paths). Missing dir -> []. */
@@ -80,6 +93,12 @@ function versionDirsOf(abs) {
     .sort(compareVersionNames);
 }
 
+function hasBareVersionDir(abs) {
+  let entries = [];
+  try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch { return false; }
+  return entries.some((e) => e.isDirectory() && VERSION_DIR.test(e.name) && isFile(path.join(abs, e.name, 'mod.info')));
+}
+
 /**
  * Work out which directories make up a mod, the way the game does.
  *
@@ -114,6 +133,12 @@ function resolveModLayout(modPath) {
     versionDir = path.join(abs, versions[versions.length - 1]);
     roots.push(versionDir);
     if (addCommon(abs)) roots.push(commonDir);
+    return { roots, versionDir, commonDir };
+  }
+
+  // A version dir holding only mod.info still makes this a Build 42 mod: the game reads common/ and never the leftover root media/.
+  if (hasBareVersionDir(abs) && addCommon(abs)) {
+    roots.push(commonDir);
     return { roots, versionDir, commonDir };
   }
 
@@ -175,6 +200,27 @@ function resolveMod(modPath, opts = {}) {
   const scriptFiles = layout.roots
     .flatMap((r) => listFilesRecursive(path.join(r, 'media', 'scripts')))
     .filter((f) => f.toLowerCase().endsWith('.txt'));
+  const addModel = (b, file) => {
+    const key = b.name.toLowerCase();
+    if (models.has(key)) return;
+    const attachments = {};
+    for (const c of b.children) {
+      if (c.type !== 'attachment') continue;
+      attachments[c.name] = {
+        offset: parseVec3(prop(c, 'offset')),
+        rotate: parseVec3(prop(c, 'rotate')),
+        scale: parseFloat(prop(c, 'scale')) || 1,
+      };
+    }
+    models.set(key, {
+      name: b.name,
+      mesh: prop(b, 'mesh'),
+      texture: prop(b, 'texture'),
+      scale: parseFloat(prop(b, 'scale')) || 1,
+      attachments,
+      file,
+    });
+  };
   for (const file of scriptFiles) {
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
@@ -186,28 +232,18 @@ function resolveMod(modPath, opts = {}) {
         seenItems.add(key);
         items.push({ name: b.name, block: b, file });
       } else if (b.type === 'model') {
-        const key = b.name.toLowerCase();
-        if (!models.has(key)) {
-          const attachments = {};
-          for (const c of b.children) {
-            if (c.type !== 'attachment') continue;
-            attachments[c.name] = {
-              offset: parseVec3(prop(c, 'offset')),
-              rotate: parseVec3(prop(c, 'rotate')),
-              scale: parseFloat(prop(c, 'scale')) || 1,
-            };
-          }
-          models.set(key, {
-            name: b.name,
-            mesh: prop(b, 'mesh'),
-            texture: prop(b, 'texture'),
-            scale: parseFloat(prop(b, 'scale')) || 1,
-            attachments,
-            file,
-          });
-        }
+        addModel(b, file);
       }
     });
+  }
+  // Mods routinely point WorldStaticModel at vanilla model blocks (Shirt_Ground and co.).
+  const MODEL_BLOCK = /^\s*model\s+\w/m;
+  for (const file of extraRoots.flatMap((r) => listFilesRecursive(path.join(r, 'media', 'scripts')))) {
+    if (!file.toLowerCase().endsWith('.txt')) continue;
+    let text;
+    try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    if (!MODEL_BLOCK.test(text)) continue;
+    walkBlocks(parseScriptText(text), (b) => { if (b.type === 'model') addModel(b, file); });
   }
 
   const fieldPriority = opts.modelFieldPriority || MODEL_FIELD_PRIORITY_DEFAULT;
@@ -222,7 +258,13 @@ function resolveMod(modPath, opts = {}) {
       const v = prop(it.block, f);
       if (v) { modelField = f; modelName = v; break; }
     }
-    if (!modelName) continue; // no 3D model -> nothing to render
+    const clothingItem = prop(it.block, 'ClothingItem');
+    const clothing = clothingItem ? readClothingItem(vfs, stripModule(clothingItem)) : null;
+    const listOf = (key) => String(prop(it.block, key) || '').split(';').map((s) => s.trim()).filter(Boolean);
+    const perTexture = listOf('IconsForTexture');
+    const byIndexModels = listOf('WorldStaticModelsByIndex');
+    if (!modelName && byIndexModels.length) { modelField = 'WorldStaticModelsByIndex'; modelName = byIndexModels[0]; }
+    if (!modelName && !clothing) continue; // no 3D model -> nothing to render
 
     const rec = {
       item: it.name, icon, modelField, modelName,
@@ -234,23 +276,54 @@ function resolveMod(modPath, opts = {}) {
       textureName: null, textureFile: null, scale: 1,
       // weapon attachment points (empty for non-weapons)
       parts: (it.block.props.get('ModelWeaponPart') || []).map(parseModelWeaponPart).filter(Boolean),
+      clothing,
       issues: [],
     };
 
-    const model = models.get(stripModule(modelName).toLowerCase());
-    if (!model) {
-      rec.issues.push(`model block "${modelName}" not found`);
-    } else {
-      rec.mesh = model.mesh;
-      rec.textureName = model.texture;
-      rec.scale = model.scale;
+    const applyModel = (r, name, texIndex) => {
+      Object.assign(r, { modelName: name, mesh: null, meshFile: null, meshFormat: null, textureName: null, textureFile: null, textureFromClothing: false, scale: 1 });
+      const model = name ? models.get(stripModule(name).toLowerCase()) : null;
+      if (!name) { r.issues.push('no ground model (worn view only)'); return; }
+      if (!model) { r.issues.push(`model block "${name}" not found`); return; }
+      r.mesh = model.mesh;
+      r.textureName = model.texture;
+      r.scale = model.scale;
       const m = model.mesh ? resolveMesh(vfs, model.mesh) : null;
-      if (m && !m.unsupported) { rec.meshFile = m.file; rec.meshFormat = m.format; }
-      else if (m && m.unsupported) rec.issues.push(`mesh "${model.mesh}" is a ${m.format} mesh (unsupported)`);
-      else if (model.mesh) rec.issues.push(`no mesh media/models_x/${model.mesh.toLowerCase()}.fbx|.x`);
+      if (m && !m.unsupported) { r.meshFile = m.file; r.meshFormat = m.format; }
+      else if (m && m.unsupported) r.issues.push(`mesh "${model.mesh}" is a ${m.format} mesh (unsupported)`);
+      else if (model.mesh) r.issues.push(`no mesh media/models_x/${model.mesh.toLowerCase()}.fbx|.x`);
 
-      rec.textureFile = model.texture ? resolveTexture(vfs, model.texture) : null;
-      if (model.texture && !rec.textureFile) rec.issues.push(`no texture media/textures/${model.texture.toLowerCase()}.png`);
+      r.textureFile = model.texture ? resolveTexture(vfs, model.texture) : null;
+      if (model.texture && !r.textureFile) r.issues.push(`no texture media/textures/${model.texture.toLowerCase()}.png`);
+      // ItemModelRenderer: a clothing ground model without its own texture wears the garment's
+      if (!model.texture && clothing) {
+        const t = resolveClothingTexture(vfs, clothing, texIndex);
+        r.textureName = t ? t.name : null;
+        r.textureFile = t ? t.file : null;
+        r.textureFromClothing = true;
+        if (!r.textureFile) r.issues.push(`clothing item "${clothing.name}" has no resolvable texture`);
+      }
+    };
+    applyModel(rec, modelName, 0);
+
+    // InventoryItem.getIcon: IconsForTexture[i] is the icon for texture/model index i
+    const perIndex = (texIcon, i, extra) => {
+      const v = { ...rec, icon: texIcon, textureChoice: i, variantIndex: i, ...extra, issues: rec.issues.filter((s) => !/no Icon field|model block|no mesh|no texture|has no resolvable/.test(s)) };
+      if (byIndexModels[i]) applyModel(v, byIndexModels[i], i);
+      else if (rec.textureFromClothing) applyModel(v, modelName, i);
+      return v;
+    };
+    if (perTexture.length) {
+      perTexture.forEach((texIcon, i) => records.push(perIndex(texIcon, i, { baseIcon: texIcon })));
+      if (!icon) continue;
+    } else if (icon && clothing && textureOptions(clothing).length > 1) {
+      // The game shows one icon for every texture here; these only take effect once the script lists them.
+      const names = distinctSuffixes(textureOptions(clothing)).map((s, i) => `${icon}_${s || i + 1}`);
+      const unique = names.map((n, i) => (names.indexOf(n) === i ? n : `${n}${i + 1}`));
+      rec.suggestedIconsForTexture = unique;
+      unique.forEach((n, i) => records.push(perIndex(n, i, {
+        baseIcon: icon, variant: 'texture', generatedVariant: true, suggestedIconsForTexture: unique,
+      })));
     }
 
     if (!icon) rec.issues.push('item has no Icon field');

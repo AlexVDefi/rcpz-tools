@@ -295,6 +295,78 @@ export class TileLibrary {
     }
     return { tex, full: t.full };
   }
+
+  private depthSheets = new Map<string, Promise<ImageData | null>>();
+  private depthAssign: Promise<Map<string, string>> | null = null;
+  private depthTex = new Map<string, Promise<THREE.Texture | null>>();
+
+  /** The game's per-pixel depth for a standing tile (128x256, R = 0 nothing / 1 nearest .. 255 farthest), resolved the
+   *  way IsoSprite.setupTileDepth does: own DEPTH_ cell, then tileDepthTextureAssignments, then the wall presets, then a solid cell. */
+  depthTexture(name: string): Promise<THREE.Texture | null> {
+    let p = this.depthTex.get(name);
+    if (!p) { p = this.buildDepth(name).catch(() => null); this.depthTex.set(name, p); }
+    return p;
+  }
+  private async buildDepth(name: string): Promise<THREE.Texture | null> {
+    await this.ensure();
+    const own = await this.depthCell(name);
+    if (own) return own;
+    const via = (await this.depthAssignments()).get(name);
+    if (via) { const t = await this.depthCell(via); if (t) return t; }
+    const preset = wallDepthPreset(this.tiles.get(name)?.props ?? null);
+    if (preset != null) { const t = await this.depthFromSheet('preset_depthmaps_01', preset); if (t) return t; }
+    return this.depthFromSheet('whole_tile', 0);
+  }
+  private depthCell(name: string): Promise<THREE.Texture | null> {
+    const i = name.lastIndexOf('_'), index = Number(name.slice(i + 1));
+    return i > 0 && Number.isInteger(index) ? this.depthFromSheet(name.slice(0, i), index) : Promise.resolve(null);
+  }
+  private async depthFromSheet(sheet: string, index: number): Promise<THREE.Texture | null> {
+    let img = this.depthSheets.get(sheet);
+    if (!img) { img = this.loadDepthSheet(sheet); this.depthSheets.set(sheet, img); }
+    const data = await img; if (!data) return null;
+    const W = 128, H = 256, x0 = (index % 8) * W, y0 = Math.floor(index / 8) * H;
+    if (x0 + W > data.width || y0 + H > data.height) return null;
+    const out = new Uint8Array(W * H); let any = false;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const s = ((y0 + y) * data.width + x0 + x) * 4;
+      if (data.data[s + 3] === 0) continue;
+      out[(H - 1 - y) * W + x] = Math.max(1, data.data[s + 2]); any = true; // rows flipped to match the sprite's CanvasTexture UVs
+    }
+    if (!any) return null;
+    const tex = new THREE.DataTexture(out, W, H, THREE.RedFormat, THREE.UnsignedByteType);
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+    return tex;
+  }
+  private async loadDepthSheet(sheet: string): Promise<ImageData | null> {
+    const hit = await this.resolver.resolveMediaPath(`media/depthmaps/DEPTH_${sheet}.png`); if (!hit) return null;
+    const img = await bytesToImage(await hit.src.readBytes(hit.realPath));
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(img, 0, 0);
+    return ctx.getImageData(0, 0, c.width, c.height);
+  }
+  private depthAssignments(): Promise<Map<string, string>> {
+    this.depthAssign ??= (async () => {
+      const m = new Map<string, string>();
+      const hit = await this.resolver.resolveMediaPath('media/tileDepthTextureAssignments.txt'); if (!hit) return m;
+      const text = new TextDecoder().decode(await hit.src.readBytes(hit.realPath));
+      for (const [, a, b] of text.matchAll(/^\s*([A-Za-z0-9_]+_\d+)\s*=\s*([A-Za-z0-9_]+_\d+)\s*,?\s*$/gm)) m.set(a, b);
+      return m;
+    })().catch(() => new Map());
+    return this.depthAssign;
+  }
+}
+
+/** DEPTH_preset_depthmaps_01 cell for a wall piece with no depth of its own (TileDepthModifier.setupWallDepth). */
+function wallDepthPreset(p: Record<string, string> | null): number | null {
+  if (!p) return null;
+  if ('WallNW' in p) return 6;
+  if ('WallSE' in p) return 7;
+  if ('DoorWallN' in p) return 'doorN' in p ? 5 : 3;
+  if ('DoorWallW' in p) return 'doorW' in p ? 4 : 2;
+  if ('WallN' in p || 'WindowN' in p) return 5;
+  if ('WallW' in p || 'WindowW' in p) return 4;
+  return null;
 }
 
 async function bytesToImage(bytes: Uint8Array): Promise<HTMLImageElement> {
