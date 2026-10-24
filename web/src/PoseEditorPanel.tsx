@@ -62,6 +62,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 9 }}>
           <span style={{ fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginRight: 1 }}>Nodes</span>
           <IconToggle active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Show prop (hand-attachment) nodes"><IcoSword /></IconToggle>
+          <IconToggle active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title={eng.propPivotCentreOn() ? 'R rotate turns a held item about its centre (click to turn it about the prop node)' : 'R rotate turns a held item about its prop node (click to turn it about the item centre)'}><IcoPivot /></IconToggle>
           <IconToggle active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger & thumb nodes"><IcoHand /></IconToggle>
           <span style={{ flex: 1 }} />
           <IconAction onClick={onExport} title="Save & export animations"><IcoDownload /></IconAction>
@@ -415,6 +416,7 @@ function IconAction({ onClick, title, label, disabled, children }: { onClick: ()
   );
 }
 const IcoSword = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="M13 19l6-6" /><path d="M16 16l4 4" /><path d="M19 21l2-2" /></svg>;
+const IcoPivot = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v4h-4" /><circle cx={12} cy={12} r={1.6} fill="currentColor" /></svg>;
 const IcoHand = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V11" /><path d="M10 11V4.5a1.5 1.5 0 0 1 3 0V11" /><path d="M13 11V5.5a1.5 1.5 0 0 1 3 0V12" /><path d="M16 12v-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a5 5 0 0 1-3.6-1.5L4 15.6a1.6 1.6 0 0 1 2.3-2.2L7.5 14" /></svg>;
 const IcoDownload = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M4 20h16" /></svg>;
 const IcoSaveAs = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M14 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v5" /><path d="M7 3v5h8" /><path d="M19 16v6M16 19h6" /></svg>;

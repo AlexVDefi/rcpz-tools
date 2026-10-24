@@ -54,14 +54,12 @@ type SecDrag = { bone: string; role: HandleRole; chain?: string[]; affected: str
 type SerCurve = { i?: Interp; ea?: EaseDir; h?: KeyCurve['h'] };
 type SerKey = { tick: number; rot: [number, number, number, number]; pos: [number, number, number]; c?: SerCurve; a?: 1; p?: 1; n?: number }; // a: a hidden pin key, p: a knee/elbow edit, n: its swing // JSON-serialisable keyframe; no c = saved before easing, so linear
 // A hand gripping the item held in the other hand. pos/rot = the hand bone in the held prop bone's frame; w = influence.
-// The same track keyed under a PROP bone is that prop's follow lane: w = how much it follows its hand; fz on a let-go key
-// freezes it instead of keeping the clip's motion; st on a pick-up key seats it where it is instead of easing into the grip.
-type GripKey = { tick: number; w: number; pos: THREE.Vector3; rot: THREE.Quaternion; fz?: true; st?: true };
+// Keyed under a PROP bone it is that prop's follow lane (w = how much it rides its hand). A let-go key holds the clip-motion carry in
+// pos/rot and the survivor-relative release spot in wp/wq (fz: freeze there); a seated pick-up (st) holds its spot on the hand in pos/rot.
+type GripKey = { tick: number; w: number; pos: THREE.Vector3; rot: THREE.Quaternion; fz?: true; st?: true; wp?: THREE.Vector3; wq?: THREE.Quaternion };
 export type GripFollow = { x: boolean; y: boolean; z: boolean; rot: boolean }; // x/y/z in the survivor's own frame: side, up/down, forward/back
 type GripTrack = { follow: GripFollow; keys: GripKey[] };
-export type SerGrip = { hand: string; f: [number, number, number, number]; keys: { t: number; w: number; p: [number, number, number]; q: [number, number, number, number]; fz?: 1; st?: 1 }[] };
-type FollowSnap = { F: THREE.Matrix4; K: THREE.Matrix4 }; // at a let-go: the followed and the clip pose, prop-parent local
-type FollowCache = { sig: string; rel: Map<string, FollowSnap>; att: Map<string, THREE.Matrix4> }; // keyed `${prop}@${tick}`; att = prop in its seated hand-relative frame
+export type SerGrip = { hand: string; f: [number, number, number, number]; keys: { t: number; w: number; p: [number, number, number]; q: [number, number, number, number]; fz?: 1; st?: 1; wp?: [number, number, number]; wq?: [number, number, number, number] }[] };
 export type SeqEdit = { lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; baked?: Record<string, SerKey[]> };
 export type SeqItem = { clip: Clip; edit?: SeqEdit | null; label: string; loops: number; blend: number }; // blend: seconds this clip fades in over, from the last one's final pose
 export type SeqSegment = { label: string; start: number; dur: number; blend: number };
@@ -284,7 +282,6 @@ export class Actor {
   loadingClip = false;
   framesCache: number[] | null = null;
   gameFramed = false; // the loaded clip plays as an .x, so it sits at the game's own root height
-  followCache: FollowCache | null = null;
   xInfo: { text: string; setName: string | null; tps: number; span: [number, number]; frames: number[] } | null = null; // a converted clip's .x is ~1 MB: parse it once, not per frame
   seqLayout: SeqSegment[] | null = null; // set while a stitched sequence is the loaded clip
 
@@ -1673,7 +1670,7 @@ export class CharacterEngine {
   private lastPointer: { x: number; y: number } | null = null; // last cursor pos over the canvas, the reference point for a modal
   private modal: ModalXform | null = null;            // active G/R/S modal transform (follows the mouse, no visible gizmo)
   private plantAnchors = new Map<string, { at: string; target: THREE.Vector3; footQuat: THREE.Quaternion }>(); // a pinned hand/foot that could not reach its spot: the next pin aims for it again (IK-target style)
-  private boneModal: { mode: 'move' | 'rotate'; axis: 'view' | 'x' | 'y' | 'z'; bones: string[]; start: Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>; centerScreen: { x: number; y: number }; startAngle: number; pins?: ReturnType<CharacterEngine['buildPins']> } | null = null; // G/R modal transform for the selected pose node(s); move rides this.drag, rotate uses start/centerScreen
+  private boneModal: { mode: 'move' | 'rotate'; axis: 'view' | 'x' | 'y' | 'z'; bones: string[]; start: Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3; pivot?: { local: THREE.Vector3; world: THREE.Vector3 } }>; centerScreen: { x: number; y: number }; startAngle: number; pins?: ReturnType<CharacterEngine['buildPins']> } | null = null; // G/R modal transform for the selected pose node(s); move rides this.drag, rotate uses start/centerScreen
   private static readonly MODAL_AXIS = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) } as const;
   private outline: { src: THREE.Mesh; out: THREE.Mesh }[] = []; // inverted-hull shell mirroring the selected prop
   private outlineMat: THREE.ShaderMaterial | null = null;
@@ -2626,15 +2623,19 @@ export class CharacterEngine {
       if (!this.drag) return;
       this.boneModal = { mode, axis: 'view', bones: names, start: new Map(), centerScreen: { x: 0, y: 0 }, startAngle: 0 };
     } else {
-      const start = new Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>(), pivot = new THREE.Vector3();
-      for (const n of names) { const b = this.bodyBones.get(n)!; start.set(n, { quat: b.quaternion.clone(), pos: b.position.clone() }); pivot.add(b.getWorldPosition(new THREE.Vector3())); }
+      const start = new Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3; pivot?: { local: THREE.Vector3; world: THREE.Vector3 } }>(), pivot = new THREE.Vector3();
+      for (const n of names) {
+        const b = this.bodyBones.get(n)!, local = this.propPivotLocal(b), world = local ? b.localToWorld(local.clone()) : b.getWorldPosition(new THREE.Vector3());
+        start.set(n, { quat: b.quaternion.clone(), pos: b.position.clone(), pivot: local ? { local, world: world.clone() } : undefined });
+        pivot.add(world);
+      }
       pivot.multiplyScalar(1 / names.length);
       const centerScreen = this.worldToScreen(pivot);
       const pins = this.buildPins(this.legChainsBelow(names));
       this.dragBefore = this.snapshotEdits([...names, ...pins.flatMap((p) => p.chain)]); // one undo entry for the whole rotate
       this.boneModal = { mode, axis: 'view', bones: names, start, centerScreen, startAngle: Math.atan2(sp.y - centerScreen.y, sp.x - centerScreen.x), pins };
       this.orbit.enabled = false;
-      this.emitTwist(this.bodyBones.get(primary)); // show the rotate gizmo right away
+      this.emitTwist(this.bodyBones.get(primary), start.get(primary)?.pivot?.world); // show the rotate gizmo right away
     }
     this.onModalChange?.(this.boneModalLabel());
   }
@@ -2643,7 +2644,7 @@ export class CharacterEngine {
     m.axis = m.axis === axis ? 'view' : axis; // pressing the same axis again frees it
     if (m.mode === 'move' && this.drag) this.drag.axisLock = m.axis === 'view' ? undefined : CharacterEngine.MODAL_AXIS[m.axis].clone();
     if (this.lastPointer) this.updateBoneModal(this.lastPointer.x, this.lastPointer.y);
-    if (m.mode === 'rotate') this.emitTwist(this.bodyBones.get(m.bones[m.bones.length - 1])); // gizmo reflects the newly picked axis
+    if (m.mode === 'rotate') { const p = m.bones[m.bones.length - 1]; this.emitTwist(this.bodyBones.get(p), m.start.get(p)?.pivot?.world); } // gizmo reflects the newly picked axis
     this.onModalChange?.(this.boneModalLabel());
   }
   private updateBoneModal(cx: number, cy: number) {
@@ -2654,11 +2655,17 @@ export class CharacterEngine {
     const axisDir = m.axis === 'view' ? viewDir : CharacterEngine.MODAL_AXIS[m.axis];
     const sign = m.axis === 'view' ? 1 : (Math.sign(axisDir.dot(viewDir)) || 1); // screen-clockwise stays clockwise
     const qWorld = new THREE.Quaternion().setFromAxisAngle(axisDir, angle * sign);
-    for (const n of m.bones) { const b = this.bodyBones.get(n)!, st = m.start.get(n)!; const pq = b.parent ? b.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion(); const qLocal = pq.clone().invert().multiply(qWorld).multiply(pq); b.quaternion.copy(qLocal).multiply(st.quat); b.updateMatrixWorld(true); } // each node spins about its own origin
+    for (const n of m.bones) {
+      const b = this.bodyBones.get(n)!, st = m.start.get(n)!;
+      const pq = b.parent ? b.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion(); const qLocal = pq.clone().invert().multiply(qWorld).multiply(pq);
+      b.position.copy(st.pos); b.quaternion.copy(qLocal).multiply(st.quat); b.updateMatrixWorld(true); // each node spins about its own origin...
+      if (st.pivot) this.holdPivot(b, st.pivot.local, st.pivot.world); // ...or a held prop about its item's centre
+    }
     this.rigs.bodyRig()?.root.updateMatrixWorld(true);
     for (const p of m.pins ?? []) this.applyPin(p);
     this.posePropFollow(); this.liveGripFollow(); this.syncEditRigsToBody(); this.updateBoneHighlight();
-    this.emitTwist(this.bodyBones.get(m.bones[m.bones.length - 1])); // keep the rotate gizmo on the node as it spins
+    const last = m.bones[m.bones.length - 1];
+    this.emitTwist(this.bodyBones.get(last), m.start.get(last)?.pivot?.world); // keep the rotate gizmo on the node as it spins
   }
   confirmBoneModal() {
     const m = this.boneModal; if (!m) return;
@@ -4388,6 +4395,12 @@ export class CharacterEngine {
     if (!has(lo)) this.setKey(name, lo, new THREE.Quaternion(), new THREE.Vector3(), true, auto);
     if (!has(hi)) this.setKey(name, hi, new THREE.Quaternion(), new THREE.Vector3(), true, auto);
   }
+  /** A first paste on a bone is a bump: after the pasted keys it eases back to the clip by the clip end. */
+  private addPasteAnchors(name: string, lastPasted: number, auto: boolean) {
+    if (!this.autoEndpoints) return;
+    const [, hi] = this.clipTickRange();
+    if (hi > lastPasted && !(this.boneKeys.get(name) ?? []).some((k) => k.tick === hi)) this.setKey(name, hi, new THREE.Quaternion(), new THREE.Vector3(), true, auto);
+  }
   autoEndpointsOn(): boolean { return this.autoEndpoints; }
   setAutoEndpoints(on: boolean) { this.autoEndpoints = on; }
   /** A bone's key list with any pending live edit folded in as a key at the current tick (for baking). */
@@ -4398,7 +4411,6 @@ export class CharacterEngine {
   }
   /** Re-pose the body from base + each bone's sampled app-space delta at the current tick. */
   private applyBoneOverrides() {
-    this.ensureFollowCache();
     // While editing (paused) sample on the exact frame line keys are written to (setKey snaps), so a just-committed
     // pose reads back its own key instead of interpolating toward the endpoint anchors. Playback keeps smooth sampling.
     const tick = this.playing ? this.currentTick() : this.snapTick(this.currentTick());
@@ -4616,88 +4628,80 @@ export class CharacterEngine {
     if (!pb || !hb || !off || !pb.parent) return null;
     // Caller must have the world matrices current (posePropFollow updates once before its loop; the per-action
     // callers below refresh once). Do NOT updateMatrixWorld here - it runs per prop per drag frame and lags.
-    const s = this.followBusy ? null : this.sampleFollow(prop, tick), cache = this.active.followCache;
-    const seat = s?.att != null ? cache?.att.get(`${prop}@${s.att}`) : undefined;
+    const s = this.followBusy ? null : this.sampleFollow(prop, tick);
     const target = new THREE.Matrix4().multiplyMatrices(hb.matrixWorld, off); // prop world := (edited) hand world . clip-pose relationship
-    if (seat) target.multiply(seat);
-    const local = new THREE.Matrix4().copy(pb.parent.matrixWorld).invert().multiply(target); // into the prop's parent frame
+    if (s?.att) target.multiply(new THREE.Matrix4().compose(s.att.pos, s.att.rot, ONE));
+    const parentInv = pb.parent.matrixWorld.clone().invert();
+    const local = parentInv.clone().multiply(target); // into the prop's parent frame
     const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
     local.decompose(p, q, sc);
-    const snap = s && s.rel && s.w < 1 - 1e-6 ? cache?.rel.get(`${prop}@${s.rel.tick}`) : undefined;
     const base = this.boneBase.get(prop);
-    if (!s || !snap || !base) return { quat: q, pos: p };
-    const free = s.rel!.fz ? snap.F.clone() : snap.F.clone().multiply(snap.K.clone().invert()).multiply(new THREE.Matrix4().compose(base.pos, base.quat, ONE));
+    if (!s?.rel || s.w >= 1 - 1e-6 || !base) return { quat: q, pos: p };
+    const free = this.freeLocal(s.rel, parentInv, base);
     const fp = new THREE.Vector3(), fq = new THREE.Quaternion();
     free.decompose(fp, fq, sc);
     return { quat: fq.slerp(q, s.w), pos: fp.lerp(p, s.w) };
   }
-  /** Follow weight at `tick`, eased like a grip, with the let-go the prop is free from and the seated pick-up in effect. */
-  private sampleFollow(prop: string, tick: number): { w: number; rel: { tick: number; fz: boolean } | null; att: number | null } {
+  /** Where a let-go prop is, prop-parent local: frozen where it was released (relative to the survivor), or the clip's motion carried on from there. */
+  private freeLocal(lg: GripKey, parentInv: THREE.Matrix4, base: { quat: THREE.Quaternion; pos: THREE.Vector3 }): THREE.Matrix4 {
+    if (lg.fz && lg.wp && lg.wq) return parentInv.clone().multiply(this.active.root.matrixWorld).multiply(new THREE.Matrix4().compose(lg.wp, lg.wq, ONE));
+    return new THREE.Matrix4().compose(lg.pos, lg.rot, ONE).multiply(new THREE.Matrix4().compose(base.pos, base.quat, ONE));
+  }
+  /** Follow weight at `tick`, eased like a grip, with the let-go key the prop is free from and the seated pick-up key in effect. */
+  private sampleFollow(prop: string, tick: number): { w: number; rel: GripKey | null; att: GripKey | null } {
     const ks = this.grips.get(prop)?.keys;
     if (!ks?.length || !this.followDef(prop)) return { w: 1, rel: null, att: null };
     let w: number;
     if (tick <= ks[0].tick) w = ks[0].w;
     else if (tick >= ks[ks.length - 1].tick) w = ks[ks.length - 1].w;
     else { let i = 0; while (i < ks.length - 2 && tick >= ks[i + 1].tick) i++; const a = ks[i], b = ks[i + 1], u = (tick - a.tick) / Math.max(1e-6, b.tick - a.tick); w = a.w + (b.w - a.w) * u * u * (3 - 2 * u); }
-    let rel: { tick: number; fz: boolean } | null = null, first: { tick: number; fz: boolean } | null = null, att: number | null = null;
+    let rel: GripKey | null = null, first: GripKey | null = null, att: GripKey | null = null;
     for (let i = 0; i < ks.length; i++) {
       const k = ks[i], p = i ? ks[i - 1] : null;
-      if (k.w < 0.5 && (!p || p.w >= 0.5)) { const r = { tick: p ? p.tick : k.tick, fz: !!k.fz }; if (!first) first = r; if (r.tick <= tick) rel = r; }
-      else if (k.w >= 0.5 && p && p.w < 0.5 && p.tick <= tick) att = k.st ? k.tick : null;
+      if (k.w < 0.5 && (!p || p.w >= 0.5)) { if (!first) first = k; if ((p ? p.tick : k.tick) <= tick) rel = k; }
+      else if (k.w >= 0.5 && p && p.w < 0.5 && p.tick <= tick) att = k.st ? k : null;
     }
     return { w: Math.max(0, Math.min(1, w)), rel: rel ?? first, att };
   }
-  private followBusy = false; // snapshots are being sampled: props read as plainly following, so a snapshot never feeds on itself
-  private followSig(): string {
-    let h = 2166136261;
-    const mix = (v: number) => { h = Math.imul(h ^ (Math.round(v * 1e5) | 0), 16777619) >>> 0; };
-    const word = (s: string) => { for (let i = 0; i < s.length; i++) mix(s.charCodeAt(i)); };
-    for (const [n, ks] of this.boneKeys) { word(n); for (const k of ks) { mix(k.tick); mix(k.rot.x); mix(k.rot.y); mix(k.rot.z); mix(k.rot.w); mix(k.pos.x); mix(k.pos.y); mix(k.pos.z); mix(k.auto ? 1 : 0); mix(k.pole ? 1 : 0); mix(k.knee ?? 0); if (k.interp || k.easing || k.h) word(JSON.stringify(copyCurve(k))); } }
-    for (const [n, g] of this.grips) { word(n); mix(+g.follow.x); mix(+g.follow.y); mix(+g.follow.z); mix(+g.follow.rot); for (const k of g.keys) { mix(k.tick); mix(k.w); mix(k.pos.x); mix(k.pos.y); mix(k.pos.z); mix(k.rot.x); mix(k.rot.y); mix(k.rot.z); mix(k.rot.w); mix(k.fz ? 1 : 0); mix(k.st ? 1 : 0); } }
-    return `${this.rigs.bodyRig()?.root.uuid}|${this.editClipKey}|${this.lengthScale}|${this.clipEnd}|${this.freezeAt}|${h}`;
-  }
-  /** Sample, at each let-go and seated pick-up, where the prop was: what keeps it in place across every switch. */
-  private ensureFollowCache() {
-    if (this.followBusy || !this.editText) return;
-    const lanes = CharacterEngine.FOLLOW_DEFS.filter((d) => this.grips.get(d.prop)?.keys.length && this.bodyBones.has(d.prop) && this.bodyBones.has(d.hand));
-    if (!lanes.length) return;
-    const a = this.active, sig = this.followSig();
-    if (a.followCache?.sig === sig || ((this.drag || this.boneModal) && a.followCache)) return; // mid-gesture: re-posing other frames would fight the user's hands
-    const cache: FollowCache = { sig, rel: new Map(), att: new Map() };
-    a.followCache = cache;
-    const back = this.samplingState(), wasPlaying = this.playing;
+  private followBusy = false; // a capture is sampling other frames: props read as plainly following
+  /** Record, on the lane keys at `ticks`, where the prop is at that switch: a let-go keeps the clip-motion carry and the
+   *  survivor-relative spot, a seated pick-up its spot on the hand. Captured once, so later arm edits never drag a let-go prop along. */
+  private captureFollow(prop: string, ticks: Iterable<number>) {
+    const d = this.followDef(prop), g = this.grips.get(prop), only = new Set(ticks);
+    const pb = d && this.bodyBones.get(d.prop), hb = d && this.bodyBones.get(d.hand);
+    if (!d || !g || !pb || !hb || !only.size || !this.rigs.clip) return;
+    const back = this.samplingState(), wasPlaying = this.playing, sc = new THREE.Vector3();
     this.followBusy = true; this.playing = false;
-    const frames = (d: { prop: string; hand: string }) => {
-      const pb = this.bodyBones.get(d.prop)!, hb = this.bodyBones.get(d.hand)!, off = this.propClipRel.get(d.prop), base = this.boneBase.get(d.prop);
-      if (!off || !base || !pb.parent) return null;
-      return { follow: hb.matrixWorld.clone().multiply(off), parent: pb.parent.matrixWorld.clone(), K: new THREE.Matrix4().compose(base.pos, base.quat, ONE) };
-    };
     try {
-      for (const d of lanes) {
-        const ks = this.grips.get(d.prop)!.keys;
-        let seat: THREE.Matrix4 | null = null, snap: FollowSnap | null = null, fz = false;
-        for (let i = 0; i < ks.length; i++) {
-          const k = ks[i], p = i ? ks[i - 1] : null;
-          if (k.w < 0.5 && (!p || p.w >= 0.5)) {
-            const t = p ? p.tick : k.tick;
-            this.poseAtTick(t);
-            const f = frames(d); if (!f) continue;
-            if (seat) f.follow.multiply(seat);
-            snap = { F: f.parent.clone().invert().multiply(f.follow), K: f.K };
-            fz = !!k.fz;
-            cache.rel.set(`${d.prop}@${t}`, snap);
-          } else if (k.w >= 0.5 && p && p.w < 0.5) {
-            seat = null;
-            if (!k.st || !snap) continue;
-            this.poseAtTick(k.tick);
-            const f = frames(d); if (!f) continue;
-            const freeLocal = fz ? snap.F.clone() : snap.F.clone().multiply(snap.K.clone().invert()).multiply(f.K);
-            seat = f.follow.clone().invert().multiply(f.parent.clone().multiply(freeLocal));
-            cache.att.set(`${d.prop}@${k.tick}`, seat);
+      let lg: GripKey | null = null;
+      for (let i = 0; i < g.keys.length; i++) {
+        const k = g.keys[i], p = i ? g.keys[i - 1] : null;
+        const letGo = k.w < 0.5 && (!p || p.w >= 0.5), pickUp = k.w >= 0.5 && !!p && p.w < 0.5 && !!k.st;
+        if ((letGo || (pickUp && lg)) && only.has(k.tick)) {
+          this.poseAtTick(letGo && p ? p.tick : k.tick);
+          this.rigs.bodyRig()?.root.updateMatrixWorld(true);
+          const off = this.propClipRel.get(d.prop), base = this.boneBase.get(d.prop);
+          if (off && base && pb.parent) {
+            const follow = hb.matrixWorld.clone().multiply(off), parentInv = pb.parent.matrixWorld.clone().invert();
+            const seat = this.sampleFollow(d.prop, (letGo && p ? p.tick : k.tick) - 1).att;
+            if (letGo) {
+              if (seat) follow.multiply(new THREE.Matrix4().compose(seat.pos, seat.rot, ONE));
+              parentInv.clone().multiply(follow).multiply(new THREE.Matrix4().compose(base.pos, base.quat, ONE).invert()).decompose(k.pos, k.rot, sc);
+              k.wp = new THREE.Vector3(); k.wq = new THREE.Quaternion();
+              this.active.root.matrixWorld.clone().invert().multiply(follow).decompose(k.wp, k.wq, sc);
+            } else {
+              const free = pb.parent.matrixWorld.clone().multiply(this.freeLocal(lg!, parentInv, base));
+              follow.invert().multiply(free).decompose(k.pos, k.rot, sc);
+            }
           }
         }
+        if (letGo) lg = k;
       }
     } finally { this.followBusy = false; this.playing = wasPlaying; back(); }
+  }
+  /** The seated pick-ups after a let-go hold their spot relative to it, so they re-seat when it changes. */
+  private stayTicksAfter(prop: string, tick: number): number[] {
+    return (this.grips.get(prop)?.keys ?? []).filter((k) => k.st && k.w >= 0.5 && k.tick > tick).map((k) => k.tick);
   }
   private posePropFollow() {
     const root = this.rigs.bodyRig()?.root; if (!root) return;
@@ -5109,6 +5113,7 @@ export class CharacterEngine {
       }
       keep.sort((a, b) => a.tick - b.tick);
       if (keep.length) g.keys = keep; else this.grips.delete(d.hand);
+      if (keep.length && this.followDef(d.hand)) this.captureFollow(d.hand, [...out.filter((o) => o.bone === d.lane).map((o) => o.tick), ...this.stayTicksAfter(d.hand, -Infinity)]);
     }
     this.afterGripEdit(before);
     return { rest, out };
@@ -5413,10 +5418,15 @@ export class CharacterEngine {
     const scale = this.keyClipStep > 0 && step > 0 ? step / this.keyClipStep : 1;
     const dest = src.map((k) => ({ k, t: this.snapTick(Math.max(lo, Math.min(hi, atTick + (k.tick - minTick) * scale))) }));
     const bones = [...new Set(src.map((k) => k.bone))], before = this.snapshotEdits(bones), fresh = new Set(bones.filter((b) => !this.boneKeys.has(b)));
+    const firstDest = Math.min(...dest.map((d) => d.t)), lastDest = Math.max(...dest.map((d) => d.t));
+    let holdFrom = lo; // a bone keyed for the first time holds its clip pose up to the last frame anything was keyed on
+    for (const list of this.boneKeys.values()) for (const k of list) if (!k.auto && k.tick < firstDest && k.tick > holdFrom) holdFrom = k.tick;
+    const holds = holdFrom < firstDest ? bones.filter((b) => !(this.boneKeys.get(b) ?? []).some((k) => k.tick === holdFrom)).map((b) => ({ b, d: this.sampleBoneDelta(b, holdFrom) })) : []; // sampled before the paste lands, so up to holdFrom nothing moves
     const out: { bone: string; tick: number }[] = [];
     const put = (k: (typeof src)[number], t: number, rot: THREE.Quaternion, pos: THREE.Vector3) => {
       this.setKey(k.bone, t, rot, pos, true, !!k.auto, k.pole ? k.knee ?? 0 : undefined);
-      const pk = this.boneKeys.get(k.bone)?.find((x) => x.tick === t); if (pk) { delete pk.interp; delete pk.easing; delete pk.h; Object.assign(pk, copyCurve(k)); }
+      const pk = this.boneKeys.get(k.bone)?.find((x) => x.tick === t);
+      if (pk) { delete pk.interp; delete pk.easing; delete pk.h; if (k.interp) pk.interp = k.interp; if (k.easing) pk.easing = k.easing; } // handle offsets were measured on the source curve's values, so they would spike here
       out.push({ bone: k.bone, tick: t });
     };
     const held = (k: (typeof src)[number]) => !!k.inHand && this.propFollowOf(k.bone);
@@ -5437,7 +5447,8 @@ export class CharacterEngine {
         put(k, t, follow.quat.clone().invert().multiply(q), p.sub(follow.pos));
       }
     });
-    for (const b of fresh) if (this.boneKeys.has(b)) this.addEndpointAnchors(b, this.boneKeys.get(b)!.every((k) => k.auto)); // a first paste on a bone is a bump, not a whole-clip hold, like any first edit
+    for (const { b, d } of holds) this.setKey(b, holdFrom, d ? d.rot : new THREE.Quaternion(), d ? d.pos : new THREE.Vector3(), true, src.every((k) => k.bone !== b || !!k.auto));
+    for (const b of fresh) if (this.boneKeys.has(b)) this.addPasteAnchors(b, lastDest, this.boneKeys.get(b)!.every((k) => k.auto));
     if (this.editMode) this.applyBoneOverrides();
     this.onBoneEdit?.();
     this.pushBoneHistory(before, this.snapshotEdits(bones));
@@ -5762,6 +5773,7 @@ export class CharacterEngine {
     { bone: 'Bip01_Prop2', label: 'L prop', role: 'free' },
   ];
   private showPropNodes = false;                     // draggable prop nodes visible in the viewport (off by default)
+  private propPivotCentre = true;                    // R rotate on a prop node turns the held item about its centre, not the node
   // Finger bones (PZ hands: Finger0 = thumb, Finger1 = fingers). Off by default so they don't crowd the hands.
   private static readonly FINGER_HANDLES: { bone: string; label: string; role: 'aim' }[] = [
     { bone: 'Bip01_R_Finger0', label: 'R thumb', role: 'aim' },
@@ -5806,6 +5818,21 @@ export class CharacterEngine {
   }
   isPropBone(name: string): boolean { return CharacterEngine.PROP_BONES.some((p) => p.bone === name); }
   propNodesOn(): boolean { return this.showPropNodes; }
+  propPivotCentreOn(): boolean { return this.propPivotCentre; }
+  setPropPivotCentre(on: boolean) { this.propPivotCentre = on; }
+  /** The held item's centre in its prop node's own space, so an R rotate spins the item about its middle. */
+  private propPivotLocal(bone: THREE.Bone): THREE.Vector3 | null {
+    if (!this.propPivotCentre || !this.isPropBone(bone.name) || !this.gripItem({ prop: bone.name })) return null;
+    const ax = this.gripAxisWorld({ prop: bone.name }); if (!ax) return null; // also brings the bone's world matrix up to date
+    return bone.worldToLocal(ax.c.clone());
+  }
+  /** Slide a bone so its local point `local` sits back on `world` after it was rotated. */
+  private holdPivot(bone: THREE.Bone, local: THREE.Vector3, world: THREE.Vector3) {
+    const drift = world.clone().sub(bone.localToWorld(local.clone()));
+    const target = bone.getWorldPosition(new THREE.Vector3()).add(drift);
+    bone.position.copy(bone.parent ? bone.parent.worldToLocal(target) : target);
+    bone.updateMatrixWorld(true);
+  }
   setPropNodes(on: boolean) { this.showPropNodes = on; if (this.editMode && this.boneOverlay) { this.setupOverlay(false); this.setupOverlay(true); } this.onBoneEdit?.(); }
   fingerNodesOn(): boolean { return this.showFingerNodes; }
   setFingerNodes(on: boolean) { this.showFingerNodes = on; if (this.editMode && this.boneOverlay) { this.setupOverlay(false); this.setupOverlay(true); } this.onBoneEdit?.(); }
@@ -5842,6 +5869,7 @@ export class CharacterEngine {
     const lag = Math.max(lo, this.snapTick(tick - Math.max(1, this.followBlend) * this.frameStepTicks()));
     if (lag < tick && !g.keys.some((k) => k.tick > lag && k.tick < tick)) this.putGripKey(g, lag, 1, zero, id, { st: g.keys.find((k) => k.tick === lag)?.st });
     this.putGripKey(g, tick, 0, zero, id, { fz: freeze });
+    this.captureFollow(d.prop, [tick, ...this.stayTicksAfter(d.prop, tick)]);
     this.afterGripEdit(before);
     return true;
   }
@@ -5853,6 +5881,7 @@ export class CharacterEngine {
     const lead = Math.max(lo, this.snapTick(tick - Math.max(1, this.followBlend) * this.frameStepTicks()));
     if (lead < tick && !g.keys.some((k) => k.tick > lead && k.tick < tick)) this.putGripKey(g, lead, 0, zero, id, { fz: g.keys.find((k) => k.tick === lead)?.fz });
     this.putGripKey(g, tick, 1, zero, id, { st: this.followBlend === 0 });
+    if (this.followBlend === 0) this.captureFollow(d.prop, [tick]);
     this.afterGripEdit(before);
     return true;
   }
@@ -5864,6 +5893,7 @@ export class CharacterEngine {
     const k = this.letGoKey(prop, tick); if (!k || !!k.fz === freeze) return;
     const before = this.cloneGrips(this.grips);
     if (freeze) k.fz = true; else delete k.fz;
+    this.captureFollow(prop, this.stayTicksAfter(prop, k.tick));
     this.afterGripEdit(before);
   }
   removeFollowLane(prop: string) {
@@ -5887,7 +5917,7 @@ export class CharacterEngine {
   private followDef(name: string) { return CharacterEngine.FOLLOW_DEFS.find((d) => d.prop === name || d.lane === name) ?? null; }
   private cloneGrips(m: Map<string, GripTrack>): Map<string, GripTrack> {
     const out = new Map<string, GripTrack>();
-    for (const [h, g] of m) out.set(h, { follow: { ...g.follow }, keys: g.keys.map((k) => ({ tick: k.tick, w: k.w, pos: k.pos.clone(), rot: k.rot.clone(), ...(k.fz ? { fz: true as const } : {}), ...(k.st ? { st: true as const } : {}) })) });
+    for (const [h, g] of m) out.set(h, { follow: { ...g.follow }, keys: g.keys.map((k) => ({ tick: k.tick, w: k.w, pos: k.pos.clone(), rot: k.rot.clone(), ...(k.fz ? { fz: true as const } : {}), ...(k.st ? { st: true as const } : {}), ...(k.wp && k.wq ? { wp: k.wp.clone(), wq: k.wq.clone() } : {}) })) });
     return out;
   }
   private sameGrips(a: Map<string, GripTrack> | undefined, b: Map<string, GripTrack> | undefined): boolean {
@@ -5896,19 +5926,19 @@ export class CharacterEngine {
     for (const [h, g] of x) {
       const o = y.get(h); if (!o || o.keys.length !== g.keys.length) return false;
       if (o.follow.x !== g.follow.x || o.follow.y !== g.follow.y || o.follow.z !== g.follow.z || o.follow.rot !== g.follow.rot) return false;
-      for (let i = 0; i < g.keys.length; i++) { const p = g.keys[i], q = o.keys[i]; if (p.tick !== q.tick || p.w !== q.w || !p.pos.equals(q.pos) || !p.rot.equals(q.rot) || !!p.fz !== !!q.fz || !!p.st !== !!q.st) return false; }
+      for (let i = 0; i < g.keys.length; i++) { const p = g.keys[i], q = o.keys[i]; if (p.tick !== q.tick || p.w !== q.w || !p.pos.equals(q.pos) || !p.rot.equals(q.rot) || !!p.fz !== !!q.fz || !!p.st !== !!q.st || !!p.wp !== !!q.wp || (p.wp && !p.wp.equals(q.wp!)) || (p.wq && !p.wq.equals(q.wq!))) return false; }
     }
     return true;
   }
   private serGrips(m: Map<string, GripTrack>): SerGrip[] {
-    return [...m].map(([hand, g]) => ({ hand, f: [+g.follow.x, +g.follow.y, +g.follow.z, +g.follow.rot], keys: g.keys.map((k) => ({ t: k.tick, w: k.w, p: [k.pos.x, k.pos.y, k.pos.z], q: [k.rot.w, k.rot.x, k.rot.y, k.rot.z], ...(k.fz ? { fz: 1 as const } : {}), ...(k.st ? { st: 1 as const } : {}) })) }));
+    return [...m].map(([hand, g]) => ({ hand, f: [+g.follow.x, +g.follow.y, +g.follow.z, +g.follow.rot], keys: g.keys.map((k) => ({ t: k.tick, w: k.w, p: [k.pos.x, k.pos.y, k.pos.z], q: [k.rot.w, k.rot.x, k.rot.y, k.rot.z], ...(k.fz ? { fz: 1 as const } : {}), ...(k.st ? { st: 1 as const } : {}), ...(k.wp && k.wq ? { wp: [k.wp.x, k.wp.y, k.wp.z] as [number, number, number], wq: [k.wq.w, k.wq.x, k.wq.y, k.wq.z] as [number, number, number, number] } : {}) })) }));
   }
   private desGrips(s?: SerGrip[]): Map<string, GripTrack> {
     const m = new Map<string, GripTrack>();
     for (const g of s ?? []) {
       if ((!this.gripDef(g.hand) && !this.followDef(g.hand)) || !g.keys?.length) continue;
       const f = g.f ?? [1, 1, 1, 1];
-      m.set(g.hand, { follow: { x: !!f[0], y: !!f[1], z: !!f[2], rot: !!f[3] }, keys: g.keys.map((k) => ({ tick: k.t, w: k.w, pos: new THREE.Vector3(k.p[0], k.p[1], k.p[2]), rot: new THREE.Quaternion(k.q[1], k.q[2], k.q[3], k.q[0]), ...(k.fz ? { fz: true as const } : {}), ...(k.st ? { st: true as const } : {}) })).sort((a, b) => a.tick - b.tick) });
+      m.set(g.hand, { follow: { x: !!f[0], y: !!f[1], z: !!f[2], rot: !!f[3] }, keys: g.keys.map((k) => ({ tick: k.t, w: k.w, pos: new THREE.Vector3(k.p[0], k.p[1], k.p[2]), rot: new THREE.Quaternion(k.q[1], k.q[2], k.q[3], k.q[0]), ...(k.fz ? { fz: true as const } : {}), ...(k.st ? { st: true as const } : {}), ...(k.wp && k.wq ? { wp: new THREE.Vector3(k.wp[0], k.wp[1], k.wp[2]), wq: new THREE.Quaternion(k.wq[1], k.wq[2], k.wq[3], k.wq[0]) } : {}) })).sort((a, b) => a.tick - b.tick) });
     }
     return m;
   }
@@ -6599,10 +6629,10 @@ export class CharacterEngine {
     this.emitTwist(bone);
   }
   /** Push the grabbed bone's rotate gizmo (screen center + the axle's projected direction and camera-facing tilt) to the UI. */
-  private emitTwist(bone: THREE.Bone | undefined) {
+  private emitTwist(bone: THREE.Bone | undefined, at?: THREE.Vector3) {
     if (!this.onTwist || !bone) return;
     bone.updateWorldMatrix(true, false);
-    const world = bone.getWorldPosition(new THREE.Vector3());
+    const world = at ? at.clone() : bone.getWorldPosition(new THREE.Vector3());
     const ndc = world.clone().project(this.camera);
     const vr = this.viewRectCss(); // map to the rendered (letterboxed) rect, so the gizmo sits on the node
     const modal = this.boneModal?.mode === 'rotate' ? this.boneModal : null; // a G/R rotate modal spins about WORLD axes; the scroll-rotate about the bone's LOCAL axes
