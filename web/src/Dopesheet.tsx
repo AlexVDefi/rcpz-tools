@@ -76,6 +76,16 @@ function SecHead({ h, label, open, onClick, extra }: { h: number; label: string;
 }
 const IcoLoop = () => ico(<><path d="M3.5 7.2 V6.4 A2.7 2.7 0 0 1 6.2 3.7 H10.6" /><path d="M9 2.2 L11 3.7 L9 5.2" /><path d="M12.5 8.8 V9.6 A2.7 2.7 0 0 1 9.8 12.3 H5.4" /><path d="M7 10.8 L5 12.3 L7 13.8" /></>);
 
+/** A lane of named events placed as fractions of the clip, e.g. a linked app's markers. */
+export type EventLane = {
+  label: string;
+  items: { label: string; title: string; timePc: number }[];
+  palette: { group: string; label: string }[];
+  onAdd: (paletteIndex: number, timePc: number) => void;
+  onMove: (index: number, timePc: number) => void;
+  onRemove: (index: number) => void;
+};
+
 type DopesheetProps = {
   engine: CharacterEngine;
   boneTick: number;                                             // parent bumps this to force a re-read of engine values
@@ -91,9 +101,14 @@ type DopesheetProps = {
   speed: number; onSpeed: (s: number) => void;
   isMobile?: boolean;                                           // wrap the toolbar + drop the growing spacers on a narrow screen
   onClose?: () => void;                                         // present when the sheet is open outside pose editing
+  events?: EventLane | null;
 };
 
-export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbingRef, playheadRef, trackGeomRef, onToast, playing, onTogglePlay, onReplay, loop, onToggleLoop, speed, onSpeed, isMobile, onClose }: DopesheetProps) {
+export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbingRef, playheadRef, trackGeomRef, onToast, playing, onTogglePlay, onReplay, loop, onToggleLoop, speed, onSpeed, isMobile, onClose, events = null }: DopesheetProps) {
+  const [evOpen, setEvOpen] = useState(true);
+  const [evSel, setEvSel] = useState<number | null>(null);
+  const [evDrag, setEvDrag] = useState<{ i: number; tp: number; moved: boolean } | null>(null);
+  const [evMenu, setEvMenu] = useState(false);
   const [zoom, setZoom] = useState(1);            // horizontal zoom (1 = fit)
   const [mode, setMode] = useState<'dope' | 'graph'>(() => { try { return localStorage.getItem('pz-ds-mode') === 'graph' ? 'graph' : 'dope'; } catch { return 'dope'; } });
   const hoverRef = useRef(false);
@@ -217,7 +232,8 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const HEAD = 19, LANE = 15, SUM = 15, SECH = 14;  // ruler header, lane, summary and section-header heights (px)
   const sceneRows = sections.scene ? 0 : sceneLanes.length;
   const sceneBlockH = SECH + sceneRows * LANE;      // the SCENE section, pinned above the scrolling bone lanes
-  const bonesTop = sceneBlockH + SECH;
+  const EVL = 20, evBlockH = events ? SECH + (evOpen ? EVL : 0) : 0;
+  const bonesTop = sceneBlockH + evBlockH + SECH;
   const sceneLaneTop = (i: number) => HEAD + SECH + i * LANE;
   const laneTop = (ti: number) => HEAD + bonesTop + SUM + ti * LANE; // y of bone lane `ti` inside the ruler
   const summaryTicks = [...new Set(tl.tracks.flatMap((t) => t.keys))].sort((a, b) => a - b);
@@ -254,9 +270,23 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
     if (next.size) { setKeySel(next); bump(); }
     setKeyDrag(null);
   };
+  const evSpan = Math.max(1, hi - lo);
+  const evX = (tp: number) => xOfTick(lo + Math.max(0, Math.min(1, tp)) * evSpan);
+  const evTpAt = (clientX: number) => Math.round(Math.max(0, Math.min(1, (snap(fToTick(fracAt(clientX) * SF)) - lo) / evSpan)) * 10000) / 10000;
+  useEffect(() => {
+    if (evSel == null || !events) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      e.preventDefault(); events.onRemove(evSel); setEvSel(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [evSel, events]);
   const endTickFromX = (clientX: number) => { const t = fToTick(fracAtFree(clientX) * SF); const g = frameStep > 0 ? lo + Math.round((t - lo) / frameStep) * frameStep : Math.round(t); return Math.round(Math.max(lo + frameStep * 1.5, g)); }; // cursor -> clip end tick (unclamped, so dragging right extends)
   return (
-    <div ref={rootRef} style={{ padding: '8px 10px 9px', borderBottom: '1px solid rgba(255,255,255,.07)', userSelect: 'none', WebkitUserSelect: 'none' }} onPointerEnter={() => { hoverRef.current = true; }} onPointerLeave={() => { hoverRef.current = false; }}>
+    <div ref={rootRef} style={{ position: 'relative', padding: '8px 10px 9px', borderBottom: '1px solid rgba(255,255,255,.07)', userSelect: 'none', WebkitUserSelect: 'none' }} onPointerEnter={() => { hoverRef.current = true; }} onPointerLeave={() => { hoverRef.current = false; }}>
       <style>{`
         .ds-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.15em;color:var(--muted)}
         .ds-chip{font-size:9.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;font-family:${mono};padding:2px 7px;border:1px solid rgba(255,255,255,.1);border-radius:20px}
@@ -426,6 +456,23 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           <button type="button" className="ds-ico" title="Clear selection" onClick={() => setKeySel(new Set())}><IcoClose /></button>
         </div>
       )}
+      {events && evMenu && (
+        <div onPointerDown={(e) => e.stopPropagation()} style={{ position: 'absolute', left: 10, bottom: '100%', marginBottom: 6, zIndex: 20, minWidth: 240, maxHeight: 340, overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: 6, boxShadow: '0 8px 24px #0009' }}>
+          <div style={{ display: 'flex', alignItems: 'center', padding: '2px 6px 6px' }}>
+            <span style={{ flex: 1, fontSize: 11, color: 'var(--muted)' }}>Add at the playhead</span>
+            <button type="button" className="ds-ico" title="Close" onClick={() => setEvMenu(false)}><IcoClose /></button>
+          </div>
+          {[...new Set(events.palette.map((m) => m.group))].map((g) => (
+            <div key={g} style={{ marginBottom: 4 }}>
+              <div className="ds-lbl" style={{ padding: '4px 6px' }}>{g}</div>
+              {events.palette.map((m, i) => m.group !== g ? null : (
+                <button key={i} type="button" className="secondary" onClick={() => { events.onAdd(i, eng.playheadFrac()); setEvMenu(false); }}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', padding: '4px 8px', fontSize: 12, border: 'none', background: 'transparent' }}>{m.label}</button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
       {mode === 'graph' ? (
         <GraphEditor engine={eng} boneTick={boneTick} bump={bump} keySel={keySel} setKeySel={setKeySel} height={Math.min(Math.max(150, lanesH), Math.round(window.innerHeight * 0.4))} isMobile={isMobile} onToggleMode={toggleMode} />
       ) : (
@@ -439,6 +486,12 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
             <div key={L.kind + L.id} title={`${L.label}${L.follow ? ' (follows another)' : ''}`}
               style={{ height: LANE, fontSize: 10.5, color: L.hidden ? 'rgba(255,255,255,.28)' : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{L.label}</div>
           ))}
+          {events && (<>
+            <SecHead h={SECH} label={events.label} open={evOpen} onClick={() => setEvOpen((v) => !v)}
+              extra={<span role="button" title="Add an event at the playhead" onClick={(e) => { e.stopPropagation(); setEvMenu((m) => !m); }}
+                style={{ marginLeft: 6, padding: '0 5px', borderRadius: 999, letterSpacing: 0, border: '1px solid var(--line)', color: 'var(--text)' }}>+</span>} />
+            {evOpen && <div style={{ height: EVL }} />}
+          </>)}
           <SecHead h={SECH} label={`Bones${tl.frameCount ? ` (${tl.frameCount} fr)` : ''}`} open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
           {summaryTicks.length > 0 && <div title="Summary - every frame that has any keyframe" style={{ height: SUM, fontSize: 10, fontWeight: 600, letterSpacing: '.03em', color: 'var(--muted)', lineHeight: `${SUM}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isMobile ? 'all' : 'summary'}</div>}
           <div ref={gutterVpRef} style={{ height: sections.bones ? 0 : lanesShown, overflowY: 'hidden', paddingBottom: sections.bones ? 0 : 2 }}>
@@ -464,7 +517,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               if (boxRef.current) {
                 const r = rulerRef.current!.getBoundingClientRect(), x1 = e.clientX - r.left, y1 = e.clientY - r.top;
                 const minX = Math.min(boxRef.current.x0, x1), maxX = Math.max(boxRef.current.x0, x1), minY = Math.min(boxRef.current.y0, y1), maxY = Math.max(boxRef.current.y0, y1);
-                if (maxX - minX < 3 && maxY - minY < 3) { if (!e.shiftKey) setKeySel(new Set()); } // a click on empty space clears the selection
+                if (maxX - minX < 3 && maxY - minY < 3) { if (!e.shiftKey) setKeySel(new Set()); setEvSel(null); } // a click on empty space clears the selection
                 else {
                   const picked = new Set<string>();
                   const sumTop = HEAD + bonesTop;
@@ -539,6 +592,28 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                   {L.follow && !L.keys.length && <span style={{ position: 'absolute', left: PAD + 4, top: 1, fontSize: 9.5, color: 'rgba(255,255,255,.3)', pointerEvents: 'none' }}>follows {'\u2192'}</span>}
                 </div>
               ))}
+              {events && (<>
+                <div style={{ height: SECH }} />
+                {evOpen && (
+                  <div style={{ height: EVL, position: 'relative', background: 'rgba(255,176,52,.05)' }}>
+                    {events.items.map((it, i) => {
+                      const tp = evDrag && evDrag.i === i ? evDrag.tp : it.timePc, on = evSel === i;
+                      return (
+                        <div key={i} title={`${it.title}. Drag to move, right-click to remove`}
+                          onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); setEvSel(i); setEvDrag({ i, tp: it.timePc, moved: false }); }}
+                          onPointerMove={(e) => { if (!evDrag || evDrag.i !== i || !(e.buttons & 1)) return; setEvDrag({ i, tp: evTpAt(e.clientX), moved: true }); }}
+                          onPointerUp={(e) => { e.stopPropagation(); const d = evDrag; setEvDrag(null); if (d && d.i === i && d.moved && d.tp !== it.timePc) events.onMove(i, d.tp); }}
+                          onPointerCancel={() => setEvDrag(null)}
+                          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); events.onRemove(i); setEvSel(null); }}
+                          style={{ position: 'absolute', left: `${evX(tp)}px`, top: 2, height: EVL - 4, maxWidth: 150, display: 'flex', alignItems: 'center', gap: 4, paddingRight: 6, borderLeft: `2px solid ${on ? '#ffd23f' : '#ffb034'}`, background: on ? 'rgba(255,210,63,.22)' : 'rgba(255,176,52,.16)', borderRadius: '0 4px 4px 0', fontSize: 9.5, lineHeight: 1, color: on ? '#fff' : 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'grab', zIndex: on ? 3 : 2, touchAction: 'none' }}>
+                          <span style={{ paddingLeft: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.label}</span>
+                        </div>
+                      );
+                    })}
+                    {!events.items.length && <span style={{ position: 'absolute', left: PAD + 4, top: 4, fontSize: 9.5, color: 'rgba(255,255,255,.3)', pointerEvents: 'none', whiteSpace: 'nowrap' }}>none yet: + adds one at the playhead</span>}
+                  </div>
+                )}
+              </>)}
               <div style={{ height: SECH }} />
               {sections.bones ? null : summaryTicks.length > 0 && (
                 <div style={{ height: SUM, position: 'relative', background: 'rgba(255,255,255,.05)' }}>

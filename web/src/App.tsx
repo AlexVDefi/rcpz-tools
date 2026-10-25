@@ -7,6 +7,9 @@ import { discoverWorkshopMods, modSources, type DiscoveredMod } from './platform
 import { idbCache, hasPermission, requestPermission, storageUsage } from './platform/idb';
 import { pickDirectory, saveDir, loadDir, fileAccessSupported, isDesktop } from './platform/platform';
 import { converter } from './render/converter';
+import { useGunworksLink } from './link/session';
+import { createMemorySource } from './link/memory-source';
+import type { AssetSource } from './platform/fsa-source';
 import { CharacterViewer } from './CharacterViewer';
 import { SharedGallery } from './SharedGallery';
 import { ModderDashboard } from './ModderDashboard';
@@ -162,6 +165,8 @@ export function App() {
   const relayerTimer = useRef<number | null>(null); // debounce timer for mod-toggle re-layers
   const pendingLayer = useRef<{ community: HostedMod[]; local: DiscoveredMod[] } | null>(null); // latest desired layer, applied when the debounce fires
   const hostedSourceCache = useRef(new Map<string, Awaited<ReturnType<typeof loadHostedSource>>>()); // immutable hosted bundles (vanilla + community) reused across re-layers, so toggling never re-fetches them
+  const linkSources = useRef<AssetSource[]>([]); // a Gunworks Studio session's files, layered over everything else
+  const lastHosted = useRef<{ baseUrl: string; community: HostedMod[]; local: DiscoveredMod[] } | null>(null);
   const scanCache = useRef(new Map<string, unknown>()); // per-source scan results reused across rebuilds (hosted AND local), so toggling a mod only reads the newly-enabled source from disk
   const pendingLocalActive = useRef<DiscoveredMod[] | null>(null); // latest desired local mod set, applied when the debounce fires
   // `quiet` re-scans with just a small spinner (used when auto-syncing a mod toggle); a full rebuild shows
@@ -178,7 +183,7 @@ export function App() {
     setError(''); setScanHosted(false); setPendingLocal(false);
     const t0 = performance.now();
     try {
-      const sources = [...modSources(active), createFsaAssetSource(installH, { id: 'install', isMod: false })];
+      const sources = [...linkSources.current, ...modSources(active), createFsaAssetSource(installH, { id: 'install', isMod: false })];
       const idx = await buildAssetIndex(sources, { cache: scanCache.current, onProgress: (p: Scan) => setScan(p) });
       const clothing = listClothing(idx);
       const { hair, beards } = listHair(idx);
@@ -224,6 +229,7 @@ export function App() {
       if (fadeTimer.current) { clearTimeout(fadeTimer.current); fadeTimer.current = null; } setPhase('scanning'); setOverlay('in');
     }
     setError(''); setScanHosted(true); setPendingLocal(false);
+    lastHosted.current = { baseUrl, community: communityMods, local: localModList };
     const t0 = performance.now();
     try {
       const cache = hostedSourceCache.current;
@@ -240,7 +246,7 @@ export function App() {
         catch { /* a mod bundle that fails to load is skipped, not fatal */ }
       }
       const localSources = modSources(localModList); // FSA sources over the user's installed mods
-      const idx = await buildAssetIndex([...localSources, ...communitySources, vanilla], { cache: scanCache.current, ...(quiet ? {} : { onProgress: (p: Scan) => setScan(p) }) });
+      const idx = await buildAssetIndex([...linkSources.current, ...localSources, ...communitySources, vanilla], { cache: scanCache.current, ...(quiet ? {} : { onProgress: (p: Scan) => setScan(p) }) });
       const clothing = listClothing(idx);
       const { hair, beards } = listHair(idx);
       setCounts({
@@ -403,6 +409,26 @@ export function App() {
       }
     })();
   }, [rebuild, useHosted]);
+
+  // A Gunworks session's gun, clips and models join the index as one more mod, on top of the rest.
+  const gunworks = useGunworksLink();
+  const [linkIndexed, setLinkIndexed] = useState<string | null>(null);
+  const linkKey = gunworks.job ? `${gunworks.job.id}#${gunworks.job.revision}` : null;
+  const linkFilesSig = useRef<string | null>(null);
+  useEffect(() => { if (gunworks.job) setView('character'); }, [gunworks.job]);
+  useEffect(() => {
+    const job = gunworks.job;
+    if (!job || !linkKey || phase !== 'ready' || !assetSource || linkIndexed === linkKey) return;
+    const sig = job.files.map((f) => `${f.path}:${f.bytes.length}:${f.bytes.reduce((h, b) => (h * 31 + b) | 0, 0)}`).join('|');
+    if (sig === linkFilesSig.current) { setLinkIndexed(linkKey); return; } // same files: a rebuild would only reload the body and drop what it holds
+    linkFilesSig.current = sig;
+    linkSources.current = [createMemorySource(job.files, { id: `gunworks:${linkKey}`, modName: `Gunworks: ${job.pack.name}` })];
+    void (async () => {
+      if (assetSource === 'local' && installHandle) await rebuild(installHandle, activeMods, true);
+      else if (assetSource === 'hosted' && lastHosted.current) await rebuildHosted(lastHosted.current.baseUrl, lastHosted.current.community, lastHosted.current.local, true);
+      setLinkIndexed(linkKey);
+    })();
+  }, [gunworks.job, linkKey, phase, assetSource, installHandle, activeMods, rebuild, rebuildHosted, linkIndexed]);
 
   const pickInstall = useCallback(async () => {
     try {
@@ -745,6 +771,7 @@ export function App() {
 
       {index != null && view === 'character' && ctx && (
         <div style={{ marginTop: pro ? 0 : 12 }}><CharacterViewer proMode={pro} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} onCharacterName={setCharName} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
+          gunworks={gunworks} gunworksReady={!!linkKey && linkIndexed === linkKey}
           projectsOpen={projectsOpen} onProjectsClose={() => setProjectsOpen(false)} onProjectInfo={setProjectInfo} /></div>
       )}
 

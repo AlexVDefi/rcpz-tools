@@ -19,6 +19,8 @@ type Props = {
   project: AnimProjectApi;             // save / load / autosave of every clip's edits
   bump: () => void;
   toast: (msg: string) => void;
+  /** Starts the list filtered, e.g. to the clips of a Gunworks grip session. */
+  initialQuery?: string;
 };
 
 const ROW_H = 34;
@@ -41,9 +43,9 @@ function nameTokens(name: string): string[] {
 /** Browse every animation, hop between them, and bulk-paste the copied node edits onto a chosen set.
  *  Deliberately one surface: picking which animations to paste onto is the same act as finding the
  *  animation you want to look at, and doing both in one list means you can check the result in place. */
-export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen, onClose, project, bump, toast }: Props) {
+export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen, onClose, project, bump, toast, initialQuery }: Props) {
   void boneTick; // bumped on every edit: re-reads the engine's clipboard / badge / undo state below
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialQuery ?? '');
   const [facet, setFacet] = useState('');
   const [source, setSource] = useState('');
   const [editedOnly, setEditedOnly] = useState(false);

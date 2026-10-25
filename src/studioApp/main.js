@@ -11,6 +11,21 @@ const path = require('path');
 const INDEX = path.join(__dirname, '..', '..', 'web', 'dist-desktop', 'index.html');
 let mainWin = null;
 
+// Gunworks Studio opens a session with a pz-survivor-studio:// link; one window takes every link.
+const LINK_SCHEME = 'pz-survivor-studio';
+const linkIn = (argv) => argv.find((a) => typeof a === 'string' && a.startsWith(LINK_SCHEME + '://')) || null;
+let pendingLink = linkIn(process.argv);
+if (process.defaultApp) app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [app.getAppPath()]);
+else app.setAsDefaultProtocolClient(LINK_SCHEME);
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', (_e, argv) => {
+  const url = linkIn(argv);
+  if (!mainWin) { if (url) pendingLink = url; return; }
+  if (mainWin.isMinimized()) mainWin.restore();
+  mainWin.focus();
+  if (url) mainWin.webContents.send('gwlink:open', url);
+});
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1360, height: 900, minWidth: 900, minHeight: 600,
@@ -58,6 +73,7 @@ app.whenReady().then(() => {
     const res = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Choose a folder' });
     return res.canceled || !res.filePaths.length ? null : res.filePaths[0];
   });
+  ipcMain.handle('gwlink:pending', () => { const url = pendingLink; pendingLink = null; return url; });
   buildMenu();
   mainWin = createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) mainWin = createWindow(); });

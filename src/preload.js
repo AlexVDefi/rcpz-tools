@@ -38,6 +38,14 @@ const readRange = async (p, offset, length) => {
 // Write one file (the animation editor saving an edited .x into a mod folder). Returns the path.
 const writeFile = async (p, bytes) => { await fs.writeFile(p, Buffer.from(bytes)); return p; };
 
+// The folder Gunworks Studio and this app share for a session, and the links that open one.
+const linkDir = path.join(process.env.APPDATA || path.join(require('os').homedir(), '.config'), 'rcpz-link');
+contextBridge.exposeInMainWorld('pzLink', {
+  dir: linkDir,
+  pending: () => ipcRenderer.invoke('gwlink:pending'),
+  onOpen: (cb) => { const h = (_e, url) => cb(url); ipcRenderer.on('gwlink:open', h); return () => ipcRenderer.removeListener('gwlink:open', h); },
+});
+
 contextBridge.exposeInMainWorld('pzDesktop', {
   pickDirectory: (id) => ipcRenderer.invoke('pzdesktop:pick', id), // native folder dialog (main process)
   readDir,

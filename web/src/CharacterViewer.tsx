@@ -19,6 +19,12 @@ import { AnimExportModal } from './AnimExportModal';
 import { WorklistModal } from './WorklistModal';
 import { STATUS_COLOR, STATUS_LABEL, STATUS_MARK, nextStatus, worklistProgress } from './anim-worklist';
 import { useAnimProject, type AnimProjectApi } from './useAnimProject';
+import { GunworksBar, type BarClip } from './link/GunworksBar';
+import { eventLabel, gunStateAt } from './link/gun-events';
+import type { LinkEvent } from './link/contract';
+import type { GunworksLink } from './link/session';
+import type { LinkResultClip } from './link/contract';
+import { xLengthSeconds } from './link/memory-source';
 import { PROJECT_KIND, workspaceFingerprint, projectLibrary, projectStats, newProjectId, readCurrentProject, readExportNaming, writeCurrentProject, writeExportNaming, type CurrentProject, type ProjectFile, type ProjectRecord } from './projects';
 import { ProjectsModal, type ProjectInfo } from './ProjectsModal';
 import { listAnimals, listAnimalTextures, animalTextures, animalIdleClip, resolveAnimal } from '@shared/animals.js';
@@ -270,7 +276,7 @@ function RestartIcon({ size = 16 }: { size?: number }) {
   return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>;
 }
 
-export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onProjectInfo }: { ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
+export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onProjectInfo, gunworks = null, gunworksReady = false }: { gunworks?: GunworksLink | null; gunworksReady?: boolean; ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
   const isMobile = useIsMobile();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<CharacterEngine | null>(null);
@@ -902,7 +908,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   useEffect(() => {
     const eng = new CharacterEngine(canvasRef.current!, ctx);
     eng.onClipName = setNowPlaying;
-    eng.onFrame = (t, dur) => { const frac = dur ? Math.min(t, dur) / dur : 0; const el = scrubRef.current; if (el && !scrubbingRef.current) el.value = String(frac * 1000); };
+    eng.onFrame = (t, dur) => { const frac = dur ? Math.min(t, dur) / dur : 0; const el = scrubRef.current; if (el && !scrubbingRef.current) el.value = String(frac * 1000); const pf = gwPreview.current ? eng.playheadFrac() : 0; gwFrac.current = pf; gwPreview.current?.(pf); }; // events sit on the edit timeline, which retime, trim and freeze all move away from the base clip's clock
     eng.onSceneFrame = (frame, total) => { const ph = playheadRef.current; if (!ph) return; const g = trackGeomRef.current; ph.style.left = `${g.pad + Math.max(0, Math.min(1, frame / Math.max(1, total))) * g.usable}px`; };
     eng.onPlaying = setPlaying; // a one-shot clip finishing flips the play/pause button back to play
     eng.onCamMode = setCamMode; // keep the Scene-tab toggle in sync with auto-switches
@@ -934,6 +940,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     eng.setPropMode(true); // prop clicks enabled on every tab (the engine yields to an active tile brush)
     eng.tileDepth = (name) => tileLib.depthTexture(name);
     engineRef.current = eng;
+    if (import.meta.env.DEV) (window as { __survivorEngine?: unknown }).__survivorEngine = eng; // lets a test measure the running app
     eng.refreshActors();
     const applyEngineSettings = (st: Settings) => { eng.setCameraControls(st.camera); eng.setNodeStyle({ scale: st.nodes.scale, opacity: st.nodes.opacity, selectedOpacity: st.nodes.selectedOpacity, colors: Object.fromEntries(Object.entries(st.nodes.colors).map(([k, v]) => [k, hexToInt(v)])) }); };
     applyEngineSettings(getSettings());
@@ -1737,6 +1744,160 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       }],
     },
   }, null);
+  // ---- a Gunworks Studio session: its own project, one survivor holding the gun, the steps as a worklist ----
+  const gwJob = gunworks?.job ?? null;
+  const gwOpened = useRef<string | null>(null);
+  const [gwBusy, setGwBusy] = useState<string | null>(null);
+  const [, setGwTick] = useState(0); // re-reads the bar's step status after an edit or a send
+  const [gwEvents, setGwEvents] = useState<Record<string, LinkEvent[]>>({});
+  const gwFrac = useRef(0);
+  const [gwLoaded, setGwLoaded] = useState<string | null>(null); // nothing is stored for a session until it has been read back
+  const gwPreview = useRef<((t: number) => void) | null>(null);
+  const gwLocalKey = (job: NonNullable<typeof gwJob>) => `gw-session:${job.id}`;
+  // Work not yet sent back, kept per session so a reload of this tab never throws it away.
+  const gwLocal = (job: NonNullable<typeof gwJob>): { basedOn: number; anim: AnimProject; events: Record<string, LinkEvent[]> } | null => {
+    try { const v = JSON.parse(localStorage.getItem(gwLocalKey(job)) || 'null'); return v && v.basedOn === job.revision ? v : null; } catch { return null; }
+  };
+  const clipByRel = (rel: string) => clips.find((c) => c.rel.toLowerCase() === rel.toLowerCase());
+  const gwSessionAnim = (job: NonNullable<typeof gwJob>): AnimProject => {
+    const prev = job.state && typeof job.state === 'object' && Array.isArray((job.state as AnimProject).clips) ? job.state as AnimProject : null;
+    const status = new Map((prev?.worklist?.items ?? []).map((i) => [i.name, i.status]));
+    return {
+      version: 1, clips: prev?.clips ?? [], setDeltas: prev?.setDeltas ?? [],
+      worklist: { name: job.title, items: job.clips.map((c) => ({ name: c.animName, group: c.group, status: c.done ? 'done' : status.get(c.animName) ?? 'todo' })) },
+    };
+  };
+  const openGunworksSession = async (job: NonNullable<typeof gwJob>) => {
+    for (let i = 0; i < 400 && !sceneRestoredRef.current; i++) await settle(); // the boot restore of the autosaved scene would land on top of the session
+    await sceneLoadRef.current;
+    const first = clipByRel(job.clips[0].base);
+    if (!first || !heldByName.has(job.gun.held)) { setNowPlaying('Gunworks session: the gun or its clips did not load. Send it again from Gunworks Studio.'); return; }
+    if (projectDirty) await saveProject(currentProject ? undefined : `Before Gunworks ${new Date().toLocaleString()}`);
+    const now = Date.now(), id = `gw:${job.id}`;
+    const prev = await projectLibrary.get(id).catch(() => undefined);
+    const data: ProjectFile = {
+      kind: PROJECT_KIND, version: 1, name: `Gunworks · ${job.title}`, savedAt: now, savedAnimations: prev?.data.savedAnimations ?? {},
+      scene: {
+        version: 2, props: [], tiles: [], scene: { ...SCENE_DEFAULT, light: { ...LIGHT_DEFAULT } }, timeline: { fps: 30, frames: null },
+        characters: [{
+          name: 'Survivor 1', gender: 'male', skin: (SKIN_TONES as Record<string, string[]>).male[0], scale: 1, heldWorldSize: true,
+          hair: { sel: 'None', color: '#5a3a20' }, beard: { sel: 'None', color: '#5a3a20' }, clothing: [], bodyAttachments: [],
+          held: job.items.filter((i) => heldByName.has(i.held)).map((i) => ({ name: i.held, hand: i.role === 'gun' || i.role === 'open' ? 'right' as const : 'left' as const, hidden: i.role !== 'gun', attachments: [] })),
+          scene: { ...SCENE_DEFAULT, light: { ...LIGHT_DEFAULT } },
+          clip: { id: first.id, name: first.name, format: first.format, rel: first.rel },
+          anim: gwLocal(job)?.anim ?? gwSessionAnim(job),
+        }],
+      },
+    };
+    const rec: ProjectRecord = { id, name: data.name, createdAt: prev?.createdAt ?? now, savedAt: now, stats: projectStats(data), data };
+    setGwEvents(gwLocal(job)?.events ?? Object.fromEntries(job.clips.map((c) => [c.animName, c.events])));
+    await projectLibrary.put(rec).catch(() => {});
+    if (await openProjectFile(data, rec)) {
+      const eng = engineRef.current, gun = heldByName.get(job.gun.held);
+      if (eng && gun && !eng.isHeld(gun.name)) await eng.toggleHeld(gun, 'right').catch(() => {});
+      setTab('animate'); setDrawerOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setModelOpen(false);
+      if (job.task === 'grip') setAnimScope('worklist');
+      if (eng?.canEditClip()) { eng.enterEditMode(); setEditOpen(true); }
+      setNowPlaying(`Gunworks: ${job.title}, ${job.clips.length} step${job.clips.length === 1 ? '' : 's'} to animate`);
+      setGwLoaded(job.id);
+    }
+    setGwTick((t) => t + 1);
+  };
+  useEffect(() => {
+    if (!gwJob || !gunworksReady || !engineRef.current) return;
+    const key = `${gwJob.id}#${gwJob.revision}`;
+    if (gwOpened.current === key) return;
+    const sameJob = gwOpened.current?.startsWith(`${gwJob.id}#`);
+    gwOpened.current = key;
+    if (!sameJob) { void openGunworksSession(gwJob); return; }
+    // Already open here: the edits in this tab are newer than any copy Gunworks holds, so only new steps join the list.
+    const eng = engineRef.current, list = eng.worklist();
+    const have = new Set((list?.items ?? []).map((i) => i.name.toLowerCase()));
+    const added = gwJob.clips.filter((c) => !have.has(c.animName.toLowerCase()));
+    if (list && added.length) eng.loadWorklist({ ...list, items: [...list.items, ...added.map((c) => ({ name: c.animName, group: c.group, status: 'todo' as const }))] });
+    setNowPlaying(added.length ? `Gunworks added ${added.length} step${added.length === 1 ? '' : 's'}` : 'Gunworks: this session is already open here');
+    setGwTick((t) => t + 1);
+  }, [gwJob, gunworksReady, clips, held]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gwClips = (): BarClip[] => {
+    const eng = engineRef.current;
+    if (!gwJob || !eng) return [];
+    const proj = eng.exportProject();
+    return gwJob.clips.map((c) => {
+      const e = proj.clips.find((x) => x.rel.toLowerCase() === c.base.toLowerCase());
+      const edited = !!e && (Object.keys(e.bones).length > 0 || !!e.grips?.length || (e.lengthScale ?? 1) !== 1 || e.clipEnd != null || e.freezeAt != null);
+      return { animName: c.animName, label: c.label, rel: c.base, status: eng.worklistItem(c.animName)?.status ?? 'todo', edited };
+    });
+  };
+  const sendToGunworks = () => guard(async () => {
+    const eng = engineRef.current;
+    if (!gwJob || !eng || !gunworks) return;
+    setGwBusy('Baking…');
+    try {
+      const rels = gwJob.clips.map((c) => clipByRel(c.base)?.rel).filter((r): r is string => !!r);
+      const available = gwJob.clips.map((c) => clipByRel(c.base)).filter((c): c is Clip => !!c);
+      const { files, errors } = await eng.bakeAll(available, { only: rels }); // with the set-wide layers, which reach clips that have no edits of their own
+      if (errors.length) throw new Error(errors.join('; '));
+      const proj = eng.exportProject();
+      const out: LinkResultClip[] = gwJob.clips.map((c) => {
+        const rel = clipByRel(c.base)?.rel ?? c.base;
+        const baked = files.find((f) => f.rel.toLowerCase() === rel.toLowerCase());
+        const base = gwJob.files.find((f) => f.path.toLowerCase() === c.base.toLowerCase());
+        const x = baked ? baked.text : base ? new TextDecoder('latin1').decode(base.bytes) : '';
+        return { key: c.key, animName: c.animName, x, lengthSeconds: xLengthSeconds(x, c.animName), edited: !!baked, done: eng.worklistItem(c.animName)?.status === 'done', events: gwEvents[c.animName] ?? c.events };
+      });
+      const wanted = new Set(rels.map((r) => r.toLowerCase()));
+      const state: AnimProject = { ...proj, clips: proj.clips.filter((e) => wanted.has(e.rel.toLowerCase())) };
+      if (!gunworks.send({ jobId: gwJob.id, revision: gwJob.revision, sentAt: Date.now(), clips: out, state })) throw new Error('Gunworks Studio is no longer open.');
+      if (currentProject) void saveProject();
+      setNowPlaying(`sent ${out.filter((c) => c.edited).length} edited step${out.filter((c) => c.edited).length === 1 ? '' : 's'} to Gunworks Studio`);
+    } finally { setGwBusy(null); setGwTick((t) => t + 1); }
+  });
+
+  const gwCurrent = gwJob?.clips.find((c) => c.animName.toLowerCase() === (clips.find((x) => x.id === currentClipId)?.name ?? '').toLowerCase()) ?? null;
+  const gwCurrentEvents = gwCurrent ? gwEvents[gwCurrent.animName] ?? gwCurrent.events : [];
+  // Trimming or extending the clip end keeps each event on its frame; a retime stretches them with the animation.
+  const gwSpan = useRef<{ clip: string; span: number; scale: number } | null>(null);
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!gwCurrent || !eng) return;
+    const tl = eng.keyframeTimeline(), span = Math.max(1, tl.range[1] - tl.range[0]), prev = gwSpan.current;
+    gwSpan.current = { clip: gwCurrent.animName, span, scale: tl.lengthScale };
+    if (!prev || prev.clip !== gwCurrent.animName || prev.span === span || prev.scale !== tl.lengthScale) return;
+    const k = prev.span / span, name = gwCurrent.animName;
+    setGwEvents((all) => ({ ...all, [name]: (all[name] ?? gwCurrent.events).map((e) => ({ ...e, timePc: Math.min(1, Math.round(e.timePc * k * 10000) / 10000) })) }));
+  }, [boneTick, gwCurrent]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The held models the session attached, shown or hidden as the playhead crosses each moment.
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!gwJob || !eng || !gwCurrent) { gwPreview.current = null; return; }
+    const gun = gwJob.items.find((i) => i.role === 'gun'), open = gwJob.items.find((i) => i.role === 'open');
+    let last = '';
+    gwPreview.current = (t) => {
+      const s = gunStateAt(gwCurrentEvents, t), sig = `${s.open}|${s.left}|${s.right}`;
+      if (sig === last) return;
+      last = sig;
+      if (gun && open && eng.isHeld(open.held)) { void eng.setItemHidden(gun.held, s.open); void eng.setItemHidden(open.held, !s.open); }
+      for (const i of gwJob.items) {
+        if (i.role === 'gun' || i.role === 'open' || !eng.isHeld(i.held)) continue;
+        const hand = s.right === i.fullType ? 'right' : s.left === i.fullType ? 'left' : null;
+        if (hand && eng.heldHand(i.held) !== hand) void eng.setHeldHand(i.held, hand);
+        void eng.setItemHidden(i.held, !hand);
+      }
+    };
+    gwPreview.current(gwFrac.current);
+    return () => { gwPreview.current = null; };
+  }, [gwJob, gwCurrent, gwCurrentEvents]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!gwJob || gwLoaded !== gwJob.id) return;
+    const id = setTimeout(() => {
+      const eng = engineRef.current; if (!eng) return;
+      const rels = new Set(gwJob.clips.map((c) => c.base.toLowerCase()));
+      const proj = eng.exportProject();
+      try { localStorage.setItem(gwLocalKey(gwJob), JSON.stringify({ basedOn: gwJob.revision, events: gwEvents, anim: { ...proj, clips: proj.clips.filter((e) => rels.has(e.rel.toLowerCase())) } })); } catch { /* storage full: the session still works, it just will not survive a reload */ }
+    }, 700);
+    return () => clearTimeout(id);
+  }, [gwJob, gwEvents, boneTick, gwLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Front-35mm portrait snapshot of the current character (facing the camera), for the preset card.
   // Switch which body model to use (Vanilla vs a body mod's). Capture the current look first so the
   // body-reload effect re-applies clothing/held/attachments/skin onto the freshly-loaded body.
@@ -2332,6 +2493,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           boneTick={boneTick}
           onOpen={(c) => playClip(c)}
           onClose={() => setAnimBrowser(false)}
+          initialQuery={gwJob?.task === 'grip' ? gwJob.clips[0]?.animName.replace(/[^_]+$/, '') : undefined}
           project={animProject}
           bump={() => setBoneTick((t) => t + 1)}
           toast={setNowPlaying}
@@ -2398,6 +2560,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             : { position: 'absolute', inset: 0, ...bgStyle(bg) }} />
           <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
         </div>
+        {gwJob && gunworks && (
+          <GunworksBar job={gwJob} status={gunworks.status} ack={gunworks.ack} clips={gwClips()} busy={gwBusy}
+            current={clips.find((c) => c.id === currentClipId)?.rel ?? null}
+            onPick={(rel) => { const c = clipByRel(rel); if (c) playClip(c); setGwTick((t) => t + 1); }}
+            onSend={sendToGunworks} onEnd={() => gunworks.end()}
+          onList={gwJob.task === 'grip' ? () => { setTab('animate'); setDrawerOpen(true); setAnimScope('worklist'); } : undefined}
+ />
+        )}
         {exporting && (
           <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', background: '#000000cc', color: '#fff', padding: '10px 16px', borderRadius: 8, fontSize: 13, zIndex: 5, textAlign: 'center' }}>
             Exporting {exporting.label}… {Math.round(exporting.progress * 100)}%
@@ -2765,6 +2935,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             return (
               <Dopesheet
                 engine={eng}
+                events={gwJob && gwCurrent && gwJob.markers.length ? {
+                  label: 'Events',
+                  items: gwCurrentEvents.map((e) => ({ label: eventLabel(e, gwJob.markers, gwJob.items), title: `${eventLabel(e, gwJob.markers, gwJob.items)} at ${Math.round(e.timePc * 100)}% of the clip`, timePc: e.timePc })),
+                  palette: gwJob.markers.map((m) => ({ group: m.group, label: m.label })),
+                  onAdd: (i, t) => { const m = gwJob.markers[i]; const tp = Math.round(t * 10000) / 10000; setGwEvents((all) => { const cur = all[gwCurrent.animName] ?? gwCurrent.events; const same = cur.findIndex((e) => e.event === m.event && Math.abs(e.timePc - tp) < 1e-3); const next = { event: m.event, timePc: tp, value: m.value }; return { ...all, [gwCurrent.animName]: same >= 0 ? cur.map((e, j) => (j === same ? next : e)) : [...cur, next] }; }); },
+                  onMove: (i, t) => setGwEvents((all) => ({ ...all, [gwCurrent.animName]: (all[gwCurrent.animName] ?? gwCurrent.events).map((e, j) => (j === i ? { ...e, timePc: t } : e)) })),
+                  onRemove: (i) => setGwEvents((all) => ({ ...all, [gwCurrent.animName]: (all[gwCurrent.animName] ?? gwCurrent.events).filter((_, j) => j !== i) })),
+                } : null}
                 boneTick={boneTick}
                 bump={() => setBoneTick((t) => t + 1)}
                 keySel={keySel}

@@ -450,7 +450,7 @@ export class CharacterEngine {
   private hoverBone: string | null = null;         // handle under the cursor (highlighted)
   private boneOverlay: THREE.Group | null = null;  // the curated IK/pose handle markers
   private nodeStyle: { scale: number; opacity: number; selectedOpacity: number; colors: Record<string, number> } = { scale: 1, opacity: 0.5, selectedOpacity: 1, colors: { ik: 0x5b8cff, pole: 0xff3db1, aim: 0x33cc99, move: 0xcc66ff, free: 0xffb034 } }; // user-tunable pose-node size/opacity/colour
-  private drag: { mode: 'ik' | 'pole' | 'aim' | 'move' | 'free' | 'grip'; grip?: string; grab: string; affected: string[]; chain?: string[]; l1: number; l2: number; twistDir?: number; handTarget?: THREE.Vector3; endQuat?: THREE.Quaternion; planePt?: THREE.Vector3; offset?: THREE.Vector3; pins?: { chain: string[]; target: THREE.Vector3; pole: THREE.Vector3; l1: number; l2: number; footQuat: THREE.Quaternion }[]; headHold?: THREE.Quaternion; lastX?: number; lastY?: number; axisLock?: THREE.Vector3; ikAxis0?: THREE.Vector3; downX?: number; downY?: number; moved?: boolean; p0?: THREE.Vector3; secs?: SecDrag[]; anchor?: THREE.Vector3; twist?: string; twisted?: boolean } | null = null; // moved: the grab actually dragged (only then commit a keyframe); axisLock: constrain the target to a world axis (G X/Y/Z); p0/secs: the grab's node position at down + the co-selected nodes that move with it; anchor: the driver's own grab point when a co-selected ancestor took the drag; twist: the node actually clicked (scroll-rotate + gizmo)
+  private drag: { mode: 'ik' | 'pole' | 'aim' | 'move' | 'free' | 'grip'; grip?: string; grab: string; affected: string[]; chain?: string[]; l1: number; l2: number; twistDir?: number; handTarget?: THREE.Vector3; endQuat?: THREE.Quaternion; planePt?: THREE.Vector3; offset?: THREE.Vector3; pins?: { chain: string[]; target: THREE.Vector3; pole: THREE.Vector3; l1: number; l2: number; footQuat: THREE.Quaternion; root?: THREE.Vector3 }[]; headHold?: THREE.Quaternion; lastX?: number; lastY?: number; axisLock?: THREE.Vector3; ikAxis0?: THREE.Vector3; downX?: number; downY?: number; moved?: boolean; p0?: THREE.Vector3; secs?: SecDrag[]; anchor?: THREE.Vector3; twist?: string; twisted?: boolean } | null = null; // moved: the grab actually dragged (only then commit a keyframe); axisLock: constrain the target to a world axis (G X/Y/Z); p0/secs: the grab's node position at down + the co-selected nodes that move with it; anchor: the driver's own grab point when a co-selected ancestor took the drag; twist: the node actually clicked (scroll-rotate + gizmo)
   private twistAxis: 'view' | 'x' | 'y' | 'z' = 'view'; // scroll-to-rotate axis while a bone is grabbed (R cycles it)
   onTwist?: (info: { x: number; y: number; axis: 'view' | 'x' | 'y' | 'z'; dir: { x: number; y: number }; tilt: number } | null) => void; // grabbed-bone rotate gizmo: screen center + projected axle dir + how edge-on the ring is
   private dragBefore: Map<string, EditSnap> | null = null; // affected bones' edits at grab, for undo
@@ -2631,7 +2631,7 @@ export class CharacterEngine {
       }
       pivot.multiplyScalar(1 / names.length);
       const centerScreen = this.worldToScreen(pivot);
-      const pins = this.buildPins(this.legChainsBelow(names));
+      const pins = this.buildPins(this.rotatePinChains(names), names);
       this.dragBefore = this.snapshotEdits([...names, ...pins.flatMap((p) => p.chain)]); // one undo entry for the whole rotate
       this.boneModal = { mode, axis: 'view', bones: names, start, centerScreen, startAngle: Math.atan2(sp.y - centerScreen.y, sp.x - centerScreen.x), pins };
       this.orbit.enabled = false;
@@ -6141,15 +6141,28 @@ export class CharacterEngine {
     this.afterGripEdit(before);
     return true;
   }
-  /** Let go at the playhead, easing out over the blend frames before it. */
+  /** Let go at the playhead, easing out over the blend frames before it. The arm is keyed where the grip left it,
+   *  so after the release it carries on from there instead of falling back to where it was before the grip. */
   gripOff(hand: string): boolean {
     const def = this.gripDef(hand), g = def && this.grips.get(def.hand); if (!def || !g) return false;
     const tick = this.snapTick(this.currentTick()), s = this.sampleGrip(g, tick); if (!s || s.w < 0.5) return false;
     const before = this.cloneGrips(this.grips);
+    const chain = def.chain.filter((n) => this.bodyBones.has(n) && this.boneBase.has(n)), beforeKeys = this.snapshotEdits(chain);
+    const hold = this.gripHold(g, tick), leadKey = hold.length ? g.keys[g.keys.indexOf(hold[0]) - 1] : undefined;
+    const lead = leadKey && leadKey.w < 0.5 ? leadKey.tick : null;
+    const id = () => ({ rot: new THREE.Quaternion(), pos: new THREE.Vector3() });
+    const reach = lead == null ? [] : chain.filter((n) => !(this.boneKeys.get(n) ?? []).some((k) => k.tick >= lead && k.tick <= tick)).map((n) => ({ n, d: this.sampleBoneDelta(n, lead) ?? id() }));
+    if (this.editMode) this.applyBoneOverrides(); // the arm exactly as the grip holds it on this frame
+    const held = chain.map((n) => { const bone = this.bodyBones.get(n)!, base = this.boneBase.get(n)!; return { n, rot: base.quat.clone().invert().multiply(bone.quaternion), pos: bone.position.clone().sub(base.pos) }; });
     const lag = this.snapTick(tick - this.gripBlend * this.frameStepTicks());
     if (lag < tick && !g.keys.some((k) => k.tick > lag && k.tick < tick)) { const h = this.sampleGrip(g, lag)!; this.putGripKey(g, lag, Math.max(0.5, h.w), s.pos, s.rot); }
     this.putGripKey(g, tick, 0, s.pos, s.rot);
-    this.afterGripEdit(before);
+    for (const r of reach) this.setKey(r.n, lead!, r.d.rot, r.d.pos, true); // the reach for the item stays as it was
+    for (const h of held) { this.liveEdits.delete(h.n); this.setKey(h.n, tick, h.rot, h.pos, true); }
+    const after = this.cloneGrips(this.grips), afterKeys = this.snapshotEdits(chain);
+    if (this.editMode) this.applyBoneOverrides();
+    this.onBoneEdit?.();
+    this.pushProp(() => { this.grips = this.cloneGrips(before); this.restoreEdits(beforeKeys); }, () => { this.grips = this.cloneGrips(after); this.restoreEdits(afterKeys); });
     return true;
   }
   removeGrip(hand: string) {
@@ -6493,7 +6506,7 @@ export class CharacterEngine {
       P0 = handle.role === 'aim' ? this.aimHandlePos(bone) : bone.getWorldPosition(new THREE.Vector3());
       const C0 = this.cursorOnPlane(e, P0);
       const pinChains = this.pinChainsOf(handle);
-      const pins = pinChains.length ? this.buildPins(pinChains) : undefined;
+      const pins = pinChains.length ? this.buildPins(pinChains, this.spineChainOf(handle.bone)) : undefined;
       this.drag = { mode: 'aim', grab: handle.bone, chain: this.spineChainOf(handle.bone), affected: this.affectedForHandle(handle), l1: 0, l2: 0, planePt: P0.clone(), offset: C0 ? P0.clone().sub(C0) : new THREE.Vector3(), pins, lastX: e.clientX, lastY: e.clientY };
     }
     if (this.drag) {
@@ -6536,15 +6549,29 @@ export class CharacterEngine {
   }
   /** Build IK pins for a set of limb chains: each records its endpoint's world position + orientation
    *  and a locked bend direction, so the endpoint stays planted while its root is moved elsewhere. */
-  private buildPins(chains: string[][]) {
+  private buildPins(chains: string[][], driven: string[] = []): { chain: string[]; target: THREE.Vector3; pole: THREE.Vector3; l1: number; l2: number; footQuat: THREE.Quaternion; root?: THREE.Vector3 }[] {
     const at = this.plantKey();
     return chains.filter((c) => c.every((n) => this.bodyBones.has(n))).map((chain) => {
       const [up, mid, end] = chain.map((n) => this.bodyBones.get(n)!);
       const R = up.getWorldPosition(new THREE.Vector3()), M = mid.getWorldPosition(new THREE.Vector3()), E = end.getWorldPosition(new THREE.Vector3());
       const l1 = R.distanceTo(M), l2 = M.distanceTo(E), anchor = this.plantAnchors.get(chain[2]);
-      if (anchor?.at === at) return { chain, target: anchor.target.clone(), pole: this.computePoleDir(chain, R, E, M), l1, l2, footQuat: anchor.footQuat.clone() };
-      return { chain, target: E, pole: this.computePoleDir(chain, R, E, M), l1, l2, footQuat: end.getWorldQuaternion(new THREE.Quaternion()) };
+      const root = this.holdsHip(chain, driven) ? R.clone() : undefined;
+      if (anchor?.at === at) return { chain, target: anchor.target.clone(), pole: this.computePoleDir(chain, R, E, M), l1, l2, footQuat: anchor.footQuat.clone(), root };
+      return { chain, target: E, pole: this.computePoleDir(chain, R, E, M), l1, l2, footQuat: end.getWorldQuaternion(new THREE.Quaternion()), root };
     });
+  }
+  /** PZ hangs the thighs off Bip01_Spine, so bending the lower back would swing the hips out from over the feet. */
+  private holdsHip(chain: string[], driven: string[]): boolean {
+    const hip = this.bodyBones.get(chain[0])?.parent; if (!hip || !chain[0].includes('Thigh')) return false;
+    if (!CharacterEngine.SPINE_COLUMN.includes(hip.name) || !driven.includes(hip.name)) return false;
+    for (let o = hip.parent; o; o = o.parent) if (driven.includes(o.name)) return false;
+    return true;
+  }
+  /** Limbs a rotation of `bones` plants: what the same node's handle drag plants, plus any leg it would swing. */
+  private rotatePinChains(bones: string[]): string[][] {
+    const rotated = new Set(bones), chains = new Set(this.legChainsBelow(bones));
+    for (const n of bones) if (CharacterEngine.SPINE_COLUMN.includes(n)) for (const c of this.pinChainsOf({ bone: n, role: 'aim' })) if (!c.some((b) => rotated.has(b))) chains.add(c);
+    return [...chains];
   }
   private plantKey() { return `${this.editClipKey}@${this.currentTick()}`; }
   /** After a pinned edit: remember each hand/foot left short of its spot, forget the ones that reached it. */
@@ -6557,7 +6584,9 @@ export class CharacterEngine {
     }
   }
   /** Re-solve one pinned limb so its endpoint holds the recorded world position AND orientation. */
-  private applyPin(p: { chain: string[]; target: THREE.Vector3; pole: THREE.Vector3; l1: number; l2: number; footQuat: THREE.Quaternion }) {
+  private applyPin(p: { chain: string[]; target: THREE.Vector3; pole: THREE.Vector3; l1: number; l2: number; footQuat: THREE.Quaternion; root?: THREE.Vector3 }) {
+    const up = this.bodyBones.get(p.chain[0]);
+    if (p.root && up?.parent) { up.parent.updateWorldMatrix(true, false); up.position.copy(up.parent.worldToLocal(p.root.clone())); up.updateMatrixWorld(true); }
     this.solveIk(p.chain, p.target, p.pole, p.l1, p.l2);
     const end = this.bodyBones.get(p.chain[2]);
     if (end?.parent) { end.quaternion.copy(end.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(p.footQuat)); end.updateMatrixWorld(true); }
