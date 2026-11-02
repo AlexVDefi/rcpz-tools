@@ -21,6 +21,9 @@ import { WorklistModal } from './WorklistModal';
 import { STATUS_COLOR, STATUS_LABEL, STATUS_MARK, nextStatus, worklistProgress } from './anim-worklist';
 import { useAnimProject, type AnimProjectApi } from './useAnimProject';
 import { GunworksBar, type BarClip } from './link/GunworksBar';
+import { GunSetup, type GwPick, type GwSetup, type ModelChoice } from './link/GunSetup';
+import { listModelScripts } from '@shared/character-core.js';
+import type { LinkItem, LinkMarker, LinkPalm } from './link/contract';
 import { eventLabel, gunStateAt } from './link/gun-events';
 import type { LinkEvent } from './link/contract';
 import type { GunworksLink } from './link/session';
@@ -1759,10 +1762,25 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [gwLoaded, setGwLoaded] = useState<string | null>(null); // nothing is stored for a session until it has been read back
   const gwPreview = useRef<((t: number) => void) | null>(null);
   const gwLocalKey = (job: NonNullable<typeof gwJob>) => `gw-session:${job.id}`;
-  // Work not yet sent back, kept per session so a reload of this tab never throws it away.
-  const gwLocal = (job: NonNullable<typeof gwJob>): { basedOn: number; anim: AnimProject; events: Record<string, LinkEvent[]> } | null => {
-    try { const v = JSON.parse(localStorage.getItem(gwLocalKey(job)) || 'null'); return v && v.basedOn === job.revision ? v : null; } catch { return null; }
+  // Work not yet sent back, kept per session so a reload of this tab, or a new revision from Gunworks, never throws it away.
+  type GwLocal = { basedOn: number; anim: AnimProject; events: Record<string, LinkEvent[]>; setup?: GwSetup; unsent?: boolean };
+  const gwLocal = (job: NonNullable<typeof gwJob>): GwLocal | null => {
+    try { const v = JSON.parse(localStorage.getItem(gwLocalKey(job)) || 'null') as GwLocal | null; return v && (v.basedOn === job.revision || v.unsent) ? v : null; } catch { return null; }
   };
+  const [gwSetup, setGwSetup] = useState<GwSetup>({ props: [] });
+  const gwSentSig = useRef<string | null>(null);
+  const gwUnsentAtLoad = useRef(false);
+  /** What Gunworks last stored of the setup, minus what the pack now has for itself. */
+  const gwSetupFromState = (job: NonNullable<typeof gwJob>): GwSetup => {
+    const s = (job.state as { gwSetup?: GwSetup } | null)?.gwSetup;
+    if (!s) return { props: [] };
+    const hasOpen = job.items.some((i) => i.role === 'open');
+    const packPalm = (ft: string) => { const it = job.items.find((i) => i.fullType === ft); return !!it && !!gwAttachmentsOf(it.held)?.GunworksReloadHand; };
+    const palm = Object.fromEntries(Object.entries(s.palm ?? {}).filter(([ft]) => !packPalm(ft)));
+    return { ...(s.open !== undefined && !hasOpen ? { open: s.open } : {}), props: (s.props ?? []).filter((p) => !job.items.some((i) => i.fullType === p.fullType)), ...(Object.keys(palm).length ? { palm } : {}) };
+  };
+  /** A held model's own sockets, as the session's scripts declare them. */
+  const gwAttachmentsOf = (held: string) => (heldByName.get(held) as { attachments?: Record<string, { offset: number[]; rotate: number[] }> } | undefined)?.attachments;
   const clipByRel = (rel: string) => clips.find((c) => c.rel.toLowerCase() === rel.toLowerCase());
   const gwSessionAnim = (job: NonNullable<typeof gwJob>): AnimProject => {
     const prev = job.state && typeof job.state === 'object' && Array.isArray((job.state as AnimProject).clips) ? job.state as AnimProject : null;
@@ -1790,12 +1808,15 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           held: job.items.filter((i) => heldByName.has(i.held)).map((i) => ({ name: i.held, hand: i.role === 'gun' || i.role === 'open' ? 'right' as const : 'left' as const, hidden: i.role !== 'gun', attachments: [] })),
           scene: { ...SCENE_DEFAULT, light: { ...LIGHT_DEFAULT } },
           clip: { id: first.id, name: first.name, format: first.format, rel: first.rel },
-          anim: gwLocal(job)?.anim ?? gwSessionAnim(job),
+          anim: (() => { const l = gwLocal(job), fresh = gwSessionAnim(job); if (!l) return fresh; const st = new Map((l.anim.worklist?.items ?? []).map((i) => [i.name, i.status])); return { ...l.anim, worklist: fresh.worklist ? { ...fresh.worklist, items: fresh.worklist.items.map((i) => ({ ...i, status: st.get(i.name) ?? i.status })) } : l.anim.worklist }; })(),
         }],
       },
     };
     const rec: ProjectRecord = { id, name: data.name, createdAt: prev?.createdAt ?? now, savedAt: now, stats: projectStats(data), data };
-    setGwEvents(gwLocal(job)?.events ?? Object.fromEntries(job.clips.map((c) => [c.animName, c.events])));
+    const local = gwLocal(job);
+    setGwEvents(local?.events ?? Object.fromEntries(job.clips.map((c) => [c.animName, c.events])));
+    setGwSetup(local?.setup ?? gwSetupFromState(job));
+    gwSentSig.current = null; gwUnsentAtLoad.current = !!local?.unsent;
     await projectLibrary.put(rec).catch(() => {});
     if (await openProjectFile(data, rec)) {
       const eng = engineRef.current, gun = heldByName.get(job.gun.held);
@@ -1829,7 +1850,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const proj = eng.exportProject();
     return gwJob.clips.map((c) => {
       const e = proj.clips.find((x) => x.rel.toLowerCase() === c.base.toLowerCase());
-      const edited = !!e && (Object.keys(e.bones).length > 0 || !!e.grips?.length || (e.lengthScale ?? 1) !== 1 || e.clipEnd != null || e.freezeAt != null);
+      const edited = !!e && (Object.keys(e.bones).length > 0 || !!e.grips?.length || (e.lengthScale ?? 1) !== 1 || e.clipEnd != null || e.freezeAt != null || !!(e.boneFreeze && Object.keys(e.boneFreeze).length));
       return { animName: c.animName, label: c.label, rel: c.base, status: eng.worklistItem(c.animName)?.status ?? 'todo', edited };
     });
   };
@@ -1851,15 +1872,154 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         return { key: c.key, animName: c.animName, x, lengthSeconds: xLengthSeconds(x, c.animName), edited: !!baked, done: eng.worklistItem(c.animName)?.status === 'done', events: gwEvents[c.animName] ?? c.events };
       });
       const wanted = new Set(rels.map((r) => r.toLowerCase()));
-      const state: AnimProject = { ...proj, clips: proj.clips.filter((e) => wanted.has(e.rel.toLowerCase())) };
-      if (!gunworks.send({ jobId: gwJob.id, revision: gwJob.revision, sentAt: Date.now(), clips: out, state })) throw new Error('Gunworks Studio is no longer open.');
+      const state = { ...proj, clips: proj.clips.filter((e) => wanted.has(e.rel.toLowerCase())), gwSetup };
+      const palm = gwSetup.palm && Object.keys(gwSetup.palm).length ? gwSetup.palm : undefined;
+      const setup = gwSetup.open !== undefined || gwSetup.props.length || palm ? { ...(gwSetup.open !== undefined ? { open: gwSetup.open } : {}), props: gwSetup.props, ...(palm ? { palm } : {}) } : undefined;
+      if (!gunworks.send({ jobId: gwJob.id, revision: gwJob.revision, sentAt: Date.now(), clips: out, state, ...(setup ? { setup } : {}) })) throw new Error('Gunworks Studio is no longer open.');
+      gwSentSig.current = gwSig(); gwUnsentAtLoad.current = false;
       if (currentProject) void saveProject();
       setNowPlaying(`sent ${out.filter((c) => c.edited).length} edited step${out.filter((c) => c.edited).length === 1 ? '' : 's'} to Gunworks Studio`);
     } finally { setGwBusy(null); setGwTick((t) => t + 1); }
   });
 
+  const resetGwStep = () => {
+    const eng = engineRef.current, label = gwCurrent?.label ?? 'this step';
+    if (!eng) return;
+    setNowPlaying(eng.resetCurrentClip() ? `Reset ${label}. Ctrl+Z brings it back.` : `${label} has no edits`);
+    setBoneTick((t) => t + 1); setGwTick((t) => t + 1);
+  };
+  /** Key this step's first frame to where another step ends, so the two play on from each other. */
+  const matchGwStepStart = (fromRel: string, blend: number) => guard(async () => {
+    const eng = engineRef.current, dest = clips.find((c) => c.id === currentClipId), src = clipByRel(fromRel);
+    if (!eng || !dest || !src || src.id === dest.id) return;
+    const srcLabel = gwJob?.clips.find((c) => c.base.toLowerCase() === fromRel.toLowerCase())?.label ?? src.name;
+    setBusy(`Reading the end of ${srcLabel}…`);
+    await playClip(src);
+    const pose = eng.captureEndPose();
+    await playClip(dest);
+    if (!pose) { setNowPlaying(`Could not read the end of ${srcLabel}`); return; }
+    const n = eng.matchStartPose(pose, blend);
+    eng.seekClipEdge(false);
+    setBoneTick((t) => t + 1); setGwTick((t) => t + 1);
+    setNowPlaying(n ? `Starts where ${srcLabel} ends (${n} bones keyed). Ctrl+Z undoes it.` : `Already starts where ${srcLabel} ends`);
+  });
   const gwCurrent = gwJob?.clips.find((c) => c.animName.toLowerCase() === (clips.find((x) => x.id === currentClipId)?.name ?? '').toLowerCase()) ?? null;
   const gwCurrentEvents = gwCurrent ? gwEvents[gwCurrent.animName] ?? gwCurrent.events : [];
+  // ---- the gun setup picked here: open model and hand props, layered over what the job brought ----
+  const gwModels = useMemo<ModelChoice[]>(() => (gwJob?.task === 'reload'
+    ? (listModelScripts(index) as Array<{ name: string; module: string; mesh: string; texture?: string; scale: number; isMod: boolean; attachments: Record<string, { offset: number[]; rotate: number[]; scale?: number }> }>)
+      .filter((m) => !m.isMod || m.module === 'GunworksLink')
+      .map((m) => ({ key: `${m.module}.${m.name}`, name: m.name, module: m.module, mesh: m.mesh, texture: m.texture, scale: m.scale, pack: m.module === 'GunworksLink', attachments: m.attachments }))
+    : []), [index, gwJob?.task]);
+  const gwModule = gwJob ? gwJob.gun.fullType.split('.')[0] : '';
+  const gwOpenType = gwJob ? gwJob.items.find((i) => i.role === 'open')?.fullType ?? `${gwModule}.${gwJob.gun.held.replace(/^GW_/, '')}_OPEN` : '';
+  const gwItems = useMemo<LinkItem[]>(() => {
+    if (!gwJob) return [];
+    const out = gwJob.items.filter((i) => !(i.role === 'open' && gwSetup.open !== undefined)).map((i) => { const o = gwSetup.props.find((p) => p.fullType === i.fullType); return o ? { ...i, held: o.model.held } : i; });
+    if (gwSetup.open) out.push({ fullType: gwOpenType, label: `${gwJob.gun.label}, open`, role: 'open', held: gwSetup.open.held });
+    for (const p of gwSetup.props) if (!gwJob.items.some((i) => i.fullType === p.fullType)) out.push({ fullType: p.fullType, label: p.label, role: 'prop', held: p.model.held });
+    return out;
+  }, [gwJob, gwSetup, gwOpenType]);
+  const gwMarkers = useMemo<LinkMarker[]>(() => {
+    if (!gwJob) return [];
+    const job = gwJob.markers.filter((m) => !(m.event === 'changeWeaponSprite' && gwSetup.open !== undefined));
+    const action = gwSetup.open
+      ? [{ label: 'Open the action', group: 'Action', event: 'changeWeaponSprite', value: gwOpenType }, { label: 'Close the action', group: 'Action', event: 'changeWeaponSprite', value: 'original' }]
+      : job.filter((m) => m.event === 'changeWeaponSprite');
+    const mine = gwSetup.props.flatMap((p) => [{ label: 'In the left hand', group: p.label, event: 'gwSetProp', value: p.fullType }, { label: 'In the right hand', group: p.label, event: 'gwSetHandProp', value: p.fullType }]);
+    const shown = new Set(gwItems.map((i) => i.fullType));
+    // An item Survivor Studio has no model for shows nothing here, so it is said so and listed last.
+    const rest = job.filter((m) => m.event !== 'changeWeaponSprite' && !mine.some((x) => x.value === m.value))
+      .map((m) => (m.value && !shown.has(m.value) ? { ...m, group: `${m.group} (no model)` } : m));
+    const blind = (m: LinkMarker) => m.group.endsWith('(no model)');
+    return [...action, ...mine, ...rest.filter((m) => m.group === 'Hands'), ...rest.filter((m) => m.group !== 'Hands' && !blind(m)), ...rest.filter(blind)];
+  }, [gwJob, gwSetup, gwOpenType, gwItems]);
+
+  const gwPickOf = (m: ModelChoice): GwPick => ({ name: m.name, mesh: m.mesh, ...(m.texture ? { texture: m.texture } : {}), scale: m.scale, ...(m.pack ? { packModel: m.name.replace(/^GW_/, '') } : {}), held: m.pack ? m.name : `gw:${m.module}.${m.name}` });
+  /** A picked model as something the survivor can hold: it sits on the hand bone when the model names no hand socket. */
+  const gwHeldOf = (held: string, palm: LinkPalm | null = null) => {
+    const withPalm = <T extends { attachments?: object }>(o: T): T => (palm ? { ...o, attachments: { ...(o.attachments ?? {}), GunworksReloadHand: { offset: [...palm.offset], rotate: [...palm.rotate], scale: 1 } } } : o);
+    const known = heldByName.get(held);
+    if (known) return withPalm(known as typeof known & { attachments?: object });
+    const m = gwModels.find((x) => `gw:${x.key}` === held);
+    if (!m) return null;
+    const zero = { offset: [0, 0, 0], rotate: [0, 0, 0], scale: 1 };
+    return withPalm({ name: held, mesh: m.mesh, texture: m.texture, scale: m.scale, prop: 'Bip01_Prop1', attachments: { Bip01_Prop1: m.attachments?.Bip01_Prop1 ?? zero, Bip01_Prop2: m.attachments?.Bip01_Prop2 ?? m.attachments?.Bip01_Prop1 ?? zero, ...(m.attachments?.GunworksReloadHand ? { GunworksReloadHand: m.attachments.GunworksReloadHand } : {}) } });
+  };
+  // ---- the right-palm socket each prop is held by (its model's GunworksReloadHand attachment) ----
+  const [gwPalmEdit, setGwPalmEdit] = useState<string | null>(null);
+  const gwPalmOf = (ft: string): LinkPalm => {
+    const own = gwSetup.palm?.[ft]; if (own) return own;
+    const it = gwItems.find((i) => i.fullType === ft);
+    const a = it ? gwAttachmentsOf(it.held)?.GunworksReloadHand ?? gwModels.find((x) => `gw:${x.key}` === it.held)?.attachments?.GunworksReloadHand : undefined;
+    return a ? { offset: [a.offset[0] ?? 0, a.offset[1] ?? 0, a.offset[2] ?? 0], rotate: [a.rotate[0] ?? 0, a.rotate[1] ?? 0, a.rotate[2] ?? 0] } : { offset: [0, 0, 0], rotate: [0, 0, 0] };
+  };
+  const gwSetPalm = (ft: string, palm: LinkPalm) => setGwSetup((s) => ({ ...s, palm: { ...(s.palm ?? {}), [ft]: palm } }));
+  const gwPalmTop = (ft: string) => { const d = engineRef.current?.palmSocketDefault(); if (d) gwSetPalm(ft, { offset: d, rotate: gwPalmOf(ft).rotate }); };
+  /** The palm override a held model carries in this session, from the first item using it that has one. */
+  const gwPalmForHeld = (held: string): LinkPalm | null => { for (const i of gwItems) if (i.held === held && gwSetup.palm?.[i.fullType]) return gwSetup.palm[i.fullType]; return null; };
+  const gwSig = () => {
+    const eng = engineRef.current;
+    if (!eng || !gwJob) return '';
+    const rels = new Set(gwJob.clips.map((c) => c.base.toLowerCase()));
+    return JSON.stringify([eng.exportProject().clips.filter((e) => rels.has(e.rel.toLowerCase())), gwEvents, gwSetup]);
+  };
+  const gwStripEvents = (drop: (e: LinkEvent) => boolean) => setGwEvents((all) => {
+    if (!gwJob) return all;
+    const next = { ...all };
+    for (const c of gwJob.clips) next[c.animName] = (all[c.animName] ?? c.events).filter((e) => !drop(e));
+    return next;
+  });
+  const gwSetOpen = (m: ModelChoice | null) => {
+    if (!m) { setGwSetup((s) => ({ ...s, open: null })); gwStripEvents((e) => e.event === 'changeWeaponSprite'); return; }
+    setGwSetup((s) => ({ ...s, open: gwPickOf(m) }));
+  };
+  const gwAddProp = (label: string, m: ModelChoice) => {
+    if (!gwJob) return;
+    const gunName = gwJob.gun.fullType.split('.').slice(1).join('.'), slug = label.replace(/[^A-Za-z0-9]+/g, '') || 'Prop';
+    const taken = new Set([...gwJob.items.map((i) => i.fullType), ...gwSetup.props.map((p) => p.fullType)]);
+    let ft = `${gwModule}.${gunName}_${slug}`;
+    for (let n = 2; taken.has(ft); n++) ft = `${gwModule}.${gunName}_${slug}${n}`;
+    const d = engineRef.current?.palmSocketDefault();
+    setGwSetup((s) => ({ ...s, props: [...s.props, { fullType: ft, label, model: gwPickOf(m) }], ...(d ? { palm: { ...(s.palm ?? {}), [ft]: { offset: d, rotate: [0, 0, 0] } } } : {}) }));
+  };
+  const gwPropModel = (ft: string, m: ModelChoice) => setGwSetup((s) => ({ ...s, props: s.props.map((p) => (p.fullType === ft ? { ...p, model: gwPickOf(m) } : p)) }));
+  const gwRemoveProp = (ft: string) => {
+    setGwSetup((s) => { const palm = { ...(s.palm ?? {}) }; delete palm[ft]; return { ...s, props: s.props.filter((p) => p.fullType !== ft), palm }; });
+    gwStripEvents((e) => e.value === ft);
+    if (gwPalmEdit === ft) setGwPalmEdit(null);
+  };
+  // Hold every item the session shows, hidden until an event brings it out.
+  const [gwHeldTick, setGwHeldTick] = useState(0);
+  const gwHeldBySync = useRef(new Set<string>());
+  const gwHeldPalm = useRef(new Map<string, string>());
+  const gwItemsSig = gwItems.map((i) => `${i.role}:${i.held}:${JSON.stringify(gwPalmForHeld(i.held))}`).join('|');
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!gwJob || !eng || gwLoaded !== gwJob.id) return;
+    let live = true;
+    void (async () => {
+      const want = new Set(gwItems.map((i) => i.held));
+      for (const n of [...gwHeldBySync.current]) if (!want.has(n)) { if (eng.isHeld(n)) eng.unequipHeld(n); gwHeldBySync.current.delete(n); }
+      for (const i of gwItems) {
+        if (!live) break;
+        const palm = i.role === 'gun' || i.role === 'open' ? null : gwPalmForHeld(i.held), sig = JSON.stringify(palm);
+        let hand: 'right' | 'left' | 'palm' = i.role === 'gun' || i.role === 'open' ? 'right' : 'left';
+        if (eng.isHeld(i.held)) {
+          if ((gwHeldPalm.current.get(i.held) ?? 'null') === sig) continue;
+          hand = eng.heldHand(i.held) ?? hand;
+          eng.unequipHeld(i.held); // a new palm socket only takes on a fresh attach
+        }
+        const obj = gwHeldOf(i.held, palm); if (!obj) continue;
+        try { await eng.toggleHeld(obj, hand); } catch { continue; }
+        if (i.role !== 'gun') await eng.setItemHidden(i.held, true);
+        gwHeldBySync.current.add(i.held);
+        gwHeldPalm.current.set(i.held, sig);
+      }
+      if (live) setGwHeldTick((t) => t + 1);
+    })();
+    return () => { live = false; };
+  }, [gwJob, gwLoaded, gwItemsSig, gwModels]); // eslint-disable-line react-hooks/exhaustive-deps
   // Trimming or extending the clip end keeps each event on its frame; a retime stretches them with the animation.
   const gwSpan = useRef<{ clip: string; span: number; scale: number } | null>(null);
   useEffect(() => {
@@ -1875,33 +2035,39 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   useEffect(() => {
     const eng = engineRef.current;
     if (!gwJob || !eng || !gwCurrent) { gwPreview.current = null; return; }
-    const gun = gwJob.items.find((i) => i.role === 'gun'), open = gwJob.items.find((i) => i.role === 'open');
+    const gun = gwItems.find((i) => i.role === 'gun'), open = gwItems.find((i) => i.role === 'open');
     let last = '';
     gwPreview.current = (t) => {
-      const s = gunStateAt(gwCurrentEvents, t), sig = `${s.open}|${s.left}|${s.right}`;
+      const at = gunStateAt(gwCurrentEvents, t);
+      const s = gwPalmEdit ? { ...at, right: gwPalmEdit, left: at.left === gwPalmEdit ? null : at.left } : at; // the prop being placed stays in the palm
+      const sig = `${s.open}|${s.left}|${s.right}`;
       if (sig === last) return;
       last = sig;
       if (gun && open && eng.isHeld(open.held)) { void eng.setItemHidden(gun.held, s.open); void eng.setItemHidden(open.held, !s.open); }
-      for (const i of gwJob.items) {
-        if (i.role === 'gun' || i.role === 'open' || !eng.isHeld(i.held)) continue;
-        const hand = s.right === i.fullType ? 'right' : s.left === i.fullType ? 'left' : null;
+      for (const i of gwItems) {
+        if (i.role === 'gun' || i.role === 'open' || i.held === open?.held || !eng.isHeld(i.held)) continue;
+        const hand = s.right === i.fullType ? 'palm' : s.left === i.fullType ? 'left' : null;
         if (hand && eng.heldHand(i.held) !== hand) void eng.setHeldHand(i.held, hand);
         void eng.setItemHidden(i.held, !hand);
       }
     };
     gwPreview.current(gwFrac.current);
     return () => { gwPreview.current = null; };
-  }, [gwJob, gwCurrent, gwCurrentEvents]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gwJob, gwCurrent, gwCurrentEvents, gwItems, gwHeldTick, gwPalmEdit]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!gwJob || gwLoaded !== gwJob.id) return;
     const id = setTimeout(() => {
       const eng = engineRef.current; if (!eng) return;
       const rels = new Set(gwJob.clips.map((c) => c.base.toLowerCase()));
       const proj = eng.exportProject();
-      try { localStorage.setItem(gwLocalKey(gwJob), JSON.stringify({ basedOn: gwJob.revision, events: gwEvents, anim: { ...proj, clips: proj.clips.filter((e) => rels.has(e.rel.toLowerCase())) } })); } catch { /* storage full: the session still works, it just will not survive a reload */ }
+      const sig = gwSig();
+      if (gwSentSig.current === null) gwSentSig.current = sig;
+      const unsent = gwUnsentAtLoad.current || sig !== gwSentSig.current;
+      try { localStorage.setItem(gwLocalKey(gwJob), JSON.stringify({ basedOn: gwJob.revision, events: gwEvents, setup: gwSetup, unsent, anim: { ...proj, clips: proj.clips.filter((e) => rels.has(e.rel.toLowerCase())) } })); } catch { /* storage full: the session still works, it just will not survive a reload */ }
     }, 700);
     return () => clearTimeout(id);
-  }, [gwJob, gwEvents, boneTick, gwLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gwJob, gwEvents, gwSetup, boneTick, gwLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   // Front-35mm portrait snapshot of the current character (facing the camera), for the preset card.
   // Switch which body model to use (Vanilla vs a body mod's). Capture the current look first so the
@@ -2570,6 +2736,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             current={clips.find((c) => c.id === currentClipId)?.rel ?? null}
             onPick={(rel) => { const c = clipByRel(rel); if (c) playClip(c); setGwTick((t) => t + 1); }}
             onSend={sendToGunworks} onEnd={() => gunworks.end()}
+            onReset={resetGwStep} onMatch={(rel, blend) => { void matchGwStepStart(rel, blend); }}
+            gun={gwJob.task === 'reload' ? (
+              <GunSetup setup={gwSetup} openLabel={gwJob.items.find((i) => i.role === 'open')?.held.replace(/^GW_/, '') ?? null}
+                fixedProps={gwJob.items.filter((i) => i.role !== 'gun' && i.role !== 'open' && !gwSetup.props.some((p) => p.fullType === i.fullType)).map((i) => ({ fullType: i.fullType, label: i.label, role: i.role }))}
+                models={gwModels} onOpen={gwSetOpen} onAddProp={gwAddProp} onPropModel={gwPropModel} onRemoveProp={gwRemoveProp}
+                palmOf={gwPalmOf} onPalm={gwSetPalm} onPalmTop={gwPalmTop} palmEdit={gwPalmEdit} onPalmEdit={setGwPalmEdit} />
+            ) : undefined}
           onList={gwJob.task === 'grip' ? () => { setTab('animate'); setDrawerOpen(true); setAnimScope('worklist'); } : undefined}
  />
         )}
@@ -2941,11 +3114,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             return (
               <Dopesheet
                 engine={eng}
-                events={gwJob && gwCurrent && gwJob.markers.length ? {
+                events={gwJob && gwCurrent && gwMarkers.length ? {
                   label: 'Events',
-                  items: gwCurrentEvents.map((e) => ({ label: eventLabel(e, gwJob.markers, gwJob.items), title: `${eventLabel(e, gwJob.markers, gwJob.items)} at ${Math.round(e.timePc * 100)}% of the clip`, timePc: e.timePc })),
-                  palette: gwJob.markers.map((m) => ({ group: m.group, label: m.label })),
-                  onAdd: (i, t) => { const m = gwJob.markers[i]; const tp = Math.round(t * 10000) / 10000; setGwEvents((all) => { const cur = all[gwCurrent.animName] ?? gwCurrent.events; const same = cur.findIndex((e) => e.event === m.event && Math.abs(e.timePc - tp) < 1e-3); const next = { event: m.event, timePc: tp, value: m.value }; return { ...all, [gwCurrent.animName]: same >= 0 ? cur.map((e, j) => (j === same ? next : e)) : [...cur, next] }; }); },
+                  items: gwCurrentEvents.map((e) => ({ label: eventLabel(e, gwMarkers, gwItems), title: `${eventLabel(e, gwMarkers, gwItems)} at ${Math.round(e.timePc * 100)}% of the clip`, timePc: e.timePc })),
+                  palette: gwMarkers.map((m) => ({ group: m.group, label: m.label })),
+                  onAdd: (i, t) => { const m = gwMarkers[i]; const tp = Math.round(t * 10000) / 10000; setGwEvents((all) => { const cur = all[gwCurrent.animName] ?? gwCurrent.events; const same = cur.findIndex((e) => e.event === m.event && Math.abs(e.timePc - tp) < 1e-3); const next = { event: m.event, timePc: tp, value: m.value }; return { ...all, [gwCurrent.animName]: same >= 0 ? cur.map((e, j) => (j === same ? next : e)) : [...cur, next] }; }); },
                   onMove: (i, t) => setGwEvents((all) => ({ ...all, [gwCurrent.animName]: (all[gwCurrent.animName] ?? gwCurrent.events).map((e, j) => (j === i ? { ...e, timePc: t } : e)) })),
                   onRemove: (i) => setGwEvents((all) => ({ ...all, [gwCurrent.animName]: (all[gwCurrent.animName] ?? gwCurrent.events).filter((_, j) => j !== i) })),
                 } : null}

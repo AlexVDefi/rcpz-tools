@@ -1,0 +1,125 @@
+import { useMemo, useState } from 'react';
+import type { LinkModelPick, LinkPalm } from './contract';
+
+export interface ModelChoice { key: string; name: string; module: string; mesh: string; texture?: string; scale: number; pack: boolean; attachments?: Record<string, { offset: number[]; rotate: number[]; scale?: number }> }
+export type GwPick = LinkModelPick & { held: string };
+export interface GwPropSetup { fullType: string; label: string; model: GwPick }
+export interface GwSetup { open?: GwPick | null; props: GwPropSetup[]; palm?: Record<string, LinkPalm> }
+export interface FixedProp { fullType: string; label: string; role: string }
+
+const muted = { fontSize: 11, color: 'var(--muted)' } as const;
+const small = { padding: '4px 9px', fontSize: 12 } as const;
+
+function ModelPicker({ models, title, onPick, onClose }: { models: ModelChoice[]; title: string; onPick: (m: ModelChoice) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const shown = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = (m: ModelChoice) => { const s = `${m.name} ${m.module} ${m.mesh}`.toLowerCase(); return words.every((w) => s.includes(w)); };
+    return models.filter(hit).sort((a, b) => Number(b.pack) - Number(a.pack)).slice(0, 300);
+  }, [models, q]);
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: '#000a', zIndex: 480, display: 'grid', placeItems: 'center', padding: 16 }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(520px, 96vw)', height: 'min(560px, 88vh)', display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>{title}</span>
+          <span style={{ flex: 1 }} />
+          <span role="button" onClick={onClose} style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>
+        </div>
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${models.length} models`} style={{ fontSize: 12.5, padding: '6px 8px' }} />
+        <div style={{ flex: 1, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}>
+          {shown.map((m) => (
+            <div key={m.key} role="button" onClick={() => onPick(m)} title={m.mesh}
+              style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '5px 8px', cursor: 'pointer', borderBottom: '1px solid #ffffff0a', fontSize: 12.5 }}>
+              <span style={{ fontWeight: m.pack ? 600 : 400 }}>{m.pack ? m.name.replace(/^GW_/, '') : m.name}</span>
+              <span style={muted}>{m.pack ? 'this pack' : m.mesh}</span>
+            </div>
+          ))}
+          {!shown.length && <div style={{ ...muted, padding: 10 }}>No match</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PalmEditor({ palm, onChange, onTop, onClose }: { palm: LinkPalm; onChange: (p: LinkPalm) => void; onTop: () => void; onClose: () => void }) {
+  const num = (v: number, step: number, set: (n: number) => void, title: string) => (
+    <input type="number" step={step} value={Number(v.toFixed(4))} title={title} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) set(n); }}
+      style={{ width: 62, fontSize: 11.5, padding: '2px 4px' }} />
+  );
+  const set = (k: 'offset' | 'rotate', i: number, n: number) => { const v = [...palm[k]] as [number, number, number]; v[i] = n; onChange({ ...palm, [k]: v }); };
+  const row = { display: 'flex', alignItems: 'center', gap: 4 } as const;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '6px 0 4px 10px', borderLeft: '2px solid var(--accent)', marginLeft: 2 }}>
+      <div style={row}><span style={{ ...muted, width: 44 }}>Offset</span>{[0, 1, 2].map((i) => num(palm.offset[i], 0.005, (n) => set('offset', i, n), ['X', 'Y', 'Z'][i]))}</div>
+      <div style={row}><span style={{ ...muted, width: 44 }}>Rotate</span>{[0, 1, 2].map((i) => num(palm.rotate[i], 5, (n) => set('rotate', i, n), ['X', 'Y', 'Z'][i] + ' degrees'))}</div>
+      <div style={row}>
+        <button className="secondary" style={small} onClick={onTop}>Top of hand</button>
+        <button className="secondary" style={small} onClick={() => onChange({ offset: [0, 0, 0], rotate: [0, 0, 0] })}>Wrist</button>
+        <span style={{ flex: 1 }} />
+        <button className="secondary" style={small} onClick={onClose}>Close</button>
+      </div>
+    </div>
+  );
+}
+
+/** The gun's open model and the props its hands carry, picked here and sent back with the clips. */
+export function GunSetup({ setup, openLabel, fixedProps, models, onOpen, onAddProp, onPropModel, onRemoveProp, palmOf, onPalm, onPalmTop, palmEdit, onPalmEdit }: {
+  setup: GwSetup;
+  /** The open model the session came with, when there is one. */
+  openLabel: string | null;
+  fixedProps: FixedProp[];
+  models: ModelChoice[];
+  onOpen: (m: ModelChoice | null) => void;
+  onAddProp: (label: string, m: ModelChoice) => void;
+  onPropModel: (fullType: string, m: ModelChoice) => void;
+  onRemoveProp: (fullType: string) => void;
+  /** Where a prop sits in the right palm now. */
+  palmOf: (fullType: string) => LinkPalm;
+  onPalm: (fullType: string, palm: LinkPalm) => void;
+  onPalmTop: (fullType: string) => void;
+  /** The prop whose palm is being placed; it shows in the right hand meanwhile. */
+  palmEdit: string | null;
+  onPalmEdit: (fullType: string | null) => void;
+}) {
+  const [picking, setPicking] = useState<{ title: string; take: (m: ModelChoice) => void } | null>(null);
+  const [label, setLabel] = useState('Round');
+  const open = setup.open === undefined ? openLabel : setup.open ? setup.open.name.replace(/^GW_/, '') : null;
+  const row = { display: 'flex', alignItems: 'center', gap: 6 } as const;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span style={muted}>Open action model</span>
+      <div style={row}>
+        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12.5 }}>{open ?? 'None'}</span>
+        <button className="secondary" style={small} onClick={() => setPicking({ title: 'Open action model', take: (m) => onOpen(m) })}>Choose…</button>
+        {open && <button className="secondary" style={small} onClick={() => onOpen(null)} title="Removes the open events too">None</button>}
+      </div>
+      <span style={muted}>Shells and props</span>
+      {setup.props.map((p) => (
+        <div key={p.fullType}>
+          <div style={{ ...row, fontSize: 12.5 }} title={p.fullType}>
+            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.label} <span style={muted}>{p.model.name.replace(/^GW_/, '')}</span></span>
+            <button className="secondary" style={small} onClick={() => onPalmEdit(palmEdit === p.fullType ? null : p.fullType)} title="Where it sits in the right hand">Palm</button>
+            <button className="secondary" style={small} onClick={() => setPicking({ title: `Model for ${p.label}`, take: (m) => onPropModel(p.fullType, m) })}>Model…</button>
+            <button className="secondary" style={small} onClick={() => onRemoveProp(p.fullType)} title="Removes its events too">✕</button>
+          </div>
+          {palmEdit === p.fullType && <PalmEditor palm={palmOf(p.fullType)} onChange={(v) => onPalm(p.fullType, v)} onTop={() => onPalmTop(p.fullType)} onClose={() => onPalmEdit(null)} />}
+        </div>
+      ))}
+      {fixedProps.map((p) => (
+        <div key={p.fullType}>
+          <div style={{ ...row, fontSize: 12.5 }} title={p.fullType}>
+            <span style={{ flex: 1 }}>{p.label}</span><span style={muted}>{p.role}</span>
+            <button className="secondary" style={small} onClick={() => onPalmEdit(palmEdit === p.fullType ? null : p.fullType)} title="Where it sits in the right hand">Palm</button>
+          </div>
+          {palmEdit === p.fullType && <PalmEditor palm={palmOf(p.fullType)} onChange={(v) => onPalm(p.fullType, v)} onTop={() => onPalmTop(p.fullType)} onClose={() => onPalmEdit(null)} />}
+        </div>
+      ))}
+
+      <div style={row}>
+        <input value={label} onChange={(e) => setLabel(e.target.value)} style={{ flex: 1, minWidth: 0, fontSize: 12, padding: '3px 6px' }} title="Name" />
+        <button className="secondary" style={small} disabled={!label.trim()} onClick={() => setPicking({ title: `Model for ${label.trim()}`, take: (m) => onAddProp(label.trim(), m) })}>Add…</button>
+      </div>
+      {picking && <ModelPicker models={models} title={picking.title} onClose={() => setPicking(null)} onPick={(m) => { picking.take(m); setPicking(null); }} />}
+    </div>
+  );
+}

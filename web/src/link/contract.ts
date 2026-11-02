@@ -64,6 +64,15 @@ export interface LinkJob {
   state: unknown | null;
 }
 
+/** A model picked in Survivor Studio: a game model to borrow by path, or one of the pack's own (packModel). */
+export interface LinkModelPick { name: string; mesh: string; texture?: string; scale?: number; packModel?: string }
+/** A prop set up in Survivor Studio, such as the round the hand loads. fullType sits in the gun's module. */
+export interface LinkPropSetup { fullType: string; label: string; model: LinkModelPick }
+/** Where a prop sits in the right palm: its model's GunworksReloadHand attachment, in model-script units and degrees. */
+export interface LinkPalm { offset: [number, number, number]; rotate: [number, number, number] }
+/** The gun setup chosen in Survivor Studio. open: null takes the open model away; absent leaves it. palm is keyed by item full type. */
+export interface LinkSetup { open?: LinkModelPick | null; props?: LinkPropSetup[]; palm?: Record<string, LinkPalm> }
+
 export interface LinkResultClip {
   key: string;
   animName: string;
@@ -84,6 +93,7 @@ export interface LinkResult {
   sentAt: number;
   clips: LinkResultClip[];
   state: unknown;
+  setup?: LinkSetup;
 }
 
 export type LinkMessage =

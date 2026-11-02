@@ -485,6 +485,9 @@ export class CharacterEngine {
   private static readonly SCALE_MAX = 2;
   private static readonly RIGHT_PROP = 'Bip01_Prop1';
   private static readonly LEFT_PROP = 'Bip01_Prop2';
+  // Gunworks hangs a right-hand reload prop on the palm through its own socket: Bip01_Prop1 is the gun's.
+  private static readonly PALM_BONE = 'Bip01_R_Hand';
+  private static readonly PALM_ATTACH = 'GunworksReloadHand';
   private whiteTex: THREE.Texture | null = null;
   onClipName?: (s: string) => void;
   onFrame?: (time: number, duration: number) => void;
@@ -5138,6 +5141,78 @@ export class CharacterEngine {
     }
     this.project.delete(key);
   }
+  /** Put the open clip back to how it came: keys, grips, contacts, retime, trim and freeze. One undo step. */
+  resetCurrentClip(): boolean {
+    if (!this.editClipKey || !this.currentClip) return false;
+    this.syncCurrentToProject();
+    const key = this.editClipKey, saved = this.project.get(key);
+    if (!saved && !this.liveEdits.size) return false;
+    const before = saved ? this.cloneEntry(saved) : null;
+    const land = (e: ProjEntry | null) => {
+      if (e) this.project.set(key, this.cloneEntry(e)!); else this.project.delete(key);
+      this.liveEdits.clear(); this.plantAnchors.clear();
+      this.rebindCurrentFromProject();
+      this.onBoneEdit?.();
+    };
+    land(null);
+    this.pushAnim(() => land(before), () => land(null));
+    return true;
+  }
+  /** Every bone's local transform on the open clip's last frame, edits and solved limbs included. */
+  captureEndPose(): Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }> | null {
+    if (!this.rigs.clip) return null;
+    if (!this.bodyBones.size) this.buildBoneMap();
+    const [, hi] = this.clipTickRange(), back = this.samplingState(), wasPlaying = this.playing;
+    this.playing = false;
+    this.poseAtTick(hi);
+    const out = new Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>();
+    for (const [n, b] of this.bodyBones) if (n !== 'Translation_Data') out.set(n, { quat: b.quaternion.clone(), pos: b.position.clone() });
+    this.playing = wasPlaying;
+    back();
+    if (this.editMode || this.previewActive()) this.applyBoneOverrides();
+    return out;
+  }
+  /** Key the open clip's first frame to `pose`, fading back to the clip's own motion over `blendFrames`. One undo step. */
+  matchStartPose(pose: Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>, blendFrames: number): number {
+    if (!this.rigs.clip || !this.editClipKey) return 0;
+    if (!this.bodyBones.size) this.buildBoneMap();
+    const [lo, hi] = this.clipTickRange(), wasPlaying = this.playing;
+    const fade = blendFrames > 0 ? Math.min(hi, this.snapTick(lo + blendFrames * this.frameStepTicks())) : lo;
+    const names = [...pose.keys()].filter((n) => this.bodyBones.has(n));
+    const props = new Set(CharacterEngine.PROP_HAND.map(([p]) => p));
+    const before = this.snapshotEdits(names), touched = new Set<string>();
+    const back = this.samplingState();
+    this.playing = false;
+    const id = () => ({ rot: new THREE.Quaternion(), pos: new THREE.Vector3() });
+    // Props last: their edits sit on top of where the (now matched) hand carries them.
+    for (const pass of [names.filter((n) => !props.has(n)), names.filter((n) => props.has(n))]) {
+      this.poseAtTick(lo);
+      this.rigs.bodyRig()?.root.updateMatrixWorld(true);
+      const plan: { n: string; rot: THREE.Quaternion; pos: THREE.Vector3; hold: { rot: THREE.Quaternion; pos: THREE.Vector3 } | null }[] = [];
+      for (const n of pass) {
+        const base = (props.has(n) ? this.followPoseOf(n, lo) : null) ?? this.boneBase.get(n), want = pose.get(n)!; if (!base) continue;
+        const rot = base.quat.clone().invert().multiply(want.quat), pos = want.pos.clone().sub(base.pos);
+        const cur = this.sampleBoneDelta(n, lo) ?? id();
+        if (Math.abs(cur.rot.dot(rot)) > 0.9999995 && cur.pos.distanceToSquared(pos) < 1e-10) continue; // already starts there
+        const keyed = (this.boneKeys.get(n) ?? []).some((k) => k.tick > lo && k.tick <= fade);
+        const d = this.sampleBoneDelta(n, fade) ?? id();
+        plan.push({ n, rot, pos, hold: fade > lo && !keyed ? { rot: d.rot.clone(), pos: d.pos.clone() } : null });
+      }
+      for (const p of plan) {
+        this.liveEdits.delete(p.n);
+        if (p.hold) this.setKey(p.n, fade, p.hold.rot, p.hold.pos, true);
+        this.setKey(p.n, lo, p.rot, p.pos, true);
+        touched.add(p.n);
+      }
+    }
+    this.playing = wasPlaying;
+    back();
+    if (this.editMode || this.previewActive()) { this.captureBoneBase(); this.applyBoneOverrides(); }
+    this.onBoneEdit?.();
+    this.pushBoneHistory(before, this.snapshotEdits(names));
+    return touched.size;
+
+  }
   /** Discard both the live keys and the stored project entry for the clip the active survivor has open. */
   forgetCurrentClipEdits() { if (this.currentClip) this.forgetClipEdits(this.currentClip); }
   /** Fold the current clip's live edits into the project store (so switching clips + bulk bake see them). */
@@ -7558,7 +7633,7 @@ export class CharacterEngine {
   equippedList(): { name: string; type: 'clothing' | 'held'; hidden: boolean; hand?: 'right' | 'left' }[] {
     const out: { name: string; type: 'clothing' | 'held'; hidden: boolean; hand?: 'right' | 'left' }[] = [];
     for (const name of this.equipped.keys()) out.push({ name, type: 'clothing', hidden: this.hidden.has(name) });
-    for (const name of this.held.keys()) out.push({ name, type: 'held', hidden: this.hidden.has(name), hand: this.heldHand(name)! });
+    for (const name of this.held.keys()) out.push({ name, type: 'held', hidden: this.hidden.has(name), hand: this.heldSide(name) });
     return out;
   }
 
@@ -7583,7 +7658,7 @@ export class CharacterEngine {
   }
   heldState(): { name: string; hand: 'right' | 'left'; hidden: boolean; attachments: { slot: string; option: AttachOption }[]; tint: number[] | null }[] {
     return [...this.held.entries()].map(([name, h]) => ({
-      name, hand: this.heldHand(name)!, hidden: this.hidden.has(name),
+      name, hand: this.heldSide(name), hidden: this.hidden.has(name),
       attachments: [...h.attachSel.entries()].map(([slot, option]) => ({ slot, option })),
       tint: this.itemTint.get(name) ?? null,
     }));
@@ -7743,19 +7818,30 @@ export class CharacterEngine {
 
   isHeld(name: string) { return this.held.has(name); }
 
-  async toggleHeld(item: { name: string }, hand: 'right' | 'left' = 'right') {
+  /** A palm socket that seats a prop halfway from the wrist to the knuckles, as a model-script attachment offset. */
+  palmSocketDefault(): [number, number, number] | null {
+    const root = this.rigs.bodyRig()?.root; if (!root) return null;
+    const hand = root.getObjectByName(CharacterEngine.PALM_BONE), knuckle = root.getObjectByName('Bip01_R_Finger1') ?? root.getObjectByName('Bip01_R_Finger2');
+    if (!hand || !knuckle) return null;
+    root.updateMatrixWorld(true);
+    const wrist = hand.getWorldPosition(new THREE.Vector3());
+    const p = hand.worldToLocal(wrist.lerp(knuckle.getWorldPosition(new THREE.Vector3()), 0.5));
+    return [+p.x.toFixed(4), +p.y.toFixed(4), +(-p.z).toFixed(4)]; // attachments are read in PZ handedness: z flips into three space
+  }
+  async toggleHeld(item: { name: string }, hand: 'right' | 'left' | 'palm' = 'right') {
     if (this.held.has(item.name)) { this.unequipHeld(item.name); return false; }
     return await this.attachHeld(item, hand);
   }
 
   /** Which hand a currently-held item is in, or null if it isn't held. */
-  heldHand(name: string): 'right' | 'left' | null {
+  private heldSide(name: string): 'right' | 'left' { return this.heldHand(name) === 'left' ? 'left' : 'right'; }
+  heldHand(name: string): 'right' | 'left' | 'palm' | null {
     const h = this.held.get(name);
-    return h ? (h.prop === CharacterEngine.LEFT_PROP ? 'left' : 'right') : null;
+    return h ? (h.prop === CharacterEngine.LEFT_PROP ? 'left' : h.prop === CharacterEngine.PALM_BONE ? 'palm' : 'right') : null;
   }
 
   /** Move an already-held item to the other hand, preserving its hidden state + attachments. */
-  async setHeldHand(name: string, hand: 'right' | 'left') {
+  async setHeldHand(name: string, hand: 'right' | 'left' | 'palm') {
     const h = this.held.get(name);
     if (!h || this.heldHand(name) === hand) return;
     const item = h.item;
@@ -7765,10 +7851,10 @@ export class CharacterEngine {
     await this.attachHeld(item, hand, keep);
   }
 
-  private async attachHeld(item: { name: string }, hand: 'right' | 'left', keepAttach?: Map<string, AttachOption>): Promise<boolean> {
+  private async attachHeld(item: { name: string }, hand: 'right' | 'left' | 'palm', keepAttach?: Map<string, AttachOption>): Promise<boolean> {
     const body = this.rigs.bodyRig();
     if (!body) return false;
-    const prop = hand === 'left' ? CharacterEngine.LEFT_PROP : CharacterEngine.RIGHT_PROP;
+    const prop = hand === 'left' ? CharacterEngine.LEFT_PROP : hand === 'palm' ? CharacterEngine.PALM_BONE : CharacterEngine.RIGHT_PROP;
     const r = await resolveHeldItem(this.ctx, item);
     if (r.error) throw new Error(r.error);
     // left hand may lack a dedicated prop bone on some rigs; fall back to the right so the item
@@ -7777,7 +7863,7 @@ export class CharacterEngine {
     if (!bone) throw new Error(`hand bone not found: ${prop}`);
     // prefer the attachment authored for this bone; fall back to the right-hand grip so a
     // left-held item without its own Prop2 offset still sits in the hand.
-    const att = (r.attachments && (r.attachments[prop] || r.attachments[CharacterEngine.RIGHT_PROP])) || null;
+    const att = hand === 'palm' ? r.attachments?.[CharacterEngine.PALM_ATTACH] ?? null : (r.attachments && (r.attachments[prop] || r.attachments[CharacterEngine.RIGHT_PROP])) || null;
     const gltf = await glbToGltf(r.meshGlb);
     const obj = gltf.scene;
     isolateSubMesh(obj, r.subMesh); // modular model file (e.g. one FBX of weapon parts): keep only the named part

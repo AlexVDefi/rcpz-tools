@@ -307,6 +307,29 @@ export function listHeldItems(index) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Every model script with a mesh, keyed Module.Name, for pickers that can show any model in a hand. */
+export function listModelScripts(index) {
+  const out = [];
+  const seen = new Set();
+  for (const f of index.scriptFiles) {
+    if (!f.text.includes('model ')) continue;
+    let blocks; try { blocks = parseScriptText(f.text); } catch { continue; }
+    for (const mod of blocks) {
+      if (mod.type !== 'module' || !mod.children) continue;
+      walkBlocks(mod.children, (b) => {
+        if (b.type !== 'model' || !prop(b, 'mesh')) return;
+        const key = `${mod.name}.${b.name}`.toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        const attachments = {};
+        for (const c of b.children) if (c.type === 'attachment' && c.name) attachments[c.name] = { offset: parseVec3(prop(c, 'offset')), rotate: parseVec3(prop(c, 'rotate')), scale: parseFloat(prop(c, 'scale')) || 1 };
+        out.push({ name: b.name, module: mod.name, mesh: prop(b, 'mesh'), texture: prop(b, 'texture'), scale: parseFloat(prop(b, 'scale')) || 1, attachments, isMod: !!f.isMod, modName: sourceMod(index, f.sourceIndex) });
+      });
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Items that PROVIDE body-attach slots when worn (holsters/belts/webbing/bags): item name (lower) ->
  *  { provided:[slotType], replacement:'Bag'|null } from AttachmentsProvided / AttachmentReplacement. */
 export function attachmentProviders(index) {

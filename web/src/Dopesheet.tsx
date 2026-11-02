@@ -109,6 +109,12 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const [evSel, setEvSel] = useState<number | null>(null);
   const [evDrag, setEvDrag] = useState<{ i: number; tp: number; moved: boolean } | null>(null);
   const [evMenu, setEvMenu] = useState(false);
+  const evAt = useRef({ left: 10, bottom: 200 }); // the sheet clips its children, so the menu floats in the window above the button that opened it
+  const toggleEvMenu = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    evAt.current = { left: Math.max(8, Math.min(r.left, window.innerWidth - 260)), bottom: Math.max(8, window.innerHeight - r.top + 6) };
+    setEvMenu((m) => !m);
+  };
   const [zoom, setZoom] = useState(1);            // horizontal zoom (1 = fit)
   const [mode, setMode] = useState<'dope' | 'graph'>(() => { try { return localStorage.getItem('pz-ds-mode') === 'graph' ? 'graph' : 'dope'; } catch { return 'dope'; } });
   const hoverRef = useRef(false);
@@ -396,6 +402,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         </span>
         {tl.freezeAt != null && <button type="button" className="ds-ico" title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></button>}
         {selFrozen && <button type="button" className="ds-ico" style={{ color: '#96e6ff' }} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoReset /></button>}
+        {events && <span className="ds-seg" style={{ flexShrink: 0 }} title="Add an event at the playhead"><button type="button" className="ds-mode" data-on={evMenu || undefined} onClick={(e) => toggleEvMenu(e.currentTarget)}>+ event</button></span>}
         <span style={{ flex: 1 }} />
         <button type="button" className="ds-ico" data-rec={autoKey || undefined} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={() => { const n = !autoKey; setAutoKey(n); eng.setAutoKey(n); }}><IcoRecord on={autoKey} /></button>
         <button type="button" className="ds-ico" data-on={autoEnds || undefined} title={`Auto-ends ${autoEnds ? 'on' : 'off'}, first edit also keys both ends`} onClick={() => { const n = !autoEnds; setAutoEnds(n); eng.setAutoEndpoints(n); }}><IcoEnds /></button>
@@ -462,6 +469,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                   {tl.freezeAt != null && <button type="button" className="ds-ico" title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></button>}
                   {selFrozen && <button type="button" className="ds-ico" style={{ color: '#96e6ff' }} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoReset /></button>}
                 </span>
+                {events && <span style={grp}><span className="ds-seg" style={{ flexShrink: 0 }} title="Add an event at the playhead"><button type="button" className="ds-mode" data-on={evMenu || undefined} onClick={(e) => toggleEvMenu(e.currentTarget)}>+ event</button></span></span>}
               </div>
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={grp}><span style={optLbl}>Zoom</span>
@@ -515,7 +523,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         </div>
       )}
       {events && evMenu && (
-        <div onPointerDown={(e) => e.stopPropagation()} style={{ position: 'absolute', left: 10, bottom: '100%', marginBottom: 6, zIndex: 20, minWidth: 240, maxHeight: 340, overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: 6, boxShadow: '0 8px 24px #0009' }}>
+        <div onPointerDown={(e) => e.stopPropagation()} style={{ position: 'fixed', left: evAt.current.left, bottom: evAt.current.bottom, zIndex: 60, minWidth: 240, maxHeight: Math.max(160, Math.min(420, window.innerHeight - evAt.current.bottom - 16)), overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: 6, boxShadow: '0 8px 24px #0009' }}>
           <div style={{ display: 'flex', alignItems: 'center', padding: '2px 6px 6px' }}>
             <span style={{ flex: 1, fontSize: 11, color: 'var(--muted)' }}>Add at the playhead</span>
             <button type="button" className="ds-ico" title="Close" onClick={() => setEvMenu(false)}><IcoClose /></button>
@@ -550,7 +558,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           )}
           {events && (<>
             <SecHead h={SECH} label={events.label} open={evOpen} onClick={() => setEvOpen((v) => !v)}
-              extra={<span role="button" title="Add an event at the playhead" onClick={(e) => { e.stopPropagation(); setEvMenu((m) => !m); }}
+              extra={<span role="button" title="Add an event at the playhead" onClick={(e) => { e.stopPropagation(); toggleEvMenu(e.currentTarget); }}
                 style={{ marginLeft: 6, padding: '0 5px', borderRadius: 999, letterSpacing: 0, border: '1px solid var(--line)', color: 'var(--text)' }}>+</span>} />
             {evOpen && <div style={{ height: EVL }} />}
           </>)}
