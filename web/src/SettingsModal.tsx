@@ -62,20 +62,20 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           {tabBtn('camera', 'Camera')}{tabBtn('keys', 'Keybinds')}{tabBtn('nodes', 'Pose nodes')}
         </div>
         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 16px', borderBottom: '1px solid var(--line)', cursor: 'pointer' }}>
-          <div><div style={lbl}>Developer mode</div><div style={sub}>Show extra developer / debug buttons in the UI (e.g. Export character data)</div></div>
+          <div><div style={lbl}>Developer mode</div><div style={sub}>Show debug buttons, like Export character data</div></div>
           <input type="checkbox" checked={s.devMode} onChange={(e) => apply({ ...s, devMode: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
         </label>
 
         <div style={{ padding: '6px 16px 14px', overflow: 'auto' }}>
           {tab === 'camera' && (<>
             <div style={row}>
-              <div><div style={lbl}>Orbit / rotate</div><div style={sub}>Drag with this button to rotate the camera</div></div>
+              <div><div style={lbl}>Orbit / rotate</div><div style={sub}>Drag to rotate the camera</div></div>
               <select value={s.camera.orbit} onChange={(e) => patchCam({ orbit: e.target.value as CamButton })} style={{ ...input, minWidth: 170 }}>
                 {CAM_BUTTONS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               </select>
             </div>
             <div style={row}>
-              <div><div style={lbl}>Pan</div><div style={sub}>Drag with this button to slide the camera</div></div>
+              <div><div style={lbl}>Pan</div><div style={sub}>Drag to move the camera</div></div>
               <select value={s.camera.pan} onChange={(e) => patchCam({ pan: e.target.value as CamButton })} style={{ ...input, minWidth: 170 }}>
                 {CAM_BUTTONS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               </select>
@@ -92,7 +92,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               <div><div style={lbl}>Invert scroll zoom</div><div style={sub}>Scroll up zooms out instead of in</div></div>
               <input type="checkbox" checked={s.camera.invertZoom} onChange={(e) => patchCam({ invertZoom: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
             </label>
-            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Zoom always stays on the scroll wheel. Selecting, placing props and posing use the left mouse regardless of these bindings.</div>
+            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Zoom is always the scroll wheel. Selecting, posing and placing props always use left mouse.</div>
           </>)}
 
           {tab === 'keys' && (<>
@@ -100,13 +100,13 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               <div key={a.id} style={row}>
                 <div style={lbl}>{a.label}</div>
                 <button className="secondary" onClick={() => setCapturing(a.id)}
-                  title="Click, then press the key combination to bind"
+                  title="Click, then press new keys"
                   style={{ minWidth: 150, padding: '6px 12px', fontSize: 13, borderRadius: 6, fontFamily: capturing === a.id ? undefined : 'ui-monospace, monospace', border: `1px solid ${capturing === a.id ? 'var(--accent)' : 'var(--line)'}`, background: capturing === a.id ? 'var(--accent)' : 'var(--panel)', color: capturing === a.id ? '#fff' : 'var(--text)' }}>
-                  {capturing === a.id ? 'Press keys... (Esc cancels)' : bindLabel(s.keys[a.id])}
+                  {capturing === a.id ? 'Press keys (Esc cancels)' : bindLabel(s.keys[a.id])}
                 </button>
               </div>
             ))}
-            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Click a binding, then press the keys you want (hold Ctrl / Shift / Alt for a modifier). These fire only in the character viewer, not while typing in a field.</div>
+            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Shortcuts only work in the character viewer, not while typing.</div>
           </>)}
 
           {tab === 'nodes' && (<>
@@ -115,11 +115,11 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               <input type="range" min={0.4} max={2.5} step={0.05} value={s.nodes.scale} onChange={(e) => patchNodes({ scale: +e.target.value })} style={{ width: 200 }} />
             </div>
             <div style={row}>
-              <div><div style={lbl}>Node opacity</div><div style={sub}>Resting nodes - {Math.round(s.nodes.opacity * 100)}%</div></div>
+              <div><div style={lbl}>Node opacity</div><div style={sub}>{Math.round(s.nodes.opacity * 100)}%</div></div>
               <input type="range" min={0.1} max={1} step={0.05} value={s.nodes.opacity} onChange={(e) => patchNodes({ opacity: +e.target.value })} style={{ width: 200 }} />
             </div>
             <div style={row}>
-              <div><div style={lbl}>Selected node opacity</div><div style={sub}>Selected / hovered nodes - {Math.round(s.nodes.selectedOpacity * 100)}%</div></div>
+              <div><div style={lbl}>Selected / hovered opacity</div><div style={sub}>{Math.round(s.nodes.selectedOpacity * 100)}%</div></div>
               <input type="range" min={0.1} max={1} step={0.05} value={s.nodes.selectedOpacity} onChange={(e) => patchNodes({ selectedOpacity: +e.target.value })} style={{ width: 200 }} />
             </div>
             {NODE_ROLES.map((r) => (
@@ -131,7 +131,6 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 </span>
               </div>
             ))}
-            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Applies to the draggable pose-editor handles. Selected and hovered nodes still show their highlight and larger size.</div>
           </>)}
         </div>
 

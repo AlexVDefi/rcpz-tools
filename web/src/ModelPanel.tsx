@@ -79,7 +79,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
           <button className="secondary" onClick={() => setPanelCollapsed((v) => !v)} title={panelCollapsed ? 'Expand panel' : 'Collapse panel'} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, width: 22, height: 22, borderRadius: 6, border: '1px solid var(--line)' }}>
             <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" style={{ transform: panelCollapsed ? 'none' : 'rotate(180deg)', transition: 'transform .15s' }}><path d="M6 9l6 6 6-6" /></svg>
           </button>
-          <span role="button" onClick={onClose} title="Close (the active survivor is unchanged)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>{'✕'}</span>
+          <span role="button" onClick={onClose} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>{'✕'}</span>
         </span>
       </div>
 
@@ -105,14 +105,13 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
                   {animals.clipsOf(a.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </div>
-              <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>The Character tab shows every coat; the Animate tab lists this animal's clips.</div>
             </>)}
           </div>
         )}
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
           {secHead('transform', 'Transform')}
           {!collapsed.transform && (<>
-            <div style={{ ...secLabel, marginTop: 6 }} title={a.driven ? "Where this survivor is at the playhead. Typing here moves the position key at that frame." : "Where this survivor stands."}>Position{a.driven ? " (at playhead)" : ""}</div>
+            <div style={{ ...secLabel, marginTop: 6 }} title={a.driven ? "Edits the position key at this frame" : undefined}>Position{a.driven ? " (at playhead)" : ""}</div>
             {[0, 1, 2].map((i) => (
               <div key={`p${i}`} style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
                 <span style={{ width: 12, fontSize: 11, color: 'var(--muted)' }}>{AXIS[i]}</span>
@@ -126,12 +125,11 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
               <input type="number" value={facingDeg} disabled={a.autoFace} onChange={(e) => { eng?.setActorFacingDeg(a.id, Number(e.target.value)); bump(); }} style={fieldStyle} />
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 11.5, color: 'var(--text)', cursor: 'pointer' }}
-              title="Rest the feet on whatever is directly below: a prop, a floor tile, or the ground. Re-solved every frame while the scene plays.">
+              title="Stand on the prop, floor or ground below">
               <input type="checkbox" checked={a.stick} onChange={(e) => { eng?.setActorStick(a.id, e.target.checked); bump(); }} style={{ accentColor: 'var(--accent)' }} />
               Stick to floor
             </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 11.5, color: 'var(--text)', cursor: 'pointer' }}
-              title="Turn to face the direction of travel along the position keys, instead of holding the facing above.">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 11.5, color: 'var(--text)', cursor: 'pointer' }}>
               <input type="checkbox" checked={a.autoFace} onChange={(e) => { eng?.setActorAutoFace(a.id, e.target.checked); bump(); }} style={{ accentColor: 'var(--accent)' }} />
               Auto-face direction of travel
             </label>
@@ -145,7 +143,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
               <input type="checkbox" disabled={!others.length} checked={!!a.follow} onChange={(e) => { eng?.setActorFollow(a.id, e.target.checked ? { target: others[0].id, bone: null, offset: [0, 0, -0.8], lag: 0 } : null); bump(); }} style={{ accentColor: 'var(--accent)' }} />
               Follow another survivor or animal
             </label>
-            {!others.length && <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 5 }}>Add a second survivor or an animal first.</div>}
+            {!others.length && <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 5 }}>Add another survivor or animal first.</div>}
             {fl && (<>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7 }}>
                 <span style={{ width: 40, fontSize: 11, color: 'var(--muted)' }}>Target</span>
@@ -156,12 +154,12 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 5 }}>
                 <span style={{ width: 40, fontSize: 11, color: 'var(--muted)' }}>Bone</span>
                 <select value={fl.bone ?? ''} onChange={(e) => setFollow({ bone: e.target.value || null })} style={selStyle}
-                  title="Follow one bone of the target (a hand, for carrying or dragging shots) instead of its root.">
+                  title="Follow a hand or other bone">
                   <option value="">Whole body</option>
                   {(eng?.followBoneOptions(fl.target) ?? []).map((h) => <option key={h.bone} value={h.bone}>{h.label}</option>)}
                 </select>
               </div>
-              <div style={{ ...secLabel, marginTop: 8 }} title="Measured in the target's own facing, so 'behind' stays behind as it turns.">Offset (target's facing)</div>
+              <div style={{ ...secLabel, marginTop: 8 }} title="Turns with the target">Offset (target's facing)</div>
               {(['Right', 'Up', 'Forward'] as const).map((lbl, i) => (
                 <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
                   <span style={{ width: 46, fontSize: 11, color: 'var(--muted)' }}>{lbl}</span>
@@ -172,11 +170,11 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
               <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 6 }}>
                 <span style={{ width: 46, fontSize: 11, color: 'var(--muted)' }}>Lag</span>
                 <input type="number" min={0} step={1} value={fl.lag} onChange={(e) => setFollow({ lag: Math.max(0, Math.round(Number(e.target.value))) })} style={fieldStyle}
-                  title="Trail the target by this many frames along its path. It only shows once the target itself has position keys." />
+                  title="Frames to trail behind (target needs position keys)" />
                 <span style={{ fontSize: 10, color: 'var(--muted)' }}>frames</span>
               </div>
               {followChain && <div style={{ fontSize: 10.5, marginTop: 7, color: followChain.loop ? '#e74c3c' : 'var(--accent)', wordBreak: 'break-word' }}>{followChain.text}</div>}
-              <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>Position keys on this {a.animal ? 'animal' : 'survivor'} are added on top of the follow result.</div>
+              <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>Its own position keys stack on top.</div>
             </>)}
           </>)}
         </div>
@@ -201,15 +199,15 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
         </div>
 
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9, display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-          <button className="secondary" onClick={() => onAdd('duplicate')} disabled={actors.length >= MAX_ACTORS} title="Duplicate with clothing, held items and pose edits (Ctrl+D)" style={{ ...btn(), opacity: actors.length >= MAX_ACTORS ? 0.5 : 1 }}>duplicate</button>
-          <button className="secondary" onClick={() => { eng?.setActorHidden(a.id, !a.hidden); bump(); }} title="Hide from the view and from exports" style={btn(a.hidden)}>{a.hidden ? 'hidden' : 'hide'}</button>
-          <button className="secondary" onClick={() => { eng?.setActorLocked(a.id, !a.locked); bump(); }} title="Lock so it cannot be clicked or dragged" style={btn(a.locked)}>{a.locked ? 'locked' : 'lock'}</button>
+          <button className="secondary" onClick={() => onAdd('duplicate')} disabled={actors.length >= MAX_ACTORS} title="Duplicate with outfit and pose (Ctrl+D)" style={{ ...btn(), opacity: actors.length >= MAX_ACTORS ? 0.5 : 1 }}>duplicate</button>
+          <button className="secondary" onClick={() => { eng?.setActorHidden(a.id, !a.hidden); bump(); }} title="Hide in view and exports" style={btn(a.hidden)}>{a.hidden ? 'hidden' : 'hide'}</button>
+          <button className="secondary" onClick={() => { eng?.setActorLocked(a.id, !a.locked); bump(); }} title="Lock in place" style={btn(a.locked)}>{a.locked ? 'locked' : 'lock'}</button>
           <button className="secondary" onClick={() => { const act = eng?.actorById(a.id); if (act) eng?.removeActor(act); bump(); }} disabled={!canDelete}
-            title={!canDelete ? 'The scene needs at least one survivor' : `Delete this ${a.animal ? 'animal' : 'survivor'} (Del)`} style={{ ...btn(false, true), opacity: canDelete ? 1 : 0.45 }}>delete</button>
-          <button className="secondary" onClick={() => { eng?.clearSelection(); bump(); }} title="Deselect (the tabs keep targeting this survivor)" style={btn()}>deselect</button>
+            title={!canDelete ? 'Need at least one survivor' : 'Delete (Del)'} style={{ ...btn(false, true), opacity: canDelete ? 1 : 0.45 }}>delete</button>
+          <button className="secondary" onClick={() => { eng?.clearSelection(); bump(); }} title="Deselect (stays active)" style={btn()}>deselect</button>
         </div>
       </>)}
-      {!panelCollapsed && !a && <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 8 }}>Click a survivor in the view to select and move it.</div>}
+      {!panelCollapsed && !a && <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 8 }}>Click a survivor to select it.</div>}
     </div>
   );
 }
@@ -234,7 +232,7 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
           return (
             <div key={x.id} onClick={() => { const act = engine?.actorById(x.id); if (act) engine?.selectActor(act); bump(); }}
               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 7px', fontSize: 11.5, cursor: 'pointer', background: sel ? 'var(--accent)' : 'transparent', color: sel ? '#fff' : 'var(--text)' }}>
-              <span title={active ? 'Active: the tabs dress this one' : 'Click to make active'} style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: active ? '#ffb034' : 'transparent', border: active ? 'none' : '1px solid var(--line)' }} />
+              <span title={active ? 'Active, tabs edit this one' : 'Click to make active'} style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: active ? '#ffb034' : 'transparent', border: active ? 'none' : '1px solid var(--line)' }} />
               {renaming === x.id ? (
                 <input autoFocus defaultValue={x.name} onClick={(e) => e.stopPropagation()} onBlur={(e) => { engine?.renameActor(x.id, e.target.value.trim() || x.name); setRenaming(null); bump(); }}
                   onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null); }}
@@ -251,7 +249,7 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
         })}
       </div>
       <button className="secondary" onClick={() => { setAddOpen(!addOpen); setPicking(false); }} disabled={full}
-        title={full ? `At most ${MAX_ACTORS} survivors and animals` : 'Add a survivor or an animal to the scene'}
+        title={full ? `Limit is ${MAX_ACTORS}` : undefined}
         style={{ ...btn(), width: '100%', marginTop: 5, opacity: full ? 0.5 : 1 }}>+ add survivor or animal</button>
       {addOpen && !full && picking && (
         <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, marginTop: 4, background: '#14141aF7', border: '1px solid var(--line)', borderRadius: 6, padding: 5, maxHeight: 360, overflow: 'auto' }}>

@@ -48,7 +48,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: panelCollapsed ? 0 : 8 }}>
         <span style={{ fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Editing {editState.clip}</span>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
-          <button className="secondary" onClick={() => setHelpOpen(true)} title="How the pose editor works (hotkeys)" aria-label="Pose editor help" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, width: 22, height: 22, borderRadius: 6, border: '1px solid var(--line)' }}>
+          <button className="secondary" onClick={() => setHelpOpen(true)} title="Help and hotkeys" aria-label="Pose editor help" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, width: 22, height: 22, borderRadius: 6, border: '1px solid var(--line)' }}>
             <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><circle cx={12} cy={12} r={10} /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 1.8-2.5 3.2" /><path d="M12 17.2h.01" /></svg>
           </button>
           <button className="secondary" onClick={() => setPanelCollapsed((v) => !v)} title={panelCollapsed ? 'Expand panel' : 'Collapse panel'} aria-label={panelCollapsed ? 'Expand panel' : 'Collapse panel'} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, width: 22, height: 22, borderRadius: 6, border: '1px solid var(--line)' }}>
@@ -61,17 +61,17 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
       {eng && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 9 }}>
           <span style={{ fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginRight: 1 }}>Nodes</span>
-          <IconToggle active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Show prop (hand-attachment) nodes"><IcoSword /></IconToggle>
-          <IconToggle active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title={eng.propPivotCentreOn() ? 'R rotate turns a held item about its centre (click to turn it about the prop node)' : 'R rotate turns a held item about its prop node (click to turn it about the item centre)'}><IcoPivot /></IconToggle>
-          <IconToggle active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger & thumb nodes"><IcoHand /></IconToggle>
+          <IconToggle active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Show prop nodes"><IcoSword /></IconToggle>
+          <IconToggle active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title={eng.propPivotCentreOn() ? 'R turns held item around its center' : 'R turns held item around its prop node'}><IcoPivot /></IconToggle>
+          <IconToggle active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger nodes"><IcoHand /></IconToggle>
           <span style={{ flex: 1 }} />
           <IconAction onClick={onExport} title="Save & export animations"><IcoDownload /></IconAction>
           <span style={{ position: 'relative', display: 'inline-flex' }}>
-            <IconAction onClick={requestSave} disabled={!savable} title={dirty && savable ? 'Save the current pose (Ctrl+S) - unsaved changes' : 'Save the current pose (Ctrl+S)'}><IcoSave /></IconAction>
-            <IconAction onClick={requestSaveAs} disabled={!eng?.canEditClip()} title="Save as a new animation (Ctrl+Shift+S): copies this one under a new name and keeps editing the copy"><IcoSaveAs /></IconAction>
-            {dirty && savable && <span title="Unsaved pose changes" style={{ position: 'absolute', top: -2, right: -2, width: 7, height: 7, borderRadius: 999, background: '#ffd23f', border: '1px solid #0e0e13', pointerEvents: 'none' }} />}
+            <IconAction onClick={requestSave} disabled={!savable} title={dirty && savable ? 'Save pose, unsaved changes (Ctrl+S)' : 'Save pose (Ctrl+S)'}><IcoSave /></IconAction>
+            <IconAction onClick={requestSaveAs} disabled={!eng?.canEditClip()} title="Save as new animation (Ctrl+Shift+S)"><IcoSaveAs /></IconAction>
+            {dirty && savable && <span title="Unsaved changes" style={{ position: 'absolute', top: -2, right: -2, width: 7, height: 7, borderRadius: 999, background: '#ffd23f', border: '1px solid #0e0e13', pointerEvents: 'none' }} />}
           </span>
-          <IconAction onClick={onBrowseAnims} title="Browse animations - open another one, or paste copied node edits onto many at once" label={editedClips.length > 1 ? String(editedClips.length) : undefined}><IcoStack /></IconAction>
+          <IconAction onClick={onBrowseAnims} title="Browse animations" label={editedClips.length > 1 ? String(editedClips.length) : undefined}><IcoStack /></IconAction>
           <IconAction onClick={() => setPosesOpen(true)} title="Browse saved poses" label={Object.keys(posePresets).length ? String(Object.keys(posePresets).length) : undefined}><IcoBookmark /></IconAction>
         </div>
       )}
@@ -96,9 +96,9 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <span style={{ fontSize: 11.5, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{primary.replace(/^Bip01_?/, '')}{selectedBones.length > 1 ? ` (+${selectedBones.length - 1})` : ''}</span>
             <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-              <button className="secondary" title="Copy the selected bone(s) keyframes" onClick={() => { eng?.copyBones(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)' }}>copy</button>
-              <button className="secondary" title={clip ? `Paste ${clip} copied bone(s) onto the selection` : 'Copy a bone first'} disabled={!clip} onClick={() => { eng?.pasteBones(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', opacity: clip ? 1 : 0.5, cursor: clip ? 'pointer' : 'default' }}>paste</button>
-              <button className="secondary" title={clip ? 'Paste the copied bone(s) mirrored onto the opposite side' : 'Copy a bone first'} disabled={!clip} onClick={() => { eng?.pasteMirror(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', opacity: clip ? 1 : 0.5, cursor: clip ? 'pointer' : 'default' }}>paste L/R</button>
+              <button className="secondary" title="Copy bone keys" onClick={() => { eng?.copyBones(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)' }}>copy</button>
+              <button className="secondary" title={clip ? `Paste ${clip} copied bone${clip === 1 ? '' : 's'}` : 'Copy a bone first'} disabled={!clip} onClick={() => { eng?.pasteBones(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', opacity: clip ? 1 : 0.5, cursor: clip ? 'pointer' : 'default' }}>paste</button>
+              <button className="secondary" title={clip ? 'Paste mirrored to the other side' : 'Copy a bone first'} disabled={!clip} onClick={() => { eng?.pasteMirror(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', opacity: clip ? 1 : 0.5, cursor: clip ? 'pointer' : 'default' }}>paste L/R</button>
               <button className="secondary" onClick={() => { eng?.resetBones([primary]); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)' }}>reset</button>
             </div>
           </div>
@@ -125,33 +125,31 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
           </>)}
         </div>
       ) : (
-        <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 8 }}>Click a joint on the character or a bone above to select it. Scrub to pose at a frame.</div>
+        <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 8 }}>Click a joint or bone to select it.</div>
       )}
       {eng && (
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 8 }}>
           {secHead('xfer', 'Reuse on other animations')}
           {!collapsed.xfer && (<>
             <button className="secondary" disabled={!copyable} onClick={() => { eng.copyNodeEdits(); bump(); }}
-              title={copyable
-                ? (selectedBones.length ? 'Copy the edits on the selected node(s), ready to paste onto other animations' : 'Copy every edited node on this animation, ready to paste onto other animations')
-                : 'Edit a node first (or select a node that carries an edit)'}
+              title={copyable ? undefined : 'No edits to copy'}
               style={{ width: '100%', marginTop: 6, padding: '6px 10px', fontSize: 11.5, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: copyable ? 'var(--text)' : 'var(--muted)', cursor: copyable ? 'pointer' : 'default', opacity: copyable ? 1 : 0.55 }}>
               Copy {selectedBones.length ? 'selected' : 'edited'} node{copyable === 1 ? '' : 's'}{copyable ? ` (${copyable})` : ''}
             </button>
             {xfer && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 10.5, color: 'var(--muted)' }}>
-                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${xfer.nodes.map((n) => n.label).join(', ')} - copied from ${xfer.clip}`}>
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${xfer.nodes.map((n) => n.label).join(', ')} from ${xfer.clip}`}>
                   <b style={{ color: '#33cc66' }}>{xfer.nodes.map((n) => n.label).join(', ')}</b>{xfer.clip ? ` from ${xfer.clip}` : ''}
                 </span>
-                <span role="button" onClick={() => { eng.clearNodeXfer(); bump(); }} title="Forget the copied edits" style={{ cursor: 'pointer', padding: '0 2px' }}>✕</span>
+                <span role="button" onClick={() => { eng.clearNodeXfer(); bump(); }} title="Clear copied edits" style={{ cursor: 'pointer', padding: '0 2px' }}>✕</span>
               </div>
             )}
-            <button onClick={onBrowseAnims} title={xfer ? 'Pick the animations to paste these node edits onto' : 'Browse animations - open another one, or bulk-paste node edits'}
+            <button onClick={onBrowseAnims}
               style={{ width: '100%', marginTop: 7, padding: '7px 10px', fontSize: 11.5, borderRadius: 6, cursor: 'pointer', border: `1px solid ${xfer ? 'var(--accent)' : 'var(--line)'}`, background: xfer ? 'var(--accent)' : 'var(--panel)', color: xfer ? '#fff' : 'var(--text)' }}>
               {xfer ? 'Paste onto animations…' : 'Browse animations…'}
             </button>
             <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
-              Edits are offsets from each animation's own pose, so the same node tweak reads correctly on every clip you paste it onto.
+              Edits stack on top of each clip's own motion.
             </div>
           </>)}
         </div>
@@ -165,7 +163,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
       </>)}
       {saveOpen && (
         <ModalShell title={saveAsMode ? 'Save as new animation' : 'Save pose'} onClose={() => { setSaveOpen(false); setSaveAsMode(false); }}>
-          <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 10 }}>{saveAsMode ? <>A copy of this animation under a new name. It shows under Saved animations and exports as its own .x. From now on your edits and Ctrl+S go to the copy; the original stays as last saved.{posePresets[saveName.trim()] ? <b style={{ color: 'var(--text)' }}> A saved animation with this name already exists and will be replaced.</b> : null}</> : 'Save the current edits as a reusable pose (stored locally). Load it later from the saved poses browser.'}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 10 }}>{saveAsMode ? <>Saves a copy under a new name. You keep editing the copy.{posePresets[saveName.trim()] ? <b style={{ color: 'var(--text)' }}> This name is taken and will be replaced.</b> : null}</> : 'Saved in this browser. Open it later from saved poses.'}</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="pose name" autoFocus
               onKeyDown={(e) => { if (e.key === 'Enter' && saveName.trim()) commitSave(saveName.trim()); }}
@@ -201,25 +199,25 @@ function FollowSection({ eng, prop, open, head, bump }: { eng: CharacterEngine; 
           </div>
           <div style={{ display: 'flex', gap: 5 }}>
             <button className="secondary" disabled={!st.held} onClick={() => { if (eng.followLetGo(prop)) bump(); }} style={btn(st.held)}
-              title="Let go at this frame, easing out over the blend frames before it. It starts from exactly where the hand had it, so nothing jumps">Let go</button>
+              title="Let go at this frame">Let go</button>
             <button className="secondary" disabled={st.held} onClick={() => { if (eng.followPickUp(prop)) bump(); }} style={btn(!st.held)}
-              title="Pick it up at this frame: eases into the clip’s grip over the blend frames before it. With 0 blend frames it rides the hand from exactly where it is">Pick up</button>
+              title="Pick up at this frame">Pick up</button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 10.5, color: 'var(--muted)' }}>
-            <span title="How many frames Let go and Pick up ease over. 0 on Pick up: no easing, it rides the hand from where it is">Blend</span>
+            <span title="How many frames to ease over">Blend</span>
             <input type="number" min={0} max={30} value={eng.followBlendFrames()} onChange={(e) => { eng.setFollowBlendFrames(Number(e.target.value)); bump(); }}
               style={{ width: 40, fontSize: 11, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }} />
             <span>frames</span>
             <span style={{ flex: 1 }} />
-            {st.has && <span role="button" onClick={() => { eng.removeFollowLane(prop); bump(); }} title="Remove the follow lane: the prop follows the hand for the whole clip again" style={{ cursor: 'pointer', color: 'var(--muted)', textDecoration: 'underline' }}>remove</span>}
+            {st.has && <span role="button" onClick={() => { eng.removeFollowLane(prop); bump(); }} title="Follow the hand for the whole clip" style={{ cursor: 'pointer', color: 'var(--muted)', textDecoration: 'underline' }}>remove</span>}
           </div>
           <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '9px 0 4px' }}>{st.held ? 'Next let go' : 'This let go'}</div>
           <div style={{ display: 'flex', gap: 4 }}>
-            {mode(false, 'Keep clip motion', 'After letting go it carries on with the clip’s own prop motion, from where the hand left it')}
-            {mode(true, 'Freeze', 'After letting go it stays where it was released (riding the body root) and only moves where you key it')}
+            {mode(false, 'Keep clip motion', 'Play the clip’s prop motion after letting go')}
+            {mode(true, 'Freeze', 'Stay put, move only where you key it')}
           </div>
           <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
-            Key the prop and the hand freely while it is let go. The follow lane shows on the dopesheet and exports baked into the prop.
+            Key the prop freely while it's let go.
           </div>
         </div>
       )}
@@ -251,46 +249,46 @@ function GripSection({ eng, hand, open, head, bump }: { eng: CharacterEngine; ha
             <span style={{ color: 'var(--text)' }}>{status}</span>
             <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }} title={st.item ?? undefined}>{st.item ?? `nothing in the ${st.otherLabel}`}</span>
           </div>
-          {!st.blocked && st.short > 0.005 && <div style={{ fontSize: 10.5, color: '#ffb034', lineHeight: 1.45, marginBottom: 6 }}>Out of reach by {(st.short * 100).toFixed(1)} cm here: the arm is fully stretched, so the hand stops short. Slide the grip closer or bring the item in.</div>}
+          {!st.blocked && st.short > 0.005 && <div style={{ fontSize: 10.5, color: '#ffb034', lineHeight: 1.45, marginBottom: 6 }}>Out of reach by {(st.short * 100).toFixed(1)} cm. Slide the grip closer or bring the item in.</div>}
           {st.blocked ? <div style={{ fontSize: 10.5, color: '#ffb034', lineHeight: 1.45 }}>{st.blocked}</div> : (<>
             <div style={{ display: 'flex', gap: 5 }}>
               <button className="secondary" disabled={st.holding} onClick={() => { if (eng.gripOn(hand)) bump(); }} style={btn(!st.holding)}
-                title={st.has ? 'Take hold again from this frame, on the spot it last held (eases in over the blend frames)' : 'Hold onto the item from here. A first grip holds for the whole clip, seated where the hand is now'}>Grip</button>
+                title={st.has ? 'Grab again on the last held spot' : 'Hold the item for the whole clip'}>Grip</button>
               <button className="secondary" disabled={st.holding || !st.has} onClick={() => { if (eng.gripOn(hand, true)) bump(); }} style={btn(!st.holding && st.has)}
-                title="Take hold from this frame, seated where the hand is right now">Grip here</button>
+                title="Grab again where the hand is now">Grip here</button>
               <button className="secondary" disabled={!st.holding} onClick={() => { if (eng.gripOff(hand)) bump(); }} style={btn(st.holding)}
-                title="Let go at this frame, easing out over the blend frames before it">Release</button>
+                title="Let go at this frame">Release</button>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 10.5, color: 'var(--muted)' }}>
-              <span title="How many frames Grip and Release ease over">Blend</span>
+              <span title="How many frames to ease over">Blend</span>
               <input type="number" min={0} max={30} value={eng.gripBlendFrames()} onChange={(e) => { eng.setGripBlendFrames(Number(e.target.value)); bump(); }}
                 style={{ width: 40, fontSize: 11, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }} />
               <span>frames</span>
               <span style={{ flex: 1 }} />
-              {st.has && <span role="button" onClick={() => { eng.removeGrip(hand); bump(); }} title="Remove this hand's grip track entirely" style={{ cursor: 'pointer', color: 'var(--muted)', textDecoration: 'underline' }}>remove</span>}
+              {st.has && <span role="button" onClick={() => { eng.removeGrip(hand); bump(); }} title="Remove this hand's grip" style={{ cursor: 'pointer', color: 'var(--muted)', textDecoration: 'underline' }}>remove</span>}
             </div>
             <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '9px 0 4px' }}>Follow the item's</div>
             <div style={{ display: 'flex', gap: 4 }}>
-              {follow('x', 'Side', 'Follow the item left and right (the survivor’s own frame)')}
-              {follow('y', 'Up/down', 'Follow the item up and down')}
-              {follow('z', 'Fwd/back', 'Follow the item forward and back')}
-              {follow('rot', 'Rotation', 'Turn the hand with the item. Off: the hand keeps its own orientation')}
+              {follow('x', 'Side', 'Follow side to side')}
+              {follow('y', 'Up/down', 'Follow up and down')}
+              {follow('z', 'Fwd/back', 'Follow forward and back')}
+              {follow('rot', 'Rotation', 'Turn the hand with the item')}
             </div>
             <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '9px 0 4px' }}>Place the hand on it</div>
-            {adjust('slide', 'Slide along', 0.005, 0.0005, 'Move the hand along the item’s length (the dashed line). Drag the label, or click the arrows')}
-            {adjust('orbit', 'Around', 5 * deg, 0.6 * deg, 'Swing the hand around the item, keeping the palm facing it')}
-            {adjust('offset', 'Closer/farther', 0.0025, 0.00025, 'Move the hand toward or away from the item’s axis')}
-            {adjust('roll', 'Roll', 5 * deg, 0.6 * deg, 'Turn the hand in place about the item’s axis')}
+            {adjust('slide', 'Slide along', 0.005, 0.0005, 'Slide along the dashed line')}
+            {adjust('orbit', 'Around', 5 * deg, 0.6 * deg, 'Swing the hand around the item')}
+            {adjust('offset', 'Closer/farther', 0.0025, 0.00025, 'Move toward or away from the item')}
+            {adjust('roll', 'Roll', 5 * deg, 0.6 * deg, 'Roll the hand in place')}
             <div style={{ display: 'flex', gap: 5, marginTop: 6 }}>
-              <button className="secondary" disabled={!st.holding || !st.item} onClick={() => { if (eng.snapGrip(hand)) bump(); }} style={btn(st.holding && !!st.item)} title="Rest the palm on the item's surface, straight in from where the hand is">Snap to surface</button>
+              <button className="secondary" disabled={!st.holding || !st.item} onClick={() => { if (eng.snapGrip(hand)) bump(); }} style={btn(st.holding && !!st.item)} title="Put the palm on the item">Snap to surface</button>
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 11, color: 'var(--text)', cursor: 'pointer' }}
-              title="On: changes key only this frame, so the hand can slide along the item over time (a pump action). Off: changes move the whole hold together">
+              title="Edit this frame only, not the whole hold">
               <input type="checkbox" checked={eng.gripHereOnly()} onChange={(e) => { eng.setGripHereOnly(e.target.checked); bump(); }} style={{ accentColor: 'var(--accent)' }} />
-              This frame only <span style={{ fontSize: 10, color: 'var(--muted)' }}>{eng.gripHereOnly() ? '(keys the playhead)' : '(whole hold)'}</span>
+              This frame only
             </label>
             <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
-              While holding, drag the hand node over the item to slide the grip across its surface; scroll mid-drag or press R to turn it. Grip keys show on the dopesheet and export baked into the arm.
+              Drag the hand node to slide the grip. Scroll or R turns it.
             </div>
           </>)}
         </div>
@@ -303,7 +301,7 @@ function GripSection({ eng, hand, open, head, bump }: { eng: CharacterEngine; ha
 function GripScrub({ label, title, disabled, onStep, onDrag, onBatch }: { label: string; title: string; disabled: boolean; onStep: (n: number) => void; onDrag: (px: number) => void; onBatch: (on: boolean) => void }) {
   const [drag, setDrag] = useState<number | null>(null);
   const arrow = (dir: number, glyph: string) => (
-    <button className="secondary" disabled={disabled} onClick={(e) => onStep(dir * (e.shiftKey ? 4 : e.ctrlKey ? 0.25 : 1))} title={`${title}. Shift = bigger steps, Ctrl = finer`}
+    <button className="secondary" disabled={disabled} onClick={(e) => onStep(dir * (e.shiftKey ? 4 : e.ctrlKey ? 0.25 : 1))} title={`${title} (Shift bigger, Ctrl finer)`}
       style={{ width: 24, padding: '2px 0', fontSize: 11, borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: disabled ? 'var(--muted)' : 'var(--text)', cursor: disabled ? 'default' : 'pointer' }}>{glyph}</button>
   );
   return (
@@ -348,44 +346,38 @@ function HelpModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalShell title="Pose editor" onClose={onClose}>
       <div style={{ fontSize: 12.5, color: 'var(--text)', lineHeight: 1.55 }}>
-        <p style={{ margin: '0 0 8px' }}>Drag the coloured handles on the character to pose the current animation. Scrub the timeline and pose again to add a keyframe (the dopesheet is below the view).</p>
-        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '12px 0 4px' }}>Handles (default colours)</div>
+        <p style={{ margin: '0 0 8px' }}>Drag the colored handles to pose. Scrub the timeline and pose again to add a key.</p>
+        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '12px 0 4px' }}>Handles</div>
         <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: 12.5 }}>
-          {legend('#5b8cff', 'Hands & feet reach a target (IK)')}
-          {legend('#ff3db1', 'Elbows & knees set the bend direction')}
-          {legend('#33cc99', 'Spine, chest, head & fingers aim/bend')}
-          {legend('#cc66ff', 'Hips move the whole body')}
-          {legend('#ffb034', 'Prop nodes sit in the hands')}
+          {legend('#5b8cff', 'Hands and feet: reach (IK)')}
+          {legend('#ff3db1', 'Elbows and knees: bend direction')}
+          {legend('#33cc99', 'Spine, chest, head, fingers: aim and bend')}
+          {legend('#cc66ff', 'Hips: move the whole body')}
+          {legend('#ffb034', 'Prop nodes: held items')}
         </ul>
         <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Handling</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          <li>Shift-click handles (or bones in the list) to select several, then drag one to move them all. Shift-click a selected handle again to drop it.</li>
-          <li>Shift-drag a box on empty space to add every handle inside it to the selection.</li>
-          <li>Click empty space to deselect.</li>
-          <li>With a node selected, press <b>G</b> to move it or <b>R</b> to rotate it with the mouse, then <b>X</b> / <b>Y</b> / <b>Z</b> to lock the axis. Click or Enter confirms, Esc cancels.</li>
-          <li>Scroll while holding a node to rotate it; press R to switch the rotation axis (screen / X / Y / Z).</li>
-          <li>Toggle the prop and finger node buttons in the panel to show those handles.</li>
+          <li>Shift-click to select several, then drag one to move them all.</li>
+          <li>Shift-drag on empty space to box select. Click empty space to deselect.</li>
+          <li><b>G</b> moves, <b>R</b> rotates, then <b>X</b> / <b>Y</b> / <b>Z</b> locks the axis. Click or Enter confirms, Esc cancels.</li>
+          <li>Scroll while dragging a node to rotate it. R switches the axis.</li>
         </ul>
         <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Two-handed grips</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          <li>Select a hand and use <b>Grip</b> to make it hold onto the item in the other hand: it then rides the weapon wherever the other hand takes it. <b>Release</b> lets go at the playhead, <b>Grip</b> takes hold again; both ease over the blend frames.</li>
-          <li>A holding hand's node turns teal. Dragging it slides the grip over the item's surface; scroll or R turns it. The slide, around, closer/farther and roll controls move it along the dashed axis line.</li>
-          <li><b>Follow</b> picks what the hand copies from the item: side, up/down, forward/back and rotation, each on its own.</li>
-          <li>Grip keys sit on their own dopesheet lane (teal = holding). Export bakes the arm and the weapon prop on every frame, so the game plays it exactly as shown.</li>
+          <li>Select a hand and press <b>Grip</b> to hold the item in the other hand. <b>Release</b> lets go.</li>
+          <li>A holding hand turns teal. Drag it to slide the grip, scroll or R to turn it.</li>
         </ul>
-        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Reusing an edit on other animations</div>
+        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Reusing edits</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          <li>Select the nodes you changed and hit <b>Copy selected nodes</b>, then <b>Paste onto animations</b> to pick the targets. With nothing selected, Copy takes every edited node.</li>
-          <li>In that browser, click a row to open that animation and tick rows to paste onto them (shift-click a tick box for a range). The chips under the search jump to every animation sharing a word with the one you copied from &mdash; "Rifle", "Reload".</li>
-          <li><b>Pose offset</b> holds the copied pose for the target's whole length, whatever its timing. <b>Full timeline</b> copies the keyframes instead, stretched onto each target's own length.</li>
-          <li>Edits are offsets from each animation's own pose, so a paste never flattens the target's motion &mdash; it rides on top. Every animation keeps its edits as you switch between them, and <b>Undo</b> reverses the last bulk paste.</li>
-          <li>Export bakes every edited animation at once from the save &amp; export dialog.</li>
+          <li><b>Copy</b> the nodes you changed, then <b>Paste onto animations</b> and tick the targets. Shift-click ticks a range.</li>
+          <li><b>Pose offset</b> holds the pose for the whole clip. <b>Full timeline</b> stretches the keys to fit.</li>
+          <li>Edits stack on top of each clip's own motion. <b>Undo</b> reverts the last paste.</li>
         </ul>
         <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Project</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          <li>Every animation you edit is part of one <b>project</b>. It autosaves to this browser a second or so after each change, and is offered back the next time you open the studio.</li>
-          <li>The project bar at the top of the animations browser saves it to a <b>.json</b> file &mdash; back up a session, move it to another machine, or keep variants side by side. Loading one replaces the edits in the session (and is undoable).</li>
-          <li>A project holds edits, not baked animations: export the .x files separately when you want them in a mod.</li>
+          <li>All your edits autosave to this browser as one project.</li>
+          <li>Save it as <b>.json</b> from the animations browser to back it up or move it.</li>
+          <li>A project holds edits, not .x files. Export those separately.</li>
         </ul>
         <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '14px 0 4px' }}>Hotkeys</div>
         {row('Undo / Redo', `${bindLabel(k.undo)} / ${bindLabel(k.redo)}`)}
@@ -394,7 +386,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         {row('Copy / Paste keyframes', `${bindLabel(k.copyKeys)} / ${bindLabel(k.pasteKeys)}`)}
         {row('Delete selection', bindLabel(k.delete))}
         {row('Deselect / cancel', bindLabel(k.deselect))}
-        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Hotkeys, node colours and camera controls are configurable in Settings (the gear button, top right).</div>
+        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Change hotkeys, colors and camera controls in Settings.</div>
       </div>
     </ModalShell>
   );

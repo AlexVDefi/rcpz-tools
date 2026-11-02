@@ -29,9 +29,6 @@ export function SharedGallery({ uploads }: { uploads: CloudUploads }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
         <div>
           <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.1 }}>Shared</div>
-          <div style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 2 }}>
-            Everything you've shared online. Open one to grab its link again or see what's in it.
-          </div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ color: 'var(--muted)', fontSize: 12 }}>
@@ -50,8 +47,7 @@ export function SharedGallery({ uploads }: { uploads: CloudUploads }) {
           <div style={{ fontSize: 30, marginBottom: 8, color: '#3a3a44' }}>◈</div>
           <strong style={{ fontSize: 15 }}>You haven't shared anything yet</strong>
           <p style={{ color: 'var(--muted)', margin: '8px auto 0', maxWidth: 380, lineHeight: 1.6 }}>
-            Open the Character viewer, dress a survivor, then use <b>Share online</b> in the Scene tab. Your shared
-            renders show up here.
+            Use <b>Share online</b> in the character viewer's Scene tab.
           </p>
         </div>
       ) : (
@@ -133,7 +129,7 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
           <span className="viewer-kind">{(row.kind || 'file').toUpperCase()}</span>
           <span className="viewer-meta">{new Date(row.created_at).toLocaleDateString()} · {fmtBytes(row.size)}</span>
           <span style={{ flex: 1 }} />
-          <button className="secondary" onClick={() => setDetails((v) => !v)} title="Show what's equipped and the mods used"
+          <button className="secondary" onClick={() => setDetails((v) => !v)} title="Show gear and mods"
             style={{ padding: '6px 12px', fontSize: 12.5, background: details ? 'var(--accent)' : 'var(--panel)', color: details ? '#fff' : 'var(--text)' }}>Details</button>
           <button className="secondary" onClick={onClose} title="Close (Esc)" style={{ padding: '6px 11px', fontSize: 14 }}>✕</button>
         </div>
@@ -157,13 +153,13 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
         {/* share links: raw file vs branded player page */}
         <div className="viewer-share">
           <div className="viewer-share-row">
-            <span className="viewer-share-label" title="The raw image or video file on its own">File</span>
+            <span className="viewer-share-label" title="Direct link to the file">File</span>
             <input readOnly value={row.url} onFocus={(e) => e.currentTarget.select()} className="viewer-share-url" />
             <button className="secondary" onClick={() => copy('file')} style={{ padding: '5px 11px', fontSize: 12 }}>{copied === 'file' ? 'Copied' : 'Copy'}</button>
             <a className="secondary viewer-link" href={row.url} target="_blank" rel="noopener noreferrer">Open</a>
           </div>
           <div className="viewer-share-row">
-            <span className="viewer-share-label player" title="A PZ Survivor Studio page that shows the render with the character name and the equipped gear">Detailed view</span>
+            <span className="viewer-share-label player" title="Page with the render, name and gear">Detailed view</span>
             <input readOnly value={player} onFocus={(e) => e.currentTarget.select()} className="viewer-share-url" />
             <button className="secondary" onClick={() => copy('player')} style={{ padding: '5px 11px', fontSize: 12 }}>{copied === 'player' ? 'Copied' : 'Copy'}</button>
             <a className="secondary viewer-link" href={player} target="_blank" rel="noopener noreferrer">Open</a>
@@ -197,7 +193,7 @@ function ShareDetails({ meta }: { meta: ShareMeta | null }) {
       <div className="viewer-details">
         <div className="viewer-details-title">Details</div>
         <p style={{ color: 'var(--muted)', fontSize: 12.5, lineHeight: 1.6, margin: 0 }}>
-          {meta ? 'Nothing was equipped in this render.' : "Details weren't captured for this share. Newer shares record what's equipped and the mods they use."}
+          {meta ? 'Nothing was equipped in this render.' : 'No details saved for this share.'}
         </p>
       </div>
     );
@@ -216,7 +212,7 @@ function ShareDetails({ meta }: { meta: ShareMeta | null }) {
           {meta.held.map((h, i) => (
             <div key={'h' + i} className="viewer-item">
               <span className="viewer-item-name" title={h.name}>{h.display || h.name}</span>
-              <span className="viewer-hand" title={`held in ${h.hand} hand`}>{h.hand === 'left' ? 'L' : 'R'}</span>
+              <span className="viewer-hand" title={`${h.hand === 'left' ? 'Left' : 'Right'} hand`}>{h.hand === 'left' ? 'L' : 'R'}</span>
               {modTag(h.mod)}
             </div>
           ))}

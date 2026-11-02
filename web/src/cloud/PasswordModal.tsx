@@ -52,23 +52,19 @@ export function PasswordModal({ auth, mode, onClose }: {
         style={{ width: 400, maxWidth: '94vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 20, boxShadow: '0 24px 70px #000000aa' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
           <div style={{ fontSize: 16, fontWeight: 700 }}>{heading}</div>
-          <span role="button" onClick={busy ? undefined : close} title="close" style={{ cursor: busy ? 'default' : 'pointer', color: 'var(--muted)', padding: '0 4px', opacity: busy ? 0.4 : 1 }}>✕</span>
+          <span role="button" onClick={busy ? undefined : close} title="Close" style={{ cursor: busy ? 'default' : 'pointer', color: 'var(--muted)', padding: '0 4px', opacity: busy ? 0.4 : 1 }}>✕</span>
         </div>
 
         {done ? (
           <>
             <div style={{ color: '#6fd08a', fontSize: 13, lineHeight: 1.6, margin: '4px 0 14px' }}>
-              Your password has been updated{mode === 'recovery' ? " and you're signed in" : ''}. Use the new password next time you sign in.
+              Password updated{mode === 'recovery' ? " and you're signed in" : ''}.
             </div>
             <button type="button" onClick={close} style={{ width: '100%', padding: '10px', fontWeight: 600 }}>Done</button>
           </>
         ) : (
           <>
-            <div style={{ color: 'var(--muted)', fontSize: 12.5, marginBottom: 14 }}>
-              {mode === 'recovery'
-                ? 'Choose a new password for your account. You are setting this from your reset link.'
-                : `Update the password for ${email || 'your account'}.`}
-            </div>
+            {mode === 'change' && email && <div style={{ color: 'var(--muted)', fontSize: 12.5, marginBottom: 14 }}>{email}</div>}
 
             {mode === 'change' && (
               <>

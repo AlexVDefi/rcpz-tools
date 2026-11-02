@@ -158,7 +158,7 @@ function ColorPopover({ value, onChange, match }: { value: string; onChange: (he
           <button type="button" onClick={() => setMode((m) => (m === 'hex' ? 'rgb' : 'hex'))} title="Switch HEX / RGB"
             style={{ fontSize: 10, fontWeight: 600, letterSpacing: '.03em', padding: '4px 6px', borderRadius: 4, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--muted)', cursor: 'pointer', flexShrink: 0 }}>{mode.toUpperCase()}</button>
           {mode === 'hex' ? (
-            <input value={hexText} spellCheck={false} maxLength={7} aria-label="hex colour"
+            <input value={hexText} spellCheck={false} maxLength={7} aria-label="Hex color"
               onChange={(e) => setHexText(e.target.value)} onBlur={(e) => commitHex(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
               style={{ flex: 1, minWidth: 0, fontSize: 12, fontFamily: 'ui-monospace, monospace', color: 'var(--text)', background: '#14141a', border: '1px solid var(--line)', borderRadius: 4, padding: '3px 6px' }} />
@@ -1259,15 +1259,15 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     : null, [held]);
   const tourSteps = useMemo<TourStep[]>(() => [
     { target: '[data-tour="tabs"]', title: 'Build your character here',
-      body: 'Every tool lives in these tabs: set the body and skin under Character, then browse Clothing, Held items and Animations. Camera, framing and export options are under Export.' },
+      body: 'Body and skin are under Character. Clothing, held items and animations each have a tab. Export has the camera and render options.' },
     { target: '[data-tour="camera"]', title: 'Orbit or PZ isometric', interactive: true,
-      body: 'Switch between free orbit - drag to rotate, scroll to zoom - and the fixed Project Zomboid isometric camera, which adds a facing compass. Try both buttons now; it will not end the tour.' },
+      body: 'Free orbit (drag to rotate, scroll to zoom) or the fixed PZ iso camera with a facing compass. Try both.' },
     { target: '[data-tour="idle"]', title: 'Back to idle',
-      body: 'Once you play an animation, this button snaps the character back to the neutral idle pose at any time.' },
+      body: 'Puts the character back in the idle pose.' },
     { target: '[data-tour="equipmenu"]', title: tourItem ? `Equipped ${tourItem.label}` : 'The Equipped panel',
-      body: 'We just equipped an item for you. The Equipped panel lists everything worn or held, and lets you switch hands, add attachments, hide, or unequip each one.' },
+      body: 'We equipped an item for you. Switch hands, add attachments, hide or unequip anything here.' },
     { target: '[data-tour="scenemenu"]', title: 'Scene, lighting & floor',
-      body: 'Lighting, a floor, and the grid and shadow toggles - all adjustable live here.' },
+      body: 'Lighting, floor, grid and shadow.' },
   ], [tourItem]);
 
   // start the tour once, for first-time visitors, after the scene is ready. The started latch is
@@ -2219,13 +2219,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           extraControls={(
             <>
               <button className="secondary" onClick={() => setExportOpen(true)}
-                title="Save the open animation, or bulk-export any number of edited ones"
+                title="Save or bulk-export animations"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '0 10px', height: 30, borderRadius: 6, border: '1px solid var(--line)', whiteSpace: 'nowrap' }}>
                 <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>
                 Export{editedCount + savedPoseClips.length ? ` (${editedCount + savedPoseClips.length})` : ''}
               </button>
               <button className="secondary" onClick={() => pose.setPosesOpen(true)}
-                title="Browse and apply your custom saved poses"
+                title="Apply a saved pose"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '0 10px', height: 30, borderRadius: 6, border: '1px solid var(--line)', whiteSpace: 'nowrap' }}>
                 <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z" /><circle cx={12} cy={12} r={3} /></svg>
                 Saved poses{Object.keys(pose.posePresets).length ? ` (${Object.keys(pose.posePresets).length})` : ''}
@@ -2237,8 +2237,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       </div>
       {activeAnimal && (tab === 'clothing' || tab === 'held') && (
         <div style={{ padding: 16, fontSize: 12, color: 'var(--muted)', lineHeight: 1.6 }}>
-          <b style={{ color: 'var(--text)' }}>{actors.find((x) => x.id === activeId)?.name}</b> is an animal, so it wears no clothing and holds nothing.
-          Pick a survivor in the cast to dress it. Props from the Build tab still stick to an animal.
+          <b style={{ color: 'var(--text)' }}>{actors.find((x) => x.id === activeId)?.name}</b> is an animal and can't wear or hold items. Pick a survivor to dress.
         </div>
       )}
       <div style={{ display: tab === 'clothing' && !activeAnimal ? 'contents' : 'none' }}>{(
@@ -2269,7 +2268,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             const tintable = tintableClothing.has(it.name);
             const cur = tintable ? shownClothTint(it.name) : null;
             const picker = tintable ? (
-              <span onClick={(e) => e.stopPropagation()} title={engineRef.current?.isEquipped(it.name) ? 'Tint this garment' : 'Tintable: pick a colour (applied when you wear it)'}
+              <span onClick={(e) => e.stopPropagation()} title={engineRef.current?.isEquipped(it.name) ? 'Tint' : 'Tint (applies when worn)'}
                 style={{ position: 'absolute', bottom: 4, right: 4, width: 24, height: 24, borderRadius: 5, overflow: 'hidden', border: '1px solid #000a', boxShadow: '0 1px 2px #000' }}>
                 <input type="color" value={cur ? rgb01Hex(cur) : '#ffffff'} onChange={(e) => pickClothTint(it.name, hexRgb(e.target.value))} onClick={(e) => e.stopPropagation()}
                   style={{ position: 'absolute', top: -6, left: -6, width: 36, height: 36, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
@@ -2280,13 +2279,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           }}
           extraControls={(
             <>
-              <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }} title="thumbnail style">
+              <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }} title="Thumbnail style">
                 <button className="secondary" onClick={() => setClothOnBody(true)} style={segBtn(clothOnBody)}>on body</button>
                 <button className="secondary" onClick={() => setClothOnBody(false)} style={segBtn(!clothOnBody)}>item</button>
               </div>
               {uvIncompatible && (
                 <button className="secondary" onClick={() => setHidePainted((v) => !v)} style={segBtn(hidePainted)}
-                  title="This body has a custom UV layout, so painted-on (composite) clothing will not line up. Hide it.">
+                  title="Painted-on clothing won't line up on this body">
                   hide painted-on
                 </button>
               )}
@@ -2320,7 +2319,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   </span>
                 )}
                 {hand && (
-                  <span role="button" title={`held in ${hand} hand (click to switch)`}
+                  <span role="button" title="Switch hand"
                     onClick={(e) => { e.stopPropagation(); setHeldHand(it.name, hand === 'left' ? 'right' : 'left'); }}
                     style={{ position: 'absolute', bottom: 4, right: 4, display: 'grid', placeItems: 'center', width: 24, height: 24, fontSize: 13, fontWeight: 700, lineHeight: 1, borderRadius: 5, cursor: 'pointer', background: 'var(--accent)', color: '#fff', textShadow: '0 1px 2px #000' }}>
                     {hand === 'left' ? 'L' : 'R'}
@@ -2345,9 +2344,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           </div>
         ) : tileReady === true && !tileLib.list().length ? (
           <div style={{ padding: 20, color: 'var(--muted)', fontSize: 13, lineHeight: 1.55 }}>
-            Building scenes from tiles reads the vanilla tile packs, which are only available from your
-            installed game files. Switch to <b>use my game files</b> (local mode) to browse and place tiles.
-            Hosted tile support (a baked curated set) is coming.
+            Tiles need your game files. Switch to <b>use my game files</b> to place them.
           </div>
         ) : tileReady !== true ? (
           <div style={{ padding: 20, color: 'var(--muted)' }}>Indexing tiles…</div>
@@ -2360,7 +2357,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   {c === 'overlay' ? 'rugs' : c}
                 </button>
               ))}
-              <button className="secondary" onClick={() => engineRef.current?.clearTiles()} title="Remove every placed tile" style={{ marginLeft: 'auto', padding: '6px 12px', borderRadius: 6, border: '1px solid var(--line)' }}>Clear tiles</button>
+              <button className="secondary" onClick={() => engineRef.current?.clearTiles()} style={{ marginLeft: 'auto', padding: '6px 12px', borderRadius: 6, border: '1px solid var(--line)' }}>Clear tiles</button>
             </div>
             <div style={{ padding: '6px 8px', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', borderBottom: '1px solid var(--line)' }}>
               <span style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.05em' }}>mode</span>
@@ -2380,8 +2377,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 renderThumb={(it) => <Thumb depKey={`grp:${it.thumbTiles.map((t) => t.tile.name).join(',')}`} getUrl={() => tileLib.compositeThumb(it.thumbTiles)} />} />
             </div>
             <div style={{ padding: '8px 12px', borderTop: '1px solid var(--line)', fontSize: 12, color: 'var(--muted)', lineHeight: 1.4 }}>
-              {selectedTileInfo ? <><b style={{ color: 'var(--text)' }}>Click or drag</b> to place. Shift before dragging fills a rectangle; Shift during a drag locks a straight line. Erase mode (or right-click) removes; the red item is what goes. Keys: <b>E</b> erase, <b>R</b> / <b>Shift+R</b> next/prev piece (in erase: cycle layer), <b>1-9</b> pick piece, <b>Ctrl+Z / Ctrl+Y</b> undo/redo. Touch: one finger acts, two fingers pan/zoom. Rugs, walls and furniture stack (a lamp goes on a table).</>
-                : 'Pick a tile, then click the ground (in the PZ-iso view) to place it.'}
+              {selectedTileInfo ? <><b style={{ color: 'var(--text)' }}>Click or drag</b> to place, Shift+drag for a rectangle. Right-click erases the red item. <b>E</b> erase, <b>R</b> next piece, <b>1-9</b> pick piece.</>
+                : 'Pick a tile, then click the ground in PZ iso view.'}
             </div>
           </div>
         )
@@ -2389,7 +2386,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         <div style={{ display: buildTab === '3d' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           {propItems.length === 0 ? (
             <div style={{ padding: 20, color: 'var(--muted)', fontSize: 13, lineHeight: 1.55 }}>
-              Loading 3D item models needs your installed game files. Switch to <b>use my game files</b> (local mode) to browse and place props.
+              Props need your game files. Switch to <b>use my game files</b> to place them.
             </div>
           ) : (
             <AssetGrid<typeof propItems[number] & GridItem>
@@ -2401,17 +2398,17 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           )}
           <div style={{ padding: '8px 12px', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 14, fontSize: 12, color: 'var(--muted)' }}>
             <span style={{ fontSize: 10, letterSpacing: '.04em' }}>NEW PROPS</span>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4 }} title="New props start sticky-armed (a drag onto the character or another prop attaches + follows)"><input type="checkbox" checked={stickyDefault} onChange={(e) => toggleStickyDefault(e.target.checked)} />sticky</label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4 }} title="New props orient to the surface they are dropped on (live preview while dragging)"><input type="checkbox" checked={alignDefault} onChange={(e) => toggleAlignDefault(e.target.checked)} />align to surface</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 4 }} title="Stick to what they're dropped on"><input type="checkbox" checked={stickyDefault} onChange={(e) => toggleStickyDefault(e.target.checked)} />sticky</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 4 }} title="Turn to match the surface"><input type="checkbox" checked={alignDefault} onChange={(e) => toggleAlignDefault(e.target.checked)} />align to surface</label>
           </div>
           <div style={{ padding: '8px 12px', borderTop: '1px solid var(--line)', fontSize: 12, color: 'var(--muted)', lineHeight: 1.4 }}>
-            Pick an item, then <b style={{ color: 'var(--text)' }}>click</b> to drop it (on the character or a prop it sticks + follows; right-click or Esc cancels). Placed props can be clicked and moved from <b style={{ color: 'var(--text)' }}>any tab</b>; select one to open its controls, then <b style={{ color: 'var(--text)' }}>G</b> move, <b style={{ color: 'var(--text)' }}>R</b> rotate, <b style={{ color: 'var(--text)' }}>S</b> scale.
+            Pick an item, then <b style={{ color: 'var(--text)' }}>click</b> to drop it. Esc cancels. Select a prop, then <b style={{ color: 'var(--text)' }}>G</b> move, <b style={{ color: 'var(--text)' }}>R</b> rotate, <b style={{ color: 'var(--text)' }}>S</b> scale.
           </div>
         </div>
         <div style={{ display: buildTab === 'vehicles' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           {vehicleItems.length === 0 ? (
             <div style={{ padding: 20, color: 'var(--muted)', fontSize: 13, lineHeight: 1.55 }}>
-              Vehicles load from your installed game files. Switch to <b>use my game files</b> (local mode) to browse and park them.
+              Vehicles need your game files. Switch to <b>use my game files</b> to park them.
             </div>
           ) : (
             <AssetGrid<typeof vehicleItems[number] & GridItem>
@@ -2422,7 +2419,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               renderThumb={(it) => <Thumb depKey={`veh:${it.key}`} getUrl={() => thumbs.vehicle(it.key, it.def.forced ?? [0.58, 0.85, 0.7], () => vehicleAsset(it.def, 0))} />} />
           )}
           <div style={{ padding: '8px 12px', borderTop: '1px solid var(--line)', fontSize: 12, color: 'var(--muted)', lineHeight: 1.4 }}>
-            Pick a vehicle, then <b style={{ color: 'var(--text)' }}>click</b> the floor to park it (scroll turns it while placing; right-click or Esc cancels). Each one gets a random factory paint. Select a parked vehicle to repaint it or <b style={{ color: 'var(--text)' }}>G</b> move, <b style={{ color: 'var(--text)' }}>R</b> rotate it.
+            Pick a vehicle, then <b style={{ color: 'var(--text)' }}>click</b> the floor to park it. Scroll turns it, Esc cancels. Select one to repaint, <b style={{ color: 'var(--text)' }}>G</b> move or <b style={{ color: 'var(--text)' }}>R</b> rotate.
           </div>
         </div>
       </div>
@@ -2454,7 +2451,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         <div style={{ position: 'fixed', inset: 0, background: '#000000aa', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setResetConfirm(null)}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: 430, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 18 }}>
             <div style={{ fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
-            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>The current animation has unsaved pose edits. Save them as a pose before resetting to the vanilla idle?</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>Save your edits as a pose before going back to idle?</div>
             <input value={resetConfirm.name} onChange={(e) => setResetConfirm({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && resetConfirm.name.trim()) { resetToIdle(resetConfirm.name.trim()); setResetConfirm(null); } }} placeholder="animation name" style={{ width: '100%', boxSizing: 'border-box', background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button className="secondary" onClick={() => setResetConfirm(null)} style={{ padding: '8px 14px' }}>Cancel</button>
@@ -2575,7 +2572,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           </div>
         )}
         {proMode && onExitProMode && (
-          <button className="secondary" title="Exit pro mode (bring back the header)" aria-label="Exit pro mode" onClick={onExitProMode}
+          <button className="secondary" title="Show the header again" aria-label="Exit pro mode" onClick={onExitProMode}
             style={{ position: 'absolute', left: 12, top: 48, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 6, padding: '7px 11px', fontSize: 13, lineHeight: 1 }}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /></svg>
             Exit pro
@@ -2585,19 +2582,19 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           {status && !isMobile && <span style={{ color: 'var(--muted)', background: '#00000099', padding: '4px 8px', borderRadius: 6 }}>{status}</span>}
           <span title={nowPlaying || undefined} style={{ color: 'var(--muted)', background: '#00000099', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11.5 : undefined, maxWidth: isMobile ? '100%' : 340, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nowPlaying || 'pick a clip →'}</span>
           {(() => { void boneTick; return !editState.active && pose.dirty && engineRef.current?.hasCurrentEdits(); })() && (
-            <span title="This animation has unsaved pose edits. Save it from the pose editor, or Idle will offer to save before it resets." style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#ffd23f', background: '#00000099', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
+            <span title="Save from the pose editor" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#ffd23f', background: '#00000099', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
               <span style={{ width: 7, height: 7, borderRadius: 999, background: '#ffd23f', flexShrink: 0 }} />Unsaved edits
             </span>
           )}
           {animProject.restorable && !restoreDismissed && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#ffd23f', background: '#00000099', padding: '4px 6px 4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              <span role="button" onClick={() => animProject.restore()} title={`Load the ${animProject.restorable.clips} animations you had edited last time`} style={{ cursor: 'pointer' }}>
+              <span role="button" onClick={() => animProject.restore()} title="Load last session's edits" style={{ cursor: 'pointer' }}>
                 ↻ Restore {animProject.restorable.clips}{isMobile ? '' : ` edited animation${animProject.restorable.clips === 1 ? '' : 's'}`}
               </span>
-              <span role="button" onClick={() => setRestoreDismissed(true)} title="Not now (still available from the animations browser)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 2px' }}>✕</span>
+              <span role="button" onClick={() => setRestoreDismissed(true)} title="Not now" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 2px' }}>✕</span>
             </span>
           )}
-          {idleClip && <button data-tour="idle" className="secondary" title="Reset to idle animation" onClick={() => { const e = engineRef.current; if (e?.hasCurrentEdits() && pose.dirty) setResetConfirm({ name: pose.savedName || (editState.clip || 'anim') + '_Edited' }); else resetToIdle(); }} style={{ padding: isMobile ? '9px 14px' : '4px 10px', fontSize: isMobile ? 14 : 12, lineHeight: 1, flexShrink: 0 }}>↺ Idle</button>}
+          {idleClip && <button data-tour="idle" className="secondary" title="Reset to idle" onClick={() => { const e = engineRef.current; if (e?.hasCurrentEdits() && pose.dirty) setResetConfirm({ name: pose.savedName || (editState.clip || 'anim') + '_Edited' }); else resetToIdle(); }} style={{ padding: isMobile ? '9px 14px' : '4px 10px', fontSize: isMobile ? 14 : 12, lineHeight: 1, flexShrink: 0 }}>↺ Idle</button>}
         </div>
         <div style={{ position: 'absolute', right: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -2610,16 +2607,16 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               {isMobile ? <SunIcon /> : 'Scene'}
             </button>
             {!isMobile && (
-              <button className="secondary" title="Camera: lens, position, depth of field and saved views" aria-label="Camera settings"
+              <button className="secondary" title="Camera settings" aria-label="Camera settings"
                 onClick={() => { setCamOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); setModelOpen(false); }}
                 style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: camOpen ? 'var(--accent)' : 'var(--panel)', color: camOpen ? '#fff' : 'var(--text)' }}>Camera</button>
             )}
             {!isMobile && (
-              <button title="Pose editor - edit the current animation and browse clips" aria-label="Pose editor" onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active && editOpen) { e.exitEditMode(); return; } if (editState.active) { setEditOpen(true); return; } setTab('animate'); setDrawerOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setModelOpen(false); if (editState.editable) { e.enterEditMode(); setEditOpen(true); } }}
+              <button title="Pose editor" aria-label="Pose editor" onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active && editOpen) { e.exitEditMode(); return; } if (editState.active) { setEditOpen(true); return; } setTab('animate'); setDrawerOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setModelOpen(false); if (editState.editable) { e.enterEditMode(); setEditOpen(true); } }}
                 style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: `1px solid ${editState.active ? 'var(--accent)' : 'var(--line)'}`, background: editState.active ? 'var(--accent)' : 'var(--panel)', color: editState.active ? '#fff' : 'var(--text)' }}>Pose</button>
             )}
             {!isMobile && (
-              <button title="Survivors in the scene: move, stick to the floor, follow another" aria-label="Model panel"
+              <button title="Survivors in the scene" aria-label="Model panel"
                 onClick={() => { setModelOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); }}
                 style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: modelOpen ? 'var(--accent)' : 'var(--panel)', color: modelOpen ? '#fff' : 'var(--text)' }}>
                 {actors.length > 1 ? `Models (${actors.length})` : 'Model'}
@@ -2632,9 +2629,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               </button>
             )}
             <div data-tour="camera" style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden', height: isMobile ? 36 : undefined }}>
-              <button className="secondary" title={camMode === 'orbit' ? 'Free orbit (click again to recenter, facing the camera)' : 'Free orbit (faces the character at the camera)'} onClick={recenterView}
+              <button className="secondary" title={camMode === 'orbit' ? 'Recenter view' : 'Free orbit'} onClick={recenterView}
                 style={{ borderRadius: 0, padding: isMobile ? 0 : '5px 11px', width: isMobile ? 36 : undefined, height: isMobile ? '100%' : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: isMobile ? 20 : 24, lineHeight: 1, ...(isMobile ? { border: 'none' } : null), background: camMode === 'orbit' ? 'var(--accent)' : 'var(--panel)', color: camMode === 'orbit' ? '#fff' : 'var(--text)' }}>⟳</button>
-              <button className="secondary" title={camMode === 'iso' && isMobile ? (isoMenuOpen ? 'PZ iso (tap to collapse the compass)' : 'PZ iso (tap to open the compass)') : 'PZ iso'}
+              <button className="secondary" title={camMode === 'iso' && isMobile ? (isoMenuOpen ? 'Hide compass' : 'Show compass') : 'PZ iso'}
                 onClick={() => { if (camMode !== 'iso') { applyCam('iso'); } else if (isMobile) { setIsoMenuOpen((v) => !v); } else { applyCam('iso'); } }}
                 style={{ borderRadius: 0, padding: isMobile ? 0 : '5px 11px', width: isMobile ? 36 : undefined, height: isMobile ? '100%' : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: isMobile ? 20 : 24, lineHeight: 1, ...(isMobile ? { border: 'none', borderLeft: '1px solid var(--line)' } : null), background: camMode === 'iso' ? 'var(--accent)' : 'var(--panel)', color: camMode === 'iso' ? '#fff' : 'var(--text)' }}>◈</button>
             </div>
@@ -2677,7 +2674,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <div data-tour="equipmenu" style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, width: isMobile ? 'min(340px, calc(100% - 12px))' : 264, maxHeight: isMobile ? '76%' : '68%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: isMobile ? 10 : 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>Equipped ({equipList.length + bodyEquip.length})</span>
-              <span role="button" onClick={() => setEquipOpen(false)} title="close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
+              <span role="button" onClick={() => setEquipOpen(false)} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
             </div>
             {!equipList.length && !bodyEquip.length && <div style={{ color: 'var(--muted)', fontSize: 12, padding: '8px 4px' }}>Nothing equipped.</div>}
             {equipList.map((e) => {
@@ -2695,22 +2692,22 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                     <span style={{ flex: 1, minWidth: 0, fontSize: isMobile ? 13 : 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', opacity: e.hidden ? 0.45 : 1 }} title={e.name}>{nameToLabel.get(e.name) ?? e.name}</span>
                     <span style={{ fontSize: 9, color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 3, padding: '0 3px', flexShrink: 0 }}>{e.type === 'held' ? 'held' : 'worn'}</span>
                     {e.type === 'held' && (
-                      <button className="secondary" title="Hand, body location and attachments" aria-label="Options" onClick={() => setAttachOpen(open ? null : e.name)}
+                      <button className="secondary" title="Placement and attachments" aria-label="Options" onClick={() => setAttachOpen(open ? null : e.name)}
                         style={{ ...iconBtn, background: open ? 'var(--accent)' : 'var(--panel)', color: open ? '#fff' : 'var(--text)' }}><GearIcon size={isMobile ? 16 : 14} /></button>
                     )}
                     {e.type === 'clothing' && tintableClothing.has(e.name) && (() => {
                       void equipTick;
                       const cur = engineRef.current?.clothingTint(e.name);
                       return (
-                        <span title="Tint this garment" style={{ ...iconBtn, position: 'relative', overflow: 'hidden', borderRadius: 6, border: '1px solid var(--line)' }}>
+                        <span title="Tint" style={{ ...iconBtn, position: 'relative', overflow: 'hidden', borderRadius: 6, border: '1px solid var(--line)' }}>
                           <input type="color" value={cur ? rgb01Hex(cur) : '#ffffff'} onChange={(ev) => setClothTint(e.name, hexRgb(ev.target.value))}
                             style={{ position: 'absolute', top: -8, left: -8, width: 'calc(100% + 16px)', height: 'calc(100% + 16px)', padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
                         </span>
                       );
                     })()}
-                    <button className="secondary" title={e.hidden ? 'Show in scene' : 'Hide from scene'} aria-label={e.hidden ? 'show' : 'hide'} onClick={() => toggleHide(e.name, !e.hidden)}
+                    <button className="secondary" title={e.hidden ? 'Show' : 'Hide'} aria-label={e.hidden ? 'show' : 'hide'} onClick={() => toggleHide(e.name, !e.hidden)}
                       style={{ ...iconBtn, color: e.hidden ? 'var(--muted)' : 'var(--text)' }}>{e.hidden ? <EyeOffIcon size={isMobile ? 16 : 14} /> : <EyeIcon size={isMobile ? 16 : 14} />}</button>
-                    <button className="secondary" title="remove (unequip)" aria-label="remove" onClick={() => removeEquip(e.name, e.type)} style={{ ...iconBtn, fontSize: isMobile ? 14 : 12, color: '#ff6b6b' }}>✕</button>
+                    <button className="secondary" title="Unequip" aria-label="remove" onClick={() => removeEquip(e.name, e.type)} style={{ ...iconBtn, fontSize: isMobile ? 14 : 12, color: '#ff6b6b' }}>✕</button>
                   </div>
                   {open && e.type === 'held' && (
                     <div style={{ padding: isMobile ? '2px 2px 12px 10px' : '2px 2px 8px 8px', margin: '0 0 4px 4px', borderLeft: '2px solid var(--accent)' }}>
@@ -2767,10 +2764,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                     <span style={{ flex: 1, minWidth: 0, fontSize: isMobile ? 13 : 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={b.itemName}>{nameToLabel.get(b.itemName) ?? b.itemName}</span>
                     <span title={slotName} style={{ fontSize: 9, color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 3, padding: '0 3px', flexShrink: 0, maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{slotName}</span>
                     {it && optsByItem.has(b.itemName) && (
-                      <button className="secondary" title="Change hand or body location" aria-label="Placement" onClick={() => setAttachOpen(open ? null : 'body:' + b.slotType)}
+                      <button className="secondary" title="Move to hand or body" aria-label="Placement" onClick={() => setAttachOpen(open ? null : 'body:' + b.slotType)}
                         style={{ ...iconBtn, background: open ? 'var(--accent)' : 'var(--panel)', color: open ? '#fff' : 'var(--text)' }}><GearIcon size={isMobile ? 16 : 14} /></button>
                     )}
-                    <button className="secondary" title="remove (detach)" aria-label="remove" onClick={() => detachBody(b.slotType)} style={{ ...iconBtn, fontSize: isMobile ? 14 : 12, color: '#ff6b6b' }}>✕</button>
+                    <button className="secondary" title="Detach" aria-label="remove" onClick={() => detachBody(b.slotType)} style={{ ...iconBtn, fontSize: isMobile ? 14 : 12, color: '#ff6b6b' }}>✕</button>
                   </div>
                   {open && it && (
                     <div style={{ padding: isMobile ? '2px 2px 12px 10px' : '2px 2px 8px 8px', margin: '0 0 4px 4px', borderLeft: '2px solid var(--accent)' }}>
@@ -2794,7 +2791,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <div data-tour="scenemenu" style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, width: isMobile ? 'min(300px, calc(100% - 12px))' : 280, maxHeight: '74%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>Scene &amp; lighting</span>
-              <span role="button" onClick={() => setSceneOpen(false)} title="close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
+              <span role="button" onClick={() => setSceneOpen(false)} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
             </div>
             <SceneControls floorSel={floorSel} onPreset={pickPreset} onClear={clearFloor}
               scene={{ light, setL, grid, setGrid: (v) => { setGrid(v); engineRef.current?.setGridVisible(v); }, shadow, setShadow: (v) => { setShadow(v); engineRef.current?.setShadowVisible(v); }, names, setNames: (v) => { setNames(v); engineRef.current?.setNameLabels(v); }, onReset: resetScene }} />
@@ -2804,7 +2801,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <div style={{ position: 'absolute', right: 12, top: 54, width: 330, maxHeight: '82%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>Camera</span>
-              <span role="button" onClick={() => setCamOpen(false)} title="close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
+              <span role="button" onClick={() => setCamOpen(false)} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
             </div>
             <CameraPanel cam={camCtl} picking={focusPicking} />
           </div>
@@ -2824,16 +2821,16 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             <div style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, width: isMobile ? 'min(300px, calc(100% - 12px))' : 280, maxHeight: '74%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 12, color: 'var(--text)', maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{multi ? `${sp.count} props selected` : veh ? vehicleLabel(veh) : sp.name}</span>
-                <span role="button" onClick={() => setInspectorOpen(false)} title="Close (the prop stays selected)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
+                <span role="button" onClick={() => setInspectorOpen(false)} title="Close (keeps selection)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
               </div>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                {!multi && <button className="secondary" onClick={() => toggleGizmo(!showGizmo)} title="Show draggable gizmo handles (otherwise use G / R / S)" style={btn(showGizmo)}>gizmos</button>}
+                {!multi && <button className="secondary" onClick={() => toggleGizmo(!showGizmo)} title="Show drag handles (or use G, R, S)" style={btn(showGizmo)}>gizmos</button>}
                 <button className="secondary" onClick={() => engineRef.current?.duplicateSelectedProp()} title={multi ? 'Duplicate all selected (Ctrl+D)' : 'Duplicate (Ctrl+D)'} style={btn()}>duplicate</button>
-                <button className="secondary" onClick={() => engineRef.current?.resetSelectedProp()} title={multi ? 'Reset rotation + scale on all selected' : 'Reset rotation + scale'} style={btn()}>reset</button>
+                <button className="secondary" onClick={() => engineRef.current?.resetSelectedProp()} title="Reset rotation and scale" style={btn()}>reset</button>
                 <button className="secondary" onClick={() => engineRef.current?.deleteSelectedProp()} title={multi ? 'Delete all selected (Del)' : 'Delete (Del)'} style={btn(false, true)}>delete</button>
                 <button className="secondary" onClick={() => engineRef.current?.selectProp(null)} title="Deselect" style={btn()}>deselect</button>
               </div>
-              {multi && <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6 }}>{isMobile ? 'Transforms and Select apply to all selected. Texture and attachments are single-prop.' : 'G / R / S transform all selected around their shared centre. Texture and attachments are single-prop.'}</div>}
+              {multi && <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6 }}>{isMobile ? 'Edits apply to all selected.' : 'G, R and S act on all selected.'}</div>}
               {showGizmo && !multi && (
                 <div style={{ display: 'flex', gap: 5, marginTop: 6 }}>
                   {(['translate', 'rotate', 'scale'] as const).map((m) => (
@@ -2844,12 +2841,12 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
                 <div style={secLabel}>Sticky</div>
                 <div style={row}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="When on, dragging this prop onto the character or another prop makes it stick and follow"><input type="checkbox" checked={sp.sticky} onChange={(e) => setPropSticky(e.target.checked)} />sticky</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 3, opacity: sp.sticky ? 1 : 0.4 }} title="On attach, orient the prop to the surface (vs keep its current rotation)"><input type="checkbox" checked={sp.align} disabled={!sp.sticky} onChange={(e) => setPropAlign(e.target.checked)} />align</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Stick to what it's dropped on"><input type="checkbox" checked={sp.sticky} onChange={(e) => setPropSticky(e.target.checked)} />sticky</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 3, opacity: sp.sticky ? 1 : 0.4 }} title="Turn to match the surface"><input type="checkbox" checked={sp.align} disabled={!sp.sticky} onChange={(e) => setPropAlign(e.target.checked)} />align</label>
                   {multi
-                    ? <button className="secondary" onClick={detachProp} title="Release any attachments in the selection (props stay put)" style={btn()}>detach all</button>
+                    ? <button className="secondary" onClick={detachProp} title="Props stay where they are" style={btn()}>detach all</button>
                     : sp.attached
-                    ? <button className="secondary" onClick={detachProp} title="Release the attachment (prop stays put)" style={btn()}>detach</button>
+                    ? <button className="secondary" onClick={detachProp} title="Prop stays where it is" style={btn()}>detach</button>
                     : <span style={{ opacity: 0.6 }}>{sp.sticky ? 'drag onto a target' : 'grounded'}</span>}
                 </div>
                 {!multi && sp.attached && (
@@ -2873,7 +2870,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 <div style={row}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 3 }}><input type="checkbox" checked={sp.texXf.flipU} onChange={(e) => applyPropTexXf({ ...sp.texXf, flipU: e.target.checked })} />flip U</label>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 3 }}><input type="checkbox" checked={sp.texXf.flipV} onChange={(e) => applyPropTexXf({ ...sp.texXf, flipV: e.target.checked })} />flip V</label>
-                  <button className="secondary" onClick={() => applyPropTexXf({ ...sp.texXf, rot: (sp.texXf.rot + 90) % 360 })} title="rotate texture 90 degrees" style={btn()}>rot {sp.texXf.rot}</button>
+                  <button className="secondary" onClick={() => applyPropTexXf({ ...sp.texXf, rot: (sp.texXf.rot + 90) % 360 })} title="Rotate texture 90 degrees" style={btn()}>rot {sp.texXf.rot}</button>
                 </div>
               </div>
               )}
@@ -2966,13 +2963,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           {!editState.active && !timelineOpen && ( // the dopesheet toolbar carries the transport while it is open; this standalone bar is for plain playback
           <div style={{ display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'center', padding: isMobile ? '6px 8px' : '6px 10px' }}>
           <button className="secondary" onClick={togglePlay} style={{ padding: isMobile ? '4px 10px' : '4px 12px', flexShrink: 0 }}>{playing ? '❚❚' : '▶'}</button>
-          <button className="secondary" title="Play from the start" aria-label="Replay from start" onClick={() => { engineRef.current?.replay(); setPlaying(true); }}
+          <button className="secondary" title="Replay" aria-label="Replay from start" onClick={() => { engineRef.current?.replay(); setPlaying(true); }}
             style={{ padding: 0, width: isMobile ? 32 : 30, height: isMobile ? 30 : 28, display: 'grid', placeItems: 'center', flexShrink: 0 }}><RestartIcon size={isMobile ? 16 : 15} /></button>
-          <button className="secondary" title="Sequence: play several animations in a row and see how they blend into each other" aria-label="Sequence" onClick={() => setSeqOpen((v) => !v)}
+          <button className="secondary" title="Play clips in a row" aria-label="Sequence" onClick={() => setSeqOpen((v) => !v)}
             style={{ padding: 0, width: isMobile ? 32 : 30, height: isMobile ? 30 : 28, display: 'grid', placeItems: 'center', flexShrink: 0, background: seqOpen ? 'var(--accent)' : undefined, color: seqOpen ? '#fff' : undefined }}>
             <svg width={15} height={15} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"><rect x="1.5" y="5" width="4.2" height="6" rx="1" /><rect x="10.3" y="5" width="4.2" height="6" rx="1" /><path d="M6.4 8h3.2M8.4 6.6 9.8 8l-1.4 1.4" /></svg>
           </button>
-          <button className="secondary" title="Scene timeline: keyframe where each survivor stands" aria-label="Scene timeline" onClick={() => { setTimelineOpen(true); setSeqOpen(false); }}
+          <button className="secondary" title="Scene timeline" aria-label="Scene timeline" onClick={() => { setTimelineOpen(true); setSeqOpen(false); }}
             style={{ padding: 0, width: isMobile ? 32 : 30, height: isMobile ? 30 : 28, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
             <svg width={15} height={15} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round"><path d="M2 5h12M2 8.5h12M2 12h12" /><rect x="4" y="3.2" width="3.6" height="3.6" rx="0.6" fill="currentColor" stroke="none" /><rect x="8" y="10.2" width="3.6" height="3.6" rx="0.6" fill="currentColor" stroke="none" /></svg>
           </button>
@@ -2985,7 +2982,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <button className="secondary" onClick={() => { const n = !loop; setLoop(n); engineRef.current?.setLoop(n); }}
             style={{ padding: isMobile ? '4px 9px' : '4px 10px', flexShrink: 0, background: loop ? 'var(--accent)' : 'var(--panel)', color: loop ? '#fff' : 'var(--text)' }}>loop</button>
           {editState.editable && isMobile && (
-            <button className="secondary" title={editState.active ? 'Exit pose editing' : 'Edit this animation pose'} onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active) e.exitEditMode(); else e.enterEditMode(); }}
+            <button className="secondary" title={editState.active ? 'Stop editing' : 'Edit pose'} onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active) e.exitEditMode(); else e.enterEditMode(); }}
               style={{ padding: '4px 9px', flexShrink: 0, background: editState.active ? 'var(--accent)' : 'var(--panel)', color: editState.active ? '#fff' : 'var(--text)' }}>edit</button>
           )}
           <select value={speed} onChange={(e) => { const s = Number(e.target.value); setSpeed(s); engineRef.current?.setSpeed(s); }}
@@ -2998,7 +2995,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       </div>
 
       {!isMobile && (
-        <div onMouseDown={startDrag} title="drag to resize" style={{ width: proMode ? 6 : 12, cursor: 'col-resize', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <div onMouseDown={startDrag} title="Drag to resize" style={{ width: proMode ? 6 : 12, cursor: 'col-resize', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           <div style={{ width: 4, height: 44, borderRadius: 2, background: 'var(--line)' }} />
         </div>
       )}
@@ -3025,7 +3022,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         <button
           onPointerDown={(e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not supported */ } setPeeking(true); }}
           onPointerUp={() => setPeeking(false)} onPointerCancel={() => setPeeking(false)} onLostPointerCapture={() => setPeeking(false)}
-          aria-label="Hold to peek at your character" title="Hold to hide this panel and see your character"
+          aria-label="Hold to peek at your character" title="Hold to peek"
           style={{ position: 'fixed', right: 14, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)', zIndex: 72, width: 42, height: 42, padding: 0, borderRadius: 999, display: 'grid', placeItems: 'center', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', opacity: peeking ? 1 : 0.55, background: peeking ? 'var(--accent)' : '#0e0e13e6', color: peeking ? '#fff' : 'var(--text)', border: '1px solid var(--line)', boxShadow: '0 6px 20px #000a', transition: 'opacity .12s ease, background .12s ease' }}>
           <EyeIcon size={18} />
         </button>
@@ -3093,7 +3090,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               <BuildModeChips buildMode={buildMode} rectMode={rectMode} onMode={applyBuildMode} onRect={applyRectMode} showRect={isMobile} />
               {buildMode === 'erase' && <EraseDepthStepper depth={eraseDepth} onChange={applyEraseDepth} />}
             </div>
-            <button className="secondary" onClick={() => engineRef.current?.clearTiles()} title="Remove every placed tile" style={{ flexShrink: 0, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--line)' }}>Clear</button>
+            <button className="secondary" onClick={() => engineRef.current?.clearTiles()} title="Clear all tiles" style={{ flexShrink: 0, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--line)' }}>Clear</button>
             <button className="secondary" onClick={() => setDrawerOpen(true)} style={{ flexShrink: 0, padding: '6px 12px', borderRadius: 6, border: '1px solid var(--accent)', background: 'var(--accent)', color: '#fff' }}>Tiles</button>
           </div>
         </div>
@@ -3134,7 +3131,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   {(multi || sp.attached) && <button className="secondary" onClick={detachProp} style={{ ...act(), minHeight: 40, padding: '0 16px' }}>{multi ? 'Detach all' : 'Detach'}</button>}
                 </div>
                 {!multi && sp.attached && <div style={{ marginTop: 7, fontSize: 12, color: 'var(--accent)', wordBreak: 'break-all', lineHeight: 1.35 }}>on {sp.attached}</div>}
-                {!multi && !sp.attached && <div style={{ marginTop: 7, fontSize: 11.5, color: 'var(--muted)' }}>{sp.sticky ? 'Drag onto the character or another prop to stick it.' : 'Grounded (drag on the floor).'}</div>}
+                {!multi && !sp.attached && <div style={{ marginTop: 7, fontSize: 11.5, color: 'var(--muted)' }}>{sp.sticky ? 'Drag onto the character or a prop to stick it.' : 'Grounded.'}</div>}
               </div>
               {!multi && sp.vehicle && veh && (
                 <div>
@@ -3177,14 +3174,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 ) : null}
               </>)}
               <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.4, borderTop: '1px solid var(--line)', paddingTop: 9 }}>
-                {multi ? 'One finger drags the group. Two fingers twist to rotate, pinch to scale around the shared centre.' : 'One finger drags. Two fingers twist to rotate, pinch to scale.'}
+                Drag to move. Twist to rotate, pinch to scale.
               </div>
             </>) : (
               <div style={{ fontSize: 13, color: 'var(--text)', textAlign: 'center', padding: '4px 0 2px' }}>{selectMode ? 'Tap props to select, or drag a box around them.' : 'Tap a prop to select it.'}</div>
             )}
             <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
-              <button className="secondary" onClick={() => toggleSelectMode(!selectMode)} title="Tap props to multi-select, or drag a box around them" style={{ ...act(selectMode ? { accent: true } : {}), flex: 1, minHeight: 42 }}>Select</button>
-              <button className="secondary" onClick={() => toggleCamLock(!camLock)} title="Two fingers pan/zoom the camera instead of transforming the prop" style={{ ...act(camLock ? { accent: true } : {}), flex: 1, minHeight: 42 }}>{dot(camLock)}Cam lock</button>
+              <button className="secondary" onClick={() => toggleSelectMode(!selectMode)} title="Select several props" style={{ ...act(selectMode ? { accent: true } : {}), flex: 1, minHeight: 42 }}>Select</button>
+              <button className="secondary" onClick={() => toggleCamLock(!camLock)} title="Two fingers move the camera, not the prop" style={{ ...act(camLock ? { accent: true } : {}), flex: 1, minHeight: 42 }}>{dot(camLock)}Cam lock</button>
               <button className="secondary" onClick={() => { setTab('build'); setBuildTab('3d'); setDrawerOpen(true); }} title="Browse props" style={{ ...act({ accent: true }), flex: 1.2, minHeight: 42 }}><BoxIcon size={15} />Browse</button>
             </div>
           </div>
@@ -3298,8 +3295,8 @@ function TabStrip({ tabs, active, onSelect }: { tabs: [Tab, string][]; active: T
             style={{ flex: '1 0 auto', whiteSpace: 'nowrap', borderRadius: 0, padding: '8px 12px', fontSize: 12.5, background: active === t ? 'var(--accent)' : 'transparent', color: active === t ? '#fff' : 'var(--text)' }}>{label}</button>
         ))}
       </div>
-      {edges.left && <button className="tabfade tabfade-l" title="more tabs" aria-label="scroll tabs left" onClick={() => nudge(-1)}>‹</button>}
-      {edges.right && <button className="tabfade tabfade-r" title="more tabs" aria-label="scroll tabs right" onClick={() => nudge(1)}>›</button>}
+      {edges.left && <button className="tabfade tabfade-l" title="More tabs" aria-label="scroll tabs left" onClick={() => nudge(-1)}>‹</button>}
+      {edges.right && <button className="tabfade tabfade-r" title="More tabs" aria-label="scroll tabs right" onClick={() => nudge(1)}>›</button>}
     </div>
   );
 }
@@ -3318,9 +3315,9 @@ function WorklistBar({ engine, boneTick, scope, setScope, onOpen, project }: {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 8px', borderBottom: '1px solid var(--line)' }}>
         <span style={{ fontSize: 11, color: 'var(--muted)', flex: 1 }}>
-          {project.restorable?.items ? `A ${project.restorable.items}-clip worklist is autosaved from last session.` : 'No worklist. Import one to track a set of clips through to done.'}
+          {project.restorable?.items ? `Last session's ${project.restorable.items}-clip worklist is saved.` : 'No worklist.'}
         </span>
-        {!!project.restorable?.items && <button className="secondary" onClick={project.restore} title="Load the autosaved project, worklist progress and all" style={chip(true)}>↻ restore</button>}
+        {!!project.restorable?.items && <button className="secondary" onClick={project.restore} title="Load last session's worklist" style={chip(true)}>↻ restore</button>}
         <button className="secondary" onClick={onOpen} style={chip(false)}>Import worklist…</button>
       </div>
     );
@@ -3332,7 +3329,7 @@ function WorklistBar({ engine, boneTick, scope, setScope, onOpen, project }: {
       <div style={{ flex: '1 1 60px', height: 5, borderRadius: 999, background: '#ffffff14', overflow: 'hidden', minWidth: 40 }}>
         <div style={{ width: `${pct}%`, height: '100%', background: STATUS_COLOR.done, transition: 'width .2s' }} />
       </div>
-      <span role="button" onClick={onOpen} title="Worklist progress, import, reset" style={{ fontSize: 11, color: 'var(--muted)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+      <span role="button" onClick={onOpen} title="Manage worklist" style={{ fontSize: 11, color: 'var(--muted)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
         <b style={{ color: STATUS_COLOR.done }}>{p.done}</b>/{p.total} done{p.wip ? ` · ${p.wip} wip` : ''}
       </span>
     </div>
@@ -3345,7 +3342,7 @@ function ClipStatusMark({ engine, name, boneTick, bump }: { engine: CharacterEng
   const w = engine?.worklistItem(name);
   if (!w) return null;
   return (
-    <span role="button" title={`${STATUS_LABEL[w.status]} - click to cycle`}
+    <span role="button" title={`${STATUS_LABEL[w.status]} (click to change)`}
       onClick={(e) => { e.stopPropagation(); e.preventDefault(); engine!.setClipStatus(name, nextStatus(w.status)); bump(); }}
       style={{ color: STATUS_COLOR[w.status], fontSize: 12, lineHeight: 1, cursor: 'pointer', flexShrink: 0 }}>{STATUS_MARK[w.status]}</span>
   );
@@ -3373,7 +3370,7 @@ function BuildModeChips({ buildMode, rectMode, onMode, onRect, showRect }: {
       <button className="secondary" onClick={() => onMode('place')} style={chip(buildMode === 'place')}>Place</button>
       <button className="secondary" onClick={() => onMode('erase')} style={chip(buildMode === 'erase')}>Erase</button>
       {/* desktop uses Shift-drag for rectangles, so the toggle is only offered on touch */}
-      {showRect && <button className="secondary" onClick={() => onRect(!rectMode)} title="Rectangle fill: drag one corner to the opposite" style={chip(rectMode)}>Rect</button>}
+      {showRect && <button className="secondary" onClick={() => onRect(!rectMode)} title="Drag to fill a rectangle" style={chip(rectMode)}>Rect</button>}
     </div>
   );
 }
@@ -3401,7 +3398,7 @@ function HistoryButtons({ canUndo, canRedo, onUndo, onRedo, big }: {
 function EraseDepthStepper({ depth, onChange }: { depth: number; onChange: (d: number) => void }) {
   const btn = { padding: '6px 11px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)', cursor: 'pointer', fontSize: 15, lineHeight: 1 } as const;
   return (
-    <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }} title="Which stacked item to delete, from the top">
+    <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }} title="Stack layer to erase">
       <span style={{ fontSize: 11, color: 'var(--muted)' }}>layer</span>
       <button className="secondary" onClick={() => onChange(depth - 1)} style={btn}>-</button>
       <span style={{ fontSize: 12, minWidth: 38, textAlign: 'center', whiteSpace: 'nowrap' }}>{depth === 0 ? 'top' : `top-${depth}`}</span>
@@ -3594,12 +3591,12 @@ function SceneControls({ floorSel, onPreset, onClear, scene }: {
 
       <label style={label}>Display</label>
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="secondary" onClick={() => setGrid(!grid)} style={toggle(grid)} title="Show the floor grid">Floor grid</button>
-        <button className="secondary" onClick={() => setShadow(!shadow)} style={toggle(shadow)} title="Cast a shadow under the character">Shadow</button>
-        <button className="secondary" onClick={() => setNames(!names)} style={toggle(names)} title="Show each survivor's name above their head; it is in exports too while on">Names</button>
+        <button className="secondary" onClick={() => setGrid(!grid)} style={toggle(grid)}>Floor grid</button>
+        <button className="secondary" onClick={() => setShadow(!shadow)} style={toggle(shadow)}>Shadow</button>
+        <button className="secondary" onClick={() => setNames(!names)} style={toggle(names)} title="Names over heads (also in exports)">Names</button>
       </div>
 
-      <button className="secondary" onClick={scene.onReset} title="Reset lighting, floor and camera to defaults"
+      <button className="secondary" onClick={scene.onReset} title="Reset lighting, floor and camera"
         style={{ width: '100%', padding: '8px', marginTop: 14, fontSize: 12 }}>↺ Reset scene</button>
     </div>
   );
@@ -3618,12 +3615,12 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
 
   return (
     <div>
-      <div style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.5, marginBottom: 2 }}>Camera, framing and background for your render. Scene, lighting and floor live in the <b style={{ color: 'var(--text)' }}>Scene</b> menu over the view.</div>
+      <div style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.5, marginBottom: 2 }}>Lighting and floor are in the <b style={{ color: 'var(--text)' }}>Scene</b> menu.</div>
 
       <label style={label}>Camera</label>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {CAMS.map(([p, name]) => <button key={p} className="secondary" onClick={() => s.setCamPreset(p)} style={chip(s.camPreset === p)}>{name}</button>)}
-        {s.openCamera && <button className="secondary" onClick={s.openCamera} title="Focal length, position, tilt, depth of field and saved views" style={chip(false)}>Lens, position and blur…</button>}
+        {s.openCamera && <button className="secondary" onClick={s.openCamera} title="Open camera settings" style={chip(false)}>Lens, position and blur…</button>}
       </div>
 
       <label style={label}>Framing</label>
@@ -3636,9 +3633,9 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
         <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
           {(['transparent', 'solid', 'gradient'] as const).map((m) => <button key={m} className="secondary" onClick={() => s.setBg({ ...s.bg, mode: m })} style={seg(s.bg.mode === m)}>{m}</button>)}
         </div>
-        {s.bg.mode !== 'transparent' && <ColorPicker value={s.bg.color1} onChange={(hex) => s.setBg({ ...s.bg, color1: hex })} title="colour 1" />}
-        {s.bg.mode === 'gradient' && <ColorPicker value={s.bg.color2} onChange={(hex) => s.setBg({ ...s.bg, color2: hex })} title="colour 2" />}
-        {s.bg.mode === 'gradient' && <input type="range" min={0} max={360} value={s.bg.angle} onChange={(e) => s.setBg({ ...s.bg, angle: Number(e.target.value) })} title="angle" style={{ width: 90, accentColor: '#5b8cff' }} />}
+        {s.bg.mode !== 'transparent' && <ColorPicker value={s.bg.color1} onChange={(hex) => s.setBg({ ...s.bg, color1: hex })} title="Color 1" />}
+        {s.bg.mode === 'gradient' && <ColorPicker value={s.bg.color2} onChange={(hex) => s.setBg({ ...s.bg, color2: hex })} title="Color 2" />}
+        {s.bg.mode === 'gradient' && <input type="range" min={0} max={360} value={s.bg.angle} onChange={(e) => s.setBg({ ...s.bg, angle: Number(e.target.value) })} title="Angle" style={{ width: 90, accentColor: '#5b8cff' }} />}
       </div>
 
       <label style={label}>Motion</label>
@@ -3658,7 +3655,7 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
         </div>
         <div style={grp}>
           <button className="secondary" disabled={busy} onClick={() => s.runExport('mp4')} style={{ borderRadius: 0, border: 0, padding: '7px 12px', opacity: busy ? 0.5 : 1 }}>MP4</button>
-          <select value={s.mp4Seconds} onChange={(e) => s.setMp4Seconds(Number(e.target.value))} title="video length" style={{ ...selStyle, border: 0, borderLeft: '1px solid var(--line)', borderRadius: 0 }}>
+          <select value={s.mp4Seconds} onChange={(e) => s.setMp4Seconds(Number(e.target.value))} title="Video length" style={{ ...selStyle, border: 0, borderLeft: '1px solid var(--line)', borderRadius: 0 }}>
             {[5, 10, 15, 20, 30].map((n) => <option key={n} value={n}>{n}s</option>)}
           </select>
         </div>
@@ -3692,19 +3689,19 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
               {(['auto', 'h264', 'h265', 'vp9'] as VideoCodec[]).map((c) => { const ok = codecSupported(c); const nm = { auto: 'Auto (best available)', h264: 'H.264 / AVC', h265: 'H.265 / HEVC', vp9: 'VP9 (WebM)' }[c]; return <option key={c} value={c} disabled={!ok}>{nm}{ok ? '' : ' - unsupported'}</option>; })}
             </select></div>
             <div style={row}><span style={lab}>Quality</span><select value={e.mp4Quality} onChange={(ev) => setE({ mp4Quality: ev.target.value as VideoQuality })} style={sel}>{(['low', 'medium', 'high'] as VideoQuality[]).map((q) => <option key={q} value={q}>{q[0].toUpperCase() + q.slice(1)}</option>)}</select></div>
-            <div style={{ color: 'var(--muted)', fontSize: 10.5, marginTop: 8, lineHeight: 1.5 }}>Codec support depends on your browser (H.265 recording is rarely available); an unavailable pick falls back automatically. Higher resolution, frame rate, quality or colours means larger files and slower exports.</div>
+            <div style={{ color: 'var(--muted)', fontSize: 10.5, marginTop: 8, lineHeight: 1.5 }}>Unsupported codecs fall back automatically. Higher settings mean bigger files and slower exports.</div>
           </div>
         );
       })()}
       <div style={{ color: 'var(--muted)', fontSize: 11, marginTop: 6 }}>
-        GIF “Whole scene” captures one full pass of the scene timeline at your chosen playback speed, so movement, follow constraints and floor sticking all land in the file. Transparent background applies to PNG + GIF; video always uses the chosen colour. Everything is generated in your browser and saved straight to your device.
+        Transparent background works for PNG and GIF only. Renders stay on your device.
       </div>
 
       {s.devMode && (
         <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px dashed var(--line)' }}>
           <label style={{ ...label, marginTop: 0, color: '#ffd23f' }}>Developer</label>
-          <button className="secondary" onClick={s.onExportCharacterData} title="Download a formatted JSON of the whole current character + scene (equipped items, meshes, textures, sources, hair/beard/body, animation)" style={{ padding: '7px 12px' }}>Export character data (JSON)</button>
-          <div style={{ color: 'var(--muted)', fontSize: 11, marginTop: 6 }}>A readable snapshot of every equipped item and its mesh / texture / mod source, plus body, hair, beard, animation and scene. Toggle this section under Settings, Developer mode.</div>
+          <button className="secondary" onClick={s.onExportCharacterData} title="Download character and scene as JSON" style={{ padding: '7px 12px' }}>Export character data (JSON)</button>
+          <div style={{ color: 'var(--muted)', fontSize: 11, marginTop: 6 }}>Hide this in Settings, Developer mode.</div>
         </div>
       )}
 
@@ -3735,7 +3732,7 @@ function ShareSection({ cloud, busy, label }: { cloud: CloudCtl; busy: boolean; 
       {!cloud.ready ? null : !cloud.signedIn ? (
         <div style={{ marginTop: 8 }}>
           <div style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.55, marginBottom: 8 }}>
-            Sign in to render straight to a shareable link. Everything here works fully offline; this is only for sharing your renders with others.
+            Sign in to share renders as a link. Everything else works offline.
           </div>
           <button onClick={cloud.onSignIn} style={{ padding: '8px 14px' }}>Sign in to upload &amp; share</button>
         </div>
@@ -3766,7 +3763,7 @@ function ShareSection({ cloud, busy, label }: { cloud: CloudCtl; busy: boolean; 
           )}
 
           <div style={{ color: 'var(--muted)', fontSize: 11, lineHeight: 1.55, marginTop: 10 }}>
-            Each account gets 100 MB of cloud storage. This is a free web app and I can't afford much storage, so the cap keeps it sustainable. Manage all your shares on the Shared page; you can always export locally (above) too.
+            100 MB per account. It's a free app and I can't afford much storage.
           </div>
         </>
       )}
@@ -3802,18 +3799,17 @@ function ShareResult({ url, playerUrl, onDelete }: { url: string; playerUrl: str
     <div style={{ marginTop: 10, background: '#0e1524', border: '1px solid #2a3a5a', borderRadius: 8, padding: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--accent)' }}>Most recent share</span>
-        <button className="secondary" disabled={deleting} onClick={del} title="delete this share" style={{ padding: '2px 8px', fontSize: 11, color: '#ff6b6b', flexShrink: 0 }}>{deleting ? '…' : 'Delete'}</button>
+        <button className="secondary" disabled={deleting} onClick={del} style={{ padding: '2px 8px', fontSize: 11, color: '#ff6b6b', flexShrink: 0 }}>{deleting ? '…' : 'Delete'}</button>
       </div>
-      <div style={{ fontSize: 12, color: '#7ea6ff', fontWeight: 600, lineHeight: 1.45, marginBottom: 8 }}>Share just the raw media file, or a detailed view that shows the equipped gear.</div>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <span style={{ ...linkLabel, color: 'var(--muted)' }} title="The raw image or video file on its own">File</span>
+        <span style={{ ...linkLabel, color: 'var(--muted)' }} title="Just the image or video">File</span>
         <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} style={inputStyle} />
         <button className="secondary" onClick={() => copy('file', url)} style={{ padding: '6px 10px', fontSize: 12 }}>{copied === 'file' ? 'Copied' : 'Copy'}</button>
         <a href={url} target="_blank" rel="noopener noreferrer" className="secondary" style={openBtn}>Open</a>
       </div>
       {playerUrl && (
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6 }}>
-          <span style={{ ...linkLabel, color: 'var(--accent)' }} title="A PZ Survivor Studio page showing the render with the character name and equipped gear">Detailed view</span>
+          <span style={{ ...linkLabel, color: 'var(--accent)' }} title="Page with the render, name and gear">Detailed view</span>
           <input readOnly value={playerUrl} onFocus={(e) => e.currentTarget.select()} style={inputStyle} />
           <button className="secondary" onClick={() => copy('player', playerUrl)} style={{ padding: '6px 10px', fontSize: 12 }}>{copied === 'player' ? 'Copied' : 'Copy'}</button>
           <a href={playerUrl} target="_blank" rel="noopener noreferrer" className="secondary" style={openBtn}>Open</a>
@@ -3842,7 +3838,7 @@ function ScaleInput({ value, onCommit }: { value: number; onCommit: (v: number) 
     <input type="number" min={SCALE_MIN} max={SCALE_MAX} step={0.01} value={draft ?? value.toFixed(3)}
       onChange={(e) => setDraft(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setDraft(null); }}
-      title={`Type any size from ${SCALE_MIN} to ${SCALE_MAX}, 1.00 being a normal adult`}
+      title={`${SCALE_MIN} to ${SCALE_MAX}, 1 is a normal adult`}
       style={{ width: 64, fontSize: 11.5, textAlign: 'right', fontFamily: 'monospace', color: value === 1 ? 'var(--muted)' : 'var(--text)' }} />
   );
 }
@@ -3924,7 +3920,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
           <button className="secondary" onClick={onOpenSaved} style={{ flex: 1, minWidth: 0, padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <span style={{ fontSize: 14 }}>★</span> Saved{savedCount ? ` (${savedCount})` : ''}
           </button>
-          <button className="secondary" onClick={onNew} title="Start a fresh, clean character" style={{ flex: 1, minWidth: 0, padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <button className="secondary" onClick={onNew} style={{ flex: 1, minWidth: 0, padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <span style={{ fontSize: 15, lineHeight: 1 }}>＋</span> New character
           </button>
         </div>
@@ -3939,7 +3935,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
           </div>
         </div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 7, margin: '0 0 12px', fontSize: 12.5, color: dressShown ? 'var(--text)' : 'var(--muted)', cursor: dressWorn ? 'default' : 'pointer' }}
-          title={dressWorn ? 'A skirt or dress is worn, so its bones and mesh show automatically.' : 'Show the skirt/dress bones and their base mesh. Off by default - the hidden skirt mesh otherwise blocks placing props between the legs.'}>
+          title={dressWorn ? undefined : 'Off by default so props fit between the legs'}>
           <input type="checkbox" checked={dressShown} disabled={dressWorn} onChange={(e) => onToggleDress(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
           Show dress / skirt bones + mesh
           {dressWorn && <span style={{ fontSize: 10.5, color: 'var(--muted)' }}>(auto: dress worn)</span>}
@@ -3950,18 +3946,18 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
         <label style={{ color: 'var(--muted)', fontSize: 12 }}>Body scale</label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 6px' }}>
           <input type="range" min={SCALE_MIN} max={SCALE_MAX} step={0.005} value={charScale}
-            onChange={(e) => onCharScale(Number(e.target.value))} title="Size of the whole character, 1.00 being a normal adult"
+            onChange={(e) => onCharScale(Number(e.target.value))} title="Character size"
             style={{ flex: 1, accentColor: 'var(--accent)' }} />
           <ScaleInput value={charScale} onCommit={onCharScale} />
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 8px' }}>
           {SCALE_PRESETS.map(([name, v]) => (
-            <button key={name} className="secondary" title={`${name}: ${v.toFixed(2)}x`} onClick={() => onCharScale(v)}
+            <button key={name} className="secondary" onClick={() => onCharScale(v)}
               style={{ ...chip(Math.abs(charScale - v) < 1e-6), minWidth: 0, padding: '7px 10px' }}>{name} {v.toFixed(2)}</button>
           ))}
         </div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 7, margin: '0 0 12px', fontSize: 12.5, color: charScale === 1 ? 'var(--muted)' : 'var(--text)', cursor: 'pointer' }}
-          title="On: a held item keeps its real size in a scaled hand, so a small character carries a full-size axe. Off: the item shrinks with whoever is holding it.">
+          title="Off makes items scale with the character">
           <input type="checkbox" checked={heldWorldSize} onChange={(e) => onHeldWorldSize(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
           Held items keep their real size
         </label>
@@ -3969,7 +3965,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
         {bodyOptions.length > 1 && (
           <>
             <label style={{ color: 'var(--muted)', fontSize: 12 }}>Body</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '4px 0 6px' }} title="A body mod is loaded - pick which body model to use">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '4px 0 6px' }}>
               {bodyOptions.map((b) => (
                 <button key={b.id} className="secondary" title={b.label} onClick={() => onBody(b.id)} style={{ ...chip(bodySel === b.id), minWidth: 0, maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.label}</button>
               ))}
@@ -3977,11 +3973,11 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
             {uvVerdict && (
               uvVerdict.compatible ? (
                 <div title={`UV overlap with vanilla: ${Math.round(uvVerdict.score * 100)}%`} style={{ fontSize: 11, color: '#6ea06e', margin: '0 0 12px' }}>
-                  Vanilla-compatible UVs: standard clothing and skins fit this body.
+                  Standard clothing and skins fit this body.
                 </div>
               ) : (
                 <div title={`UV overlap with vanilla: ${Math.round(uvVerdict.score * 100)}%`} style={{ fontSize: 11, color: '#c9a24b', margin: '0 0 12px', lineHeight: 1.35 }}>
-                  Custom UV layout: painted-on clothing and the stock skin textures may not line up. Use this body mod&apos;s own skin textures, and prefer clothing made for it.
+                  Painted-on clothing and stock skins may not line up. Use this mod&apos;s own skins and clothing.
                 </div>
               )
             )}
@@ -3990,7 +3986,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
         {textureOptions.length > 1 && (
           <>
             <label style={{ color: 'var(--muted)', fontSize: 12 }}>Skin texture</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '4px 0 12px' }} title="A skin/texture mod is loaded - pick which body textures to paint">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '4px 0 12px' }}>
               {textureOptions.map((t) => (
                 <button key={t.id} className="secondary" title={t.label} onClick={() => onTexture(t.id)} style={{ ...chip(textureSel === t.id), minWidth: 0, maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.label}</button>
               ))}
@@ -4055,11 +4051,11 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
           onToggleFav={(it) => { if (it.name !== 'None') onToggleFav(kind, it.name); }}
           extraControls={(
             <>
-              <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }} title="hair or beard">
+              <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }} title="Hair or beard">
                 <button className="secondary" onClick={() => setKind('hair')} style={seg(kind === 'hair')}>hair</button>
                 <button className="secondary" onClick={() => setKind('beard')} style={seg(kind === 'beard')}>beard</button>
               </div>
-              <ColorPicker value={color} onChange={(hex) => onRecolour(kind, hex)} title="colour"
+              <ColorPicker value={color} onChange={(hex) => onRecolour(kind, hex)} title="Color"
                 match={kind === 'beard' ? { on: matchBeard, onToggle: onToggleMatchBeard, label: 'Match hair colour' } : undefined} />
             </>
           )}
@@ -4090,7 +4086,7 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
       <div onClick={(e) => e.stopPropagation()} style={{ width: 640, maxWidth: '92vw', maxHeight: '84vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontWeight: 600 }}>Saved characters{saved.length ? ` (${saved.length})` : ''}</span>
-          <span role="button" onClick={onClose} title="close" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>
+          <span role="button" onClick={onClose} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>
         </div>
         <div style={{ padding: '12px 14px', display: 'flex', gap: 8, borderBottom: '1px solid var(--line)' }}>
           <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') doSave(); }} placeholder="Name the current character…" style={{ ...input, flex: 1 }} />
@@ -4098,7 +4094,7 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
         </div>
         <div style={{ padding: 14, overflow: 'auto' }}>
           {!saved.length
-            ? <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '44px 12px', lineHeight: 1.6 }}>No saved characters yet.<br />Dress a survivor, name it above and hit <b>Save current</b>. A preview snapshot is stored with each.</div>
+            ? <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '44px 12px', lineHeight: 1.6 }}>No saved characters yet.<br />Name your survivor above and hit <b>Save current</b>.</div>
             : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))', gap: 12 }}>
                 {saved.map((p) => (
@@ -4110,8 +4106,8 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
                     </button>
                     <div className="preset-foot">
                       <span className="preset-name" title={p.name}>{p.name}</span>
-                      <button className="preset-del" title="duplicate" onClick={() => onDuplicate(p)} style={{ color: 'var(--muted)' }}>⧉</button>
-                      <button className="preset-del" title="delete" onClick={() => onDelete(p.name)}>✕</button>
+                      <button className="preset-del" title="Duplicate" onClick={() => onDuplicate(p)} style={{ color: 'var(--muted)' }}>⧉</button>
+                      <button className="preset-del" title="Delete" onClick={() => onDelete(p.name)}>✕</button>
                     </div>
                   </div>
                 ))}
@@ -4151,7 +4147,7 @@ function PosesModal({ poses, currentClip, clips, preview, onClose, onSave, onLoa
       <div onClick={(e) => e.stopPropagation()} style={{ width: 680, maxWidth: '92vw', maxHeight: '84vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontWeight: 600 }}>Saved poses{Object.keys(poses).length ? ` (${Object.keys(poses).length})` : ''}</span>
-          <span role="button" onClick={onClose} title="close" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>
+          <span role="button" onClick={onClose} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>
         </div>
         <div style={{ padding: '12px 14px', display: 'flex', gap: 8, borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
           <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) { onSave(name.trim()); setName(''); } }} placeholder="Name the current pose..." style={{ ...input, flex: 1, minWidth: 160 }} />
@@ -4160,7 +4156,7 @@ function PosesModal({ poses, currentClip, clips, preview, onClose, onSave, onLoa
         </div>
         <div style={{ padding: 14, overflow: 'auto' }}>
           {!list.length
-            ? <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '44px 12px', lineHeight: 1.6 }}>{Object.keys(poses).length ? 'No poses match your search.' : <>No saved poses yet.<br />Edit an animation, name it above and hit <b>Save current</b> (or Ctrl+S). A snapshot is stored with each.</>}</div>
+            ? <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '44px 12px', lineHeight: 1.6 }}>{Object.keys(poses).length ? 'No poses match your search.' : <>No saved poses yet.<br />Edit an animation, name it above and hit <b>Save current</b> (Ctrl+S).</>}</div>
             : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))', gap: 12 }}>
                 {list.map(([n, d]) => (
@@ -4176,7 +4172,7 @@ function PosesModal({ poses, currentClip, clips, preview, onClose, onSave, onLoa
                         <div style={{ fontSize: 11.5, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={n}>{n}</div>
                         <div style={{ fontSize: 9.5, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={d.clip || ''}>{(d.clip || '').replace(/^Bob_/, '') || 'pose'}</div>
                       </div>
-                      <button className="secondary" onClick={() => onDelete(n)} title="delete" style={{ flexShrink: 0, padding: '2px 6px', fontSize: 11, borderRadius: 5, border: '1px solid var(--line)', color: 'var(--muted)' }}>✕</button>
+                      <button className="secondary" onClick={() => onDelete(n)} title="Delete" style={{ flexShrink: 0, padding: '2px 6px', fontSize: 11, borderRadius: 5, border: '1px solid var(--line)', color: 'var(--muted)' }}>✕</button>
                     </div>
                   </div>
                 ))}
@@ -4323,7 +4319,7 @@ function GroupPhotoModal({ poses, clips, poseItems, renderPoseThumb, onClose, on
     <div style={{ position: 'fixed', top: 72, right: 16, width: 400, maxWidth: 'calc(100vw - 32px)', maxHeight: 'calc(100vh - 96px)', zIndex: 400, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 10px 30px #00000080' }}>
       <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={{ fontWeight: 600 }}>Group photo</span>
-        {!busy && <span role="button" onClick={onClose} title="close" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>}
+        {!busy && <span role="button" onClick={onClose} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>}
       </div>
       <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto', minHeight: 0 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -4335,29 +4331,29 @@ function GroupPhotoModal({ poses, clips, poseItems, renderPoseThumb, onClose, on
         </div>
         <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={'one look code per line, best first\naccount<TAB>score<TAB>PZSS1;…'} spellCheck={false} rows={2} style={{ ...input, fontFamily: 'ui-monospace, monospace', resize: 'vertical' }} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-          {num('People', prefs.max, (v) => setPrefs((p) => ({ ...p, max: Math.max(1, Math.round(v)) })), 1, 'how many from the top of the file')}
-          {num('Aspect (w/h)', prefs.aspect, (v) => setPrefs((p) => ({ ...p, aspect: Math.max(0, v) })), 0.1, 'shape of the photo, 3 = three times as wide as tall; 0 keeps the current one. Applied on build')}
-          <label title="the same file and seed rebuild the same photo" style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--muted)' }}>Seed
+          {num('People', prefs.max, (v) => setPrefs((p) => ({ ...p, max: Math.max(1, Math.round(v)) })), 1, 'How many from the top of the file')}
+          {num('Aspect (w/h)', prefs.aspect, (v) => setPrefs((p) => ({ ...p, aspect: Math.max(0, v) })), 0.1, 'Width over height, 0 keeps the current shape')}
+          <label title="Same file and seed, same photo" style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--muted)' }}>Seed
             <input value={prefs.seed} onChange={(e) => setPrefs((p) => ({ ...p, seed: e.target.value }))} style={input} />
           </label>
         </div>
         <div>
           <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>Poses ({chosen.length} picked)</div>
-          <div style={{ color: 'var(--muted)', fontSize: 11, marginBottom: 6, lineHeight: 1.45 }}>Each person gets a random pick from the ticked ones. Someone holding something gets one marked "holding" when any are. None picked leaves everyone on the idle.</div>
+          <div style={{ color: 'var(--muted)', fontSize: 11, marginBottom: 6, lineHeight: 1.45 }}>Each person gets a random ticked pose. People holding items get "holding" poses when there are any.</div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button className="secondary" disabled={busy} onClick={() => setPosesOpen(true)} title="browse every saved pose and animation by thumbnail" style={{ padding: '6px 11px' }}>Choose poses…</button>
-            <span style={{ flex: 1, fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={chosen.map(labelOf).join(', ')}>{chosen.length ? chosen.slice(0, 4).map(labelOf).join(', ') + (chosen.length > 4 ? ` +${chosen.length - 4} more` : '') : 'none picked: everyone stands on the idle'}</span>
+            <button className="secondary" disabled={busy} onClick={() => setPosesOpen(true)} style={{ padding: '6px 11px' }}>Choose poses…</button>
+            <span style={{ flex: 1, fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={chosen.map(labelOf).join(', ')}>{chosen.length ? chosen.slice(0, 4).map(labelOf).join(', ') + (chosen.length > 4 ? ` +${chosen.length - 4} more` : '') : 'none picked, everyone idles'}</span>
           </div>
           {posesOpen && <PosePickerModal<AnimClipItem> items={poseItems} keyOf={poseKey} picked={pickedSet} armed={armedOf} onPick={setPosesPicked} onArm={setPosesArmed} renderThumb={renderPoseThumb} onClose={() => setPosesOpen(false)} />}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
-            <button className="secondary" disabled={busy || !people} onClick={() => void repose(roll)} title="give the survivors already in the scene a pose from the picked ones, without rebuilding them" style={{ padding: '6px 11px' }}>Apply to current crowd</button>
-            <button className="secondary" disabled={busy || !people || !chosen.length} onClick={() => void repose(roll + 1)} title="re-deal the picked poses differently; nobody moves" style={{ padding: '6px 11px' }}>New poses</button>
+            <button className="secondary" disabled={busy || !people} onClick={() => void repose(roll)} title="Repose the current crowd" style={{ padding: '6px 11px' }}>Apply to current crowd</button>
+            <button className="secondary" disabled={busy || !people || !chosen.length} onClick={() => void repose(roll + 1)} title="Shuffle poses, nobody moves" style={{ padding: '6px 11px' }}>New poses</button>
             <span style={{ fontSize: 11, color: 'var(--muted)' }}>{people ? `${people} in the scene` : ''}</span>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ flex: 1, fontSize: 11, color: 'var(--muted)' }}>Replaces the current scene. Save your project first.</span>
-          {people > 1 && absent.length > 0 && absent.length < parsed.entries.length && <button className="secondary" onClick={() => void addAbsent()} disabled={busy} title={`in the file but not in the scene: ${absent.map((e) => e.account).join(', ')}. They are added at the back; nobody else is rebuilt`} style={{ padding: '7px 12px', whiteSpace: 'nowrap' }}>Add {absent.length} missing</button>}
+          {people > 1 && absent.length > 0 && absent.length < parsed.entries.length && <button className="secondary" onClick={() => void addAbsent()} disabled={busy} title={`Add at the back: ${absent.map((e) => e.account).join(', ')}`} style={{ padding: '7px 12px', whiteSpace: 'nowrap' }}>Add {absent.length} missing</button>}
           <button onClick={() => void build()} disabled={busy || !parsed.entries.length} style={{ padding: '7px 16px' }}>{busy ? 'Building…' : `Build ${Math.min(prefs.max, parsed.entries.length) || ''} survivors`}</button>
         </div>
         {msg && <div style={{ fontSize: 12, color: msg.startsWith('error') ? '#ff8a8a' : 'var(--muted)', lineHeight: 1.45 }}>{msg}</div>}
@@ -4365,27 +4361,27 @@ function GroupPhotoModal({ poses, clips, poseItems, renderPoseThumb, onClose, on
         <div style={section}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 12.5, fontWeight: 600, flex: 1 }}>Arrange</span>
-            <label style={{ fontSize: 11.5, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }} title="re-fit the camera after every change">
+            <label style={{ fontSize: 11.5, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }} title="Refit the camera after each change">
               <input type="checkbox" checked={prefs.keepFramed} onChange={(e) => setPrefs((p) => ({ ...p, keepFramed: e.target.checked }))} />keep framed
             </label>
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.45 }}>
-            {canArrange ? `Moves the ${people} survivors in this scene live, in their cast order (first = front row). Any change re-lays everyone, so hand-placed spots are replaced.` : 'Build a crowd, or add survivors to the scene, to arrange them.'}
+            {canArrange ? 'Any change here replaces hand-placed spots.' : 'Build a crowd or add survivors first.'}
           </div>
-          {slider('Rows', lay.rows, 1, 20, 1, (v) => setLayout('rows', v), 'rows front to back; the best ranked stand in front')}
-          {slider('Spacing', lay.spacing, 0.2, 1.5, 0.01, (v) => setLayout('spacing', v), 'side by side distance; below ~0.5 people overlap', ' m')}
-          {slider('Row depth', lay.rowDepth, 0.2, 1.5, 0.01, (v) => setLayout('rowDepth', v), 'distance between rows', ' m')}
-          {slider('Stagger', lay.stagger!, 0, 1, 0.01, (v) => setLayout('stagger', v), 'how far every other row shifts sideways, as a share of the spacing')}
-          {slider('Curve', lay.curve!, 0, 1.5, 0.01, (v) => setLayout('curve', v), 'bend the rows into an arc around the camera')}
-          {slider('Riser', lay.rise, 0, 0.5, 0.01, (v) => setLayout('rise', v), 'each row stands this much higher than the one in front', ' m')}
-          {slider('Scatter', lay.jitter, 0, 0.6, 0.01, (v) => setLayout('jitter', v), 'random shuffle out of the grid, as a share of the spacing')}
-          {slider('Turn', lay.turnDeg, 0, 60, 1, (v) => setLayout('turnDeg', v), 'random turn per person', '°')}
-          {slider('Face camera', lay.faceCamera!, 0, 1, 0.01, (v) => setLayout('faceCamera', v), '0 = everyone faces straight ahead, 1 = everyone turns to the camera')}
-          {slider('Rotation', lay.yawDeg!, -180, 180, 1, (v) => setLayout('yawDeg', v), 'turn the whole crowd', '°')}
-          {slider('Move X', lay.offsetX!, -10, 10, 0.05, (v) => setLayout('offsetX', v), 'slide the whole crowd sideways', ' m')}
-          {slider('Move Z', lay.offsetZ!, -10, 10, 0.05, (v) => setLayout('offsetZ', v), 'slide the whole crowd forward or back', ' m')}
+          {slider('Rows', lay.rows, 1, 20, 1, (v) => setLayout('rows', v), 'Best ranked stand in front')}
+          {slider('Spacing', lay.spacing, 0.2, 1.5, 0.01, (v) => setLayout('spacing', v), 'Side gap, under 0.5 overlaps', ' m')}
+          {slider('Row depth', lay.rowDepth, 0.2, 1.5, 0.01, (v) => setLayout('rowDepth', v), 'Gap between rows', ' m')}
+          {slider('Stagger', lay.stagger!, 0, 1, 0.01, (v) => setLayout('stagger', v), 'Shift every other row sideways')}
+          {slider('Curve', lay.curve!, 0, 1.5, 0.01, (v) => setLayout('curve', v), 'Bend rows into an arc')}
+          {slider('Riser', lay.rise, 0, 0.5, 0.01, (v) => setLayout('rise', v), 'Height step per row', ' m')}
+          {slider('Scatter', lay.jitter, 0, 0.6, 0.01, (v) => setLayout('jitter', v), 'Random offset from the grid')}
+          {slider('Turn', lay.turnDeg, 0, 60, 1, (v) => setLayout('turnDeg', v), 'Random turn per person', '°')}
+          {slider('Face camera', lay.faceCamera!, 0, 1, 0.01, (v) => setLayout('faceCamera', v), '0 faces ahead, 1 faces the camera')}
+          {slider('Rotation', lay.yawDeg!, -180, 180, 1, (v) => setLayout('yawDeg', v), 'Turn the whole crowd', '°')}
+          {slider('Move X', lay.offsetX!, -10, 10, 0.05, (v) => setLayout('offsetX', v), 'Slide the crowd sideways', ' m')}
+          {slider('Move Z', lay.offsetZ!, -10, 10, 0.05, (v) => setLayout('offsetZ', v), 'Slide the crowd forward or back', ' m')}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="secondary" disabled={!canArrange || busy} onClick={() => setPrefs((p) => ({ ...p, scatter: p.scatter + 1 }))} title="re-roll the random scatter and turns; nobody changes pose or row" style={{ padding: '6px 11px' }}>New scatter</button>
+            <button className="secondary" disabled={!canArrange || busy} onClick={() => setPrefs((p) => ({ ...p, scatter: p.scatter + 1 }))} title="Reroll scatter and turns" style={{ padding: '6px 11px' }}>New scatter</button>
             <button className="secondary" disabled={!canArrange || busy} onClick={() => setPrefs((p) => ({ ...p, layout: { ...DEFAULT_LAYOUT } }))} style={{ padding: '6px 11px' }}>Reset layout</button>
           </div>
         </div>
@@ -4393,13 +4389,13 @@ function GroupPhotoModal({ poses, clips, poseItems, renderPoseThumb, onClose, on
         <div style={section}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 12.5, fontWeight: 600, flex: 1 }}>Camera</span>
-            <button className="secondary" disabled={!canArrange || busy} onClick={() => { cam.set({ yaw: 0, pitch: GROUP_PREFS_BASE.downDeg, roll: 0 }); setPrefs((p) => ({ ...p, downDeg: GROUP_PREFS_BASE.downDeg, fill: GROUP_PREFS_BASE.fill })); onFrame({ fill: GROUP_PREFS_BASE.fill }); }} title="from the front, looking 18° down, level, fitted to the crowd; the lens and blur stay" style={{ padding: '5px 9px', fontSize: 12 }}>Front view</button>
-            <button className="secondary" disabled={!canArrange || busy} onClick={() => onFrame({ fill: prefs.fill })} title="fit the camera to the crowd again from the current angle, e.g. after changing the aspect or orbiting" style={{ padding: '5px 9px', fontSize: 12 }}>Re-frame</button>
+            <button className="secondary" disabled={!canArrange || busy} onClick={() => { cam.set({ yaw: 0, pitch: GROUP_PREFS_BASE.downDeg, roll: 0 }); setPrefs((p) => ({ ...p, downDeg: GROUP_PREFS_BASE.downDeg, fill: GROUP_PREFS_BASE.fill })); onFrame({ fill: GROUP_PREFS_BASE.fill }); }} title="Front, 18° down, fitted to the crowd" style={{ padding: '5px 9px', fontSize: 12 }}>Front view</button>
+            <button className="secondary" disabled={!canArrange || busy} onClick={() => onFrame({ fill: prefs.fill })} title="Refit the camera to the crowd" style={{ padding: '5px 9px', fontSize: 12 }}>Re-frame</button>
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.45 }}>
-            {prefs.keepFramed ? 'Keep framed is on: pick the angle, lens and tilt, and the distance and look-at point follow so everyone stays in the frame.' : 'Keep framed is off: every camera setting is yours, and dragging in the view moves the camera freely.'}
+            {prefs.keepFramed ? 'Distance and aim follow the crowd.' : 'Camera is fully manual.'}
           </div>
-          {slider('Frame fill', prefs.fill, 0.5, 1, 0.01, (v) => setPrefs((p) => ({ ...p, fill: v })), 'how much of the frame the crowd takes up when it is fitted; lower leaves more room around it')}
+          {slider('Frame fill', prefs.fill, 0.5, 1, 0.01, (v) => setPrefs((p) => ({ ...p, fill: v })), 'How much of the frame the crowd fills')}
           <CameraPanel cam={crowdCam} picking={picking} solved={prefs.keepFramed && canArrange} />
         </div>
       </div>
@@ -4472,7 +4468,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
       <div onClick={(e) => e.stopPropagation()} style={{ width: 540, maxWidth: '92vw', maxHeight: '82vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontWeight: 600 }}>Import character look from a save</span>
-          <span role="button" onClick={onClose} title="close" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>
+          <span role="button" onClick={onClose} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>
         </div>
         <div style={{ padding: 14, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -4483,7 +4479,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
             {saves && saves.length > 0 && (
               <>
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${saves.length} characters…`} style={{ ...input, flex: '1 1 140px', minWidth: 120 }} />
-                <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} style={input} title="sort">
+                <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} style={input} title="Sort">
                   <option value="recent">Last played</option>
                   <option value="name">Character name</option>
                   <option value="save">Save</option>
@@ -4491,7 +4487,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
               </>
             )}
           </div>
-          {!saves && <div style={{ color: 'var(--muted)', fontSize: 11, margin: '8px 0 4px' }}>Point at your Zomboid folder (usually in Documents) or its Saves folder. Read locally in your browser, and nothing is uploaded.</div>}
+          {!saves && <div style={{ color: 'var(--muted)', fontSize: 11, margin: '8px 0 4px' }}>Pick your Zomboid folder (usually in Documents) or its Saves folder. Nothing is uploaded.</div>}
           {busy && <div style={{ color: 'var(--muted)', fontSize: 13, padding: '6px 2px' }}>{busy}</div>}
           <div style={{ overflow: 'auto', marginTop: 8, minHeight: 0 }}>
             {shown.map((s, i) => (
@@ -4507,13 +4503,13 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
             {saves && saves.length > 0 && !shown.length && <div style={{ color: 'var(--muted)', fontSize: 13, padding: 12, textAlign: 'center' }}>No saves match “{q}”.</div>}
             {saves && joinedServers.length > 0 && !q && (
               <div style={{ color: 'var(--muted)', fontSize: 11.5, padding: '8px 2px', lineHeight: 1.45 }}>
-                You also joined {joinedServers.length === 1 ? 'a server' : `${joinedServers.length} servers`} ({joinedServers.slice(0, 3).join(', ')}{joinedServers.length > 3 ? ', …' : ''}). Those characters are stored on the server, not on your PC, so they can't be read from here. Use a look code instead (below).
+                You also joined {joinedServers.length === 1 ? 'a server' : `${joinedServers.length} servers`} ({joinedServers.slice(0, 3).join(', ')}{joinedServers.length > 3 ? ` +${joinedServers.length - 3} more` : ''}). Server characters aren't on your PC, so use a look code below.
               </div>
             )}
           </div>
           <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 10 }}>
             <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>Playing on someone else's server?</div>
-            <div style={{ color: 'var(--muted)', fontSize: 11, marginBottom: 6, lineHeight: 1.45 }}>If the server runs the Survivor Studio Export mod, open your character's Info tab in game (C), press “Copy look for Survivor Studio” and paste the code here.</div>
+            <div style={{ color: 'var(--muted)', fontSize: 11, marginBottom: 6, lineHeight: 1.45 }}>Needs the Survivor Studio Export mod on the server. In game, open Info (C), press “Copy look for Survivor Studio” and paste the code here.</div>
             <div style={{ display: 'flex', gap: 8 }}>
               <input value={code} onChange={(e) => { setCode(e.target.value); setCodeErr(''); }} onKeyDown={(e) => { if (e.key === 'Enter' && code.trim()) void importCode(); }} placeholder="PZSS1;…" spellCheck={false} style={{ ...input, flex: 1, minWidth: 0, fontFamily: 'ui-monospace, monospace' }} />
               <button onClick={() => void importCode()} disabled={!looksLikeLookCode(code)} style={{ padding: '6px 14px' }}>Import</button>

@@ -165,7 +165,7 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, savedPose
     const w = engine.worklistItem(c.name);
     if (!w) return null;
     return (
-      <span role="button" title={`${STATUS_LABEL[w.status]} - click to cycle`}
+      <span role="button" title={`${STATUS_LABEL[w.status]} (click to change)`}
         onClick={(e) => { e.stopPropagation(); engine.setClipStatus(c.name, nextStatus(w.status)); bump(); }}
         style={{ color: STATUS_COLOR[w.status], fontSize: 12, lineHeight: 1, cursor: 'pointer', flexShrink: 0 }}>{STATUS_MARK[w.status]}</span>
     );
@@ -182,7 +182,6 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, savedPose
 
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '14px 16px 10px' }}>
           <span style={{ fontWeight: 600, fontSize: 15 }}>Save &amp; export animations</span>
-          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>the open clip on its own, or any number at once</span>
           <span style={{ flex: 1 }} />
           <span role="button" onClick={onClose} title="Close (Esc)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px', fontSize: 15 }}>✕</span>
         </div>
@@ -190,12 +189,12 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, savedPose
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px', background: '#00000033', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
           <span style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>This animation</span>
           <input value={saveAsName} onChange={(e) => setSaveAsName(e.target.value)} placeholder={currentClip || 'AnimationSet name'}
-            title="Name the AnimationSet so vanilla is never overwritten. Clear it to overwrite the clip in place."
+            title="New AnimationSet name (blank overwrites the clip)"
             style={{ ...input, flex: '1 1 220px', minWidth: 160 }} />
-          <button disabled={!savable} onClick={() => { onDownloadX(); onClose(); }} title={savable ? 'Bake the edits into an .x and download it' : 'Edit a bone or retime the clip first'}
+          <button disabled={!savable} onClick={() => { onDownloadX(); onClose(); }} title={savable ? 'Download as .x' : 'Edit a bone or retime first'}
             style={{ ...btn(savable), padding: '7px 14px', fontSize: 12.5, cursor: savable ? 'pointer' : 'default', opacity: savable ? 1 : 0.55 }}>Download .x</button>
           {!!nativeBridge()?.writeFile && (
-            <button className="secondary" disabled={!savable} onClick={() => { onSaveToFolder(); onClose(); }} title="Write the edited .x into a mod folder you pick"
+            <button className="secondary" disabled={!savable} onClick={() => { onSaveToFolder(); onClose(); }} title="Save .x to a folder"
               style={{ ...btn(false), padding: '7px 14px', fontSize: 12.5, opacity: savable ? 1 : 0.55, cursor: savable ? 'pointer' : 'default' }}>Save to folder…</button>
           )}
         </div>
@@ -208,7 +207,7 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, savedPose
             </div>
             <span style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
               <b style={{ color: STATUS_COLOR.done }}>{progress.done}</b> done · {progress.wip} in progress · {progress.todo} to do · {progress.total} total
-              {missing > 0 && <span title="On the list, but not in the currently loaded game / mods." style={{ color: '#ffd23f' }}> · {missing} not in this install</span>}
+              {missing > 0 && <span title="On the list but not loaded" style={{ color: '#ffd23f' }}> · {missing} not in this install</span>}
             </span>
           </div>
         )}
@@ -222,7 +221,7 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, savedPose
           {!!selected.length && !!work && (<>
             <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Mark ticked</span>
             {(['todo', 'wip', 'done'] as const).map((s) => (
-              <button key={s} className="secondary" onClick={() => markSelected(s)} title={`Mark the ${selected.length} ticked as ${STATUS_LABEL[s]}`}
+              <button key={s} className="secondary" onClick={() => markSelected(s)}
                 style={{ ...btn(false), color: STATUS_COLOR[s] }}>{STATUS_MARK[s]} {STATUS_LABEL[s]}</button>
             ))}
           </>)}
@@ -270,7 +269,7 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, savedPose
             <option value="suffix">suffix</option>
           </select>
           <input value={affixText} onChange={(e) => setAffixText(e.target.value)} placeholder={affix === 'prefix' ? 'Child_' : '_Edited'}
-            title="Goes on the AnimationSet name and the filename, so vanilla is never overwritten"
+            title="Added to the set name and filename"
             style={{ ...input, width: 130 }} />
           <span style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'ui-monospace, monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {(affix === 'prefix' ? affixText : '') + (selected[0]?.name || currentClip || 'Bob_Idle') + (affix === 'suffix' ? affixText : '')}.x
@@ -278,13 +277,13 @@ export function AnimExportModal<T extends ExportClip>({ engine, clips, savedPose
           <span style={{ flex: 1 }} />
           {!!nativeBridge()?.writeFile && (
             <button disabled={!selected.length || !!busy} onClick={() => void exportToFolder()}
-              title={selected.length ? `Bake the ${selected.length} ticked clips and write each one as its own .x straight into a folder you pick, nothing to unzip` : 'Tick the animations to export (only edited ones can be baked)'}
+              title={selected.length ? 'Write each .x to a folder' : 'Tick edited animations first'}
               style={exportBtn}>
               {busy === 'folder' ? 'Baking…' : `Export ${xFiles} to folder…`}
             </button>
           )}
           <button disabled={!selected.length || !!busy} onClick={() => void exportZip()}
-            title={selected.length ? `Bake the ${selected.length} ticked clips and download them together in one .zip` : 'Tick the animations to export (only edited ones can be baked)'}
+            title={selected.length ? 'Download all in one .zip' : 'Tick edited animations first'}
             style={exportBtn}>
             {busy === 'zip' ? 'Baking…' : `Export ${xFiles} as .zip`}
           </button>

@@ -39,17 +39,17 @@ export function DeleteAccountModal({ auth, uploads, onClose, onDeleted }: {
         style={{ width: 440, maxWidth: '94vw', background: 'var(--panel)', border: '1px solid #5a3a3a', borderRadius: 12, padding: 20, boxShadow: '0 24px 70px #000000aa' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
           <div style={{ fontSize: 16, fontWeight: 700, color: '#ff8a8a' }}>Delete your account</div>
-          <span role="button" onClick={busy ? undefined : onClose} title="close" style={{ cursor: busy ? 'default' : 'pointer', color: 'var(--muted)', padding: '0 4px', opacity: busy ? 0.4 : 1 }}>✕</span>
+          <span role="button" onClick={busy ? undefined : onClose} title="Close" style={{ cursor: busy ? 'default' : 'pointer', color: 'var(--muted)', padding: '0 4px', opacity: busy ? 0.4 : 1 }}>✕</span>
         </div>
 
         <p style={{ color: 'var(--text)', fontSize: 13, lineHeight: 1.6, margin: '4px 0 10px' }}>
-          This permanently deletes <b>{email}</b> and <b>all of your shared items</b> - every render you've uploaded
-          and every share link. Anyone you gave a link to will no longer be able to open it. <b>This cannot be undone.</b>
+          This permanently deletes <b>{email}</b> and <b>everything you've shared</b>: every uploaded render and every
+          share link. Links you gave out will stop working. <b>This can't be undone.</b>
         </p>
 
         <div style={{ background: '#2c2226', border: '1px solid #5a3a3a', borderRadius: 8, padding: '10px 12px', fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.6, marginBottom: 12 }}>
-          You currently have <b style={{ color: 'var(--text)' }}>{shareCount}</b> shared item{shareCount === 1 ? '' : 's'} ({fmtBytes(uploads.used)}). All of it will be deleted.
-          <br />Nothing on your own computer (your game, saves, mods, or local exports) is touched.
+          You have <b style={{ color: 'var(--text)' }}>{shareCount}</b> shared item{shareCount === 1 ? '' : 's'} ({fmtBytes(uploads.used)}). All of it will be deleted.
+          <br />Nothing on your computer (game, saves, mods, local exports) is touched.
         </div>
 
         <label style={{ fontSize: 12, color: 'var(--muted)' }}>Type <b style={{ color: 'var(--text)' }}>DELETE</b> to confirm</label>

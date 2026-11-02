@@ -397,27 +397,26 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <button type="button" style={normalize ? on : btn} title="Normalize: scale every curve to the -1..1 range so rotations and locations share one view" onClick={() => setNormalize((v) => !v)}>Normalize</button>
-        <button type="button" style={btn} title="Frame all curves (Home)" onClick={() => viewAll()}>View All</button>
-        <button type="button" style={btn} title="Frame the selected keys (F or numpad .)" disabled={!sel.size} onClick={() => viewAll(true)}>Frame Selected</button>
-        <button type="button" style={allHandles ? on : btn} title="Draw the handles of every key, not only the selected ones" onClick={() => { setAllHandles((v) => !v); dirtyRef.current = true; }}>All Handles</button>
+        <button type="button" style={normalize ? on : btn} title="Scale all curves to fit one view" onClick={() => setNormalize((v) => !v)}>Normalize</button>
+        <button type="button" style={btn} title="Frame all (Home)" onClick={() => viewAll()}>View All</button>
+        <button type="button" style={btn} title="Frame selected keys (F or numpad .)" disabled={!sel.size} onClick={() => viewAll(true)}>Frame Selected</button>
+        <button type="button" style={allHandles ? on : btn} title="Show handles on every key" onClick={() => { setAllHandles((v) => !v); dirtyRef.current = true; }}>All Handles</button>
         <span style={{ flex: 1 }} />
-        <select style={selStyle} disabled={!sel.size} value={cstate?.interp && cstate.interp !== 'mixed' ? cstate.interp : ''} title="Interpolation mode of the selected keys (T)" onChange={(e) => e.target.value && applyMenu('interp', e.target.value)}>
+        <select style={selStyle} disabled={!sel.size} value={cstate?.interp && cstate.interp !== 'mixed' ? cstate.interp : ''} title="Interpolation (T)" onChange={(e) => e.target.value && applyMenu('interp', e.target.value)}>
           <option value="">{cstate?.interp === 'mixed' ? 'Mixed' : 'Interpolation'}</option>
           {INTERPS.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
         </select>
-        <select style={selStyle} disabled={!sel.size} value={cstate?.easing && cstate.easing !== 'mixed' ? cstate.easing : ''} title="Easing of the selected keys (Ctrl+E); applies to the easing interpolation modes" onChange={(e) => e.target.value && applyMenu('easing', e.target.value)}>
+        <select style={selStyle} disabled={!sel.size} value={cstate?.easing && cstate.easing !== 'mixed' ? cstate.easing : ''} title="Easing, for easing modes only (Ctrl+E)" onChange={(e) => e.target.value && applyMenu('easing', e.target.value)}>
           <option value="">{cstate?.easing === 'mixed' ? 'Mixed' : 'Easing'}</option>
           {EASINGS.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
         </select>
-        <select style={selStyle} disabled={!sel.size} value={cstate?.handle && cstate.handle !== 'mixed' ? cstate.handle : ''} title="Handle type of the selected keys or handles (V)" onChange={(e) => e.target.value && applyMenu('handle', e.target.value)}>
+        <select style={selStyle} disabled={!sel.size} value={cstate?.handle && cstate.handle !== 'mixed' ? cstate.handle : ''} title="Handle type (V)" onChange={(e) => e.target.value && applyMenu('handle', e.target.value)}>
           <option value="">{cstate?.handle === 'mixed' ? 'Mixed' : 'Handle Type'}</option>
           {HANDLE_TYPES.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
         </select>
       </div>
       <div style={{ display: 'flex', gap: 6, height }}>
         <div style={{ width: listW, flexShrink: 0, overflowY: 'auto', fontSize: 10.5, color: 'var(--muted)', paddingTop: HEAD }}>
-          {!groups.length && <div style={{ padding: '6px 2px', lineHeight: 1.4 }}>Key a bone or a survivor's position to see its curves.</div>}
           {groups.map(([owner, chans]) => (
             <div key={owner}>
               <div onClick={() => setCollapsed((c) => ({ ...c, [owner]: !c[owner] }))} title={owner}
@@ -428,9 +427,9 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
                 const shown = visible(c);
                 return (
                   <div key={c.id} style={{ height: 17, display: 'flex', alignItems: 'center', gap: 5, paddingLeft: 10, whiteSpace: 'nowrap' }}>
-                    <span onClick={() => setVis((v) => ({ ...v, [c.id]: !shown }))} title={shown ? 'Hide this curve' : 'Show this curve'}
+                    <span onClick={() => setVis((v) => ({ ...v, [c.id]: !shown }))} title={shown ? 'Hide curve' : 'Show curve'}
                       style={{ width: 9, height: 9, borderRadius: 2, flexShrink: 0, cursor: 'pointer', background: shown ? CHAN_COLOR[c.chan] : 'transparent', border: `1.5px solid ${CHAN_COLOR[c.chan]}` }} />
-                    <span title="Click to select every key on this curve (shift adds)" style={{ cursor: 'pointer', opacity: shown ? 1 : 0.5, overflow: 'hidden', textOverflow: 'ellipsis' }}
+                    <span title="Select all keys (Shift adds)" style={{ cursor: 'pointer', opacity: shown ? 1 : 0.5, overflow: 'hidden', textOverflow: 'ellipsis' }}
                       onClick={(e) => { const ids = c.keys.filter((_, i) => !c.hidden[i]).map((k) => pointId(c.owner, c.chan, k.t, 'key')); if (!shown) setVis((v) => ({ ...v, [c.id]: true })); commitSel(e.shiftKey ? new Set([...sel, ...ids]) : new Set(ids)); }}>
                       {c.kind === 'camera' && (c.chan === 'px' || c.chan === 'py' || c.chan === 'pz') ? `Look-at ${c.chan[1].toUpperCase()}` : CHAN_SHORT[c.chan]}
                     </span>
@@ -447,7 +446,7 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
             onPointerCancel={() => { panRef.current = null; scrubRef.current = false; setBox(null); if (dragRef.current) endDrag(false); }}
             onContextMenu={(e) => { e.preventDefault(); if (dragRef.current) endDrag(false); }}
             onMouseDown={(e) => e.preventDefault()}
-            title="Drag keys or handles. Box-select on empty space. Wheel zooms (Ctrl: time only, Shift: value only), middle-drag pans, Ctrl+middle-drag scales. G grabs (X/Y lock an axis), T interpolation, V handle type, Ctrl+E easing, Home frames all." />
+            title="Wheel zooms, middle-drag pans, G grabs" />
           {box && <div style={{ position: 'absolute', left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0), border: '1px solid var(--accent)', background: 'rgba(91,140,255,.14)', pointerEvents: 'none' }} />}
           {menu && (
             <div style={{ position: 'absolute', left: Math.min(menu.x, Math.max(0, size.w - 190)), top: Math.min(menu.y, Math.max(0, size.h - 240)), width: 180, maxHeight: Math.max(120, size.h - 8), overflowY: 'auto', zIndex: 5, background: '#1b1b22', border: '1px solid rgba(255,255,255,.14)', borderRadius: 7, boxShadow: '0 10px 30px #000a', padding: '4px 0', fontSize: 11.5 }}

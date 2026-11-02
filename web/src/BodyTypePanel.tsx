@@ -49,7 +49,7 @@ export default function BodyTypePanel({ shape, gender, charScale, onChange }: {
       {open && (
         <div style={{ padding: '0 10px 10px' }}>
           <div style={{ fontSize: 11, color: 'var(--muted)', lineHeight: 1.4, margin: '0 0 8px' }}>
-            ProjectLifeZoid&apos;s body type editor, with its sliders, limits and presets. A PLZ character&apos;s body comes along when you import its look code or its server save.
+            Same as the ProjectLifeZoid editor. PLZ look codes and saves bring their body along.
           </div>
           <label style={{ color: 'var(--muted)', fontSize: 12 }}>Start from</label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '4px 0 10px' }}>
@@ -63,16 +63,16 @@ export default function BodyTypePanel({ shape, gender, charScale, onChange }: {
                 style={{ flex: 1, borderRadius: 0, padding: '6px 4px', minWidth: 0, background: section === s.id ? 'var(--accent)' : 'var(--panel)', color: section === s.id ? '#fff' : 'var(--muted)' }}>{s.label}</button>
             ))}
           </div>
-          {section === 'build' && <div style={{ fontSize: 12, color: 'var(--text)', margin: '0 0 6px' }} title="Standing height with this body type and the body scale above">{heightText(rig, gender, charScale)}</div>}
+          {section === 'build' && <div style={{ fontSize: 12, color: 'var(--text)', margin: '0 0 6px' }} title="Standing height">{heightText(rig, gender, charScale)}</div>}
           {CONTROLS.filter((c) => c.section === section).map((c) => {
             const v = controlValue(rig, c);
             return (
               <div key={c.id} style={{ margin: '0 0 6px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: Math.abs(v - 1) > 1e-6 ? 'var(--text)' : 'var(--muted)' }}>
-                  <span title={c.tip}>{c.label}</span>
+                  <span title={c.tip || undefined}>{c.label}</span>
                   <span style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.floor(v * 100 + 0.5)}%</span>
                 </div>
-                <input type="range" min={c.min} max={c.max} step={0.01} value={v} title={`${c.tip} Double-click to reset.`}
+                <input type="range" min={c.min} max={c.max} step={0.01} value={v} title="Double-click to reset"
                   onChange={(e) => setValue(c, Number(e.target.value))} onDoubleClick={() => setValue(c, 1)}
                   onContextMenu={(e) => { e.preventDefault(); setValue(c, 1); }}
                   style={{ width: '100%', accentColor: 'var(--accent)' }} />
@@ -80,9 +80,9 @@ export default function BodyTypePanel({ shape, gender, charScale, onChange }: {
             );
           })}
           <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-            <button className="secondary" onClick={() => void copyCode()} disabled={!shape} title="Copy this body as a PLZ body code" style={{ flex: 1, padding: '7px 8px' }}>Copy code</button>
-            <button className="secondary" onClick={() => { setPasteOpen((o) => !o); setNote(''); }} title="Paste a PLZ body code or a look code" style={{ flex: 1, padding: '7px 8px' }}>Paste code</button>
-            <button className="secondary" onClick={() => { onChange(null); setNote(''); }} disabled={!shape} title="Back to the default body" style={{ flex: 1, padding: '7px 8px' }}>Reset</button>
+            <button className="secondary" onClick={() => void copyCode()} disabled={!shape} title="Copy as PLZ body code" style={{ flex: 1, padding: '7px 8px' }}>Copy code</button>
+            <button className="secondary" onClick={() => { setPasteOpen((o) => !o); setNote(''); }} title="Paste a body or look code" style={{ flex: 1, padding: '7px 8px' }}>Paste code</button>
+            <button className="secondary" onClick={() => { onChange(null); setNote(''); }} disabled={!shape} title="Reset to default body" style={{ flex: 1, padding: '7px 8px' }}>Reset</button>
           </div>
           {pasteOpen && (
             <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>

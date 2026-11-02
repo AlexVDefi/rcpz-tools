@@ -19,7 +19,7 @@ export function VehiclePaint({ paint, onPaint, onRandom, big = false }: { paint:
             style={{ width: '100%', height: big ? 22 : 14, borderRadius: 999, appearance: 'none', WebkitAppearance: 'none', background: r.bg, cursor: 'pointer' }} />
         </label>
       ))}
-      <button className="secondary" onClick={onRandom} title="A random factory colour, the way the game paints a freshly spawned car"
+      <button className="secondary" onClick={onRandom} title="Random color, like a new spawn"
         style={{ alignSelf: 'flex-start', padding: big ? '8px 14px' : '4px 9px', fontSize: big ? 12.5 : 11, borderRadius: big ? 10 : 6, cursor: 'pointer', border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }}>random factory paint</button>
     </div>
   );

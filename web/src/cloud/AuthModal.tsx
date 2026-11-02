@@ -45,10 +45,10 @@ export function AuthModal({ auth, onClose }: { auth: AuthState; onClose: () => v
         style={{ width: 380, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 20, boxShadow: '0 24px 70px #000000aa' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
           <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
-          <span role="button" onClick={onClose} title="close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
+          <span role="button" onClick={onClose} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
         </div>
         <div style={{ color: 'var(--muted)', fontSize: 12.5, marginBottom: 14 }}>
-          {mode === 'reset' ? 'Enter your account email and we will send you a link to set a new password.' : 'Optional - only needed to upload and share renders online.'}
+          {mode === 'reset' ? "We'll email you a link to set a new password." : 'Only needed to share renders online.'}
         </div>
 
         <label style={{ fontSize: 12, color: 'var(--muted)' }}>Email</label>

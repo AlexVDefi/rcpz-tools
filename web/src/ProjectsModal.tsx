@@ -124,7 +124,6 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
       <div onClick={(e) => e.stopPropagation()} style={{ position: 'relative', width: 760, maxWidth: '96vw', maxHeight: '88vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'baseline', gap: 10 }}>
           <span style={{ fontWeight: 600, fontSize: 15 }}>Projects</span>
-          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>survivors, clips, animation edits, worklists, saved animations, tiles and props</span>
           <span style={{ flex: 1 }} />
           <span role="button" onClick={() => { if (!busy) onClose(); }} title="Close (Esc)" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>
         </div>
@@ -136,12 +135,12 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
               <span style={{ fontWeight: 600, fontSize: 14, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={current.name}>{current.name}</span>
               <span style={{ fontSize: 11.5, color: dirty ? '#ffd23f' : '#33cc66' }}>{dirty ? '● unsaved changes' : 'all changes saved'}</span>
               <span style={{ flex: 1 }} />
-              <button disabled={locked} onClick={() => void doSave()} title="Overwrite this project with the current workspace" style={{ padding: '7px 16px', fontSize: 12.5 }}>Save</button>
+              <button disabled={locked} onClick={() => void doSave()} title="Save over this project" style={{ padding: '7px 16px', fontSize: 12.5 }}>Save</button>
               <button className="secondary" disabled={locked} onClick={() => setSaveAs(saveAs == null ? uniqueName(`${current.name} copy`, names) : null)} style={{ padding: '7px 14px', fontSize: 12.5 }}>Save as new…</button>
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12.5, color: 'var(--muted)', flex: '1 1 220px' }}>The current workspace isn't saved as a project yet.</span>
+              <span style={{ fontSize: 12.5, color: 'var(--muted)', flex: '1 1 220px' }}>Not saved as a project yet.</span>
               <input value={saveAs ?? ''} onChange={(e) => setSaveAs(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && saveAs?.trim()) void doSave(saveAs.trim()); }}
                 placeholder="Project name" style={{ ...input, flex: '1 1 200px' }} />
               <button disabled={locked || !saveAs?.trim()} onClick={() => void doSave(saveAs!.trim())} style={{ padding: '7px 16px', fontSize: 12.5 }}>Save as project</button>
@@ -159,15 +158,15 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
         <div style={{ padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontWeight: 600, fontSize: 13 }}>Your projects{records?.length ? ` (${records.length})` : ''}</span>
           <span style={{ flex: 1 }} />
-          <button className="secondary" disabled={locked} onClick={() => guarded('starting a new project', onNew)} title="Clear the workspace to one blank survivor" style={small}>New project</button>
-          <button className="secondary" disabled={locked} onClick={importFile} title="Add a .pzproject.json file to your projects and open it" style={small}>Import file…</button>
+          <button className="secondary" disabled={locked} onClick={() => guarded('starting a new project', onNew)} title="Start over with one blank survivor" style={small}>New project</button>
+          <button className="secondary" disabled={locked} onClick={importFile} title="Import and open a .pzproject.json file" style={small}>Import file…</button>
         </div>
 
         <div style={{ flex: 1, minHeight: 120, overflow: 'auto', padding: '0 16px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {records == null ? <div style={{ color: 'var(--muted)', fontSize: 13, padding: 24, textAlign: 'center' }}>Loading…</div>
             : !records.length ? (
               <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '36px 12px', lineHeight: 1.6 }}>
-                No projects yet.<br />Save the current workspace above, or import a project file.
+                No projects yet.
               </div>
             ) : records.map((r) => {
               const isCurrent = current?.id === r.id;
@@ -198,10 +197,10 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
                     </div>
                   ) : (
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0, maxWidth: '46%' }}>
-                      <button disabled={locked} onClick={() => guarded(`opening "${r.name}"`, () => onOpen(r))} title={isCurrent ? 'Reload the last saved version' : `Open ${r.name}`} style={small}>{isCurrent ? 'Reopen' : 'Open'}</button>
+                      <button disabled={locked} onClick={() => guarded(`opening "${r.name}"`, () => onOpen(r))} title={isCurrent ? 'Reload last save' : `Open ${r.name}`} style={small}>{isCurrent ? 'Reopen' : 'Open'}</button>
                       <button className="secondary" disabled={locked} onClick={() => setRenaming({ id: r.id, name: r.name })} style={small}>Rename</button>
                       <button className="secondary" disabled={locked} onClick={() => void duplicate(r)} style={small}>Duplicate</button>
-                      <button className="secondary" disabled={locked} onClick={() => void exportFile(r)} title="Save this project as a .pzproject.json file" style={small}>Export</button>
+                      <button className="secondary" disabled={locked} onClick={() => void exportFile(r)} title="Export as .pzproject.json" style={small}>Export</button>
                       <button className="secondary" disabled={locked} onClick={() => setDeleting(r.id)} style={{ ...small, color: '#ff8a8a' }}>Delete</button>
                     </div>
                   )}

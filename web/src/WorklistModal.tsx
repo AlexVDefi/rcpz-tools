@@ -57,7 +57,7 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
 
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '14px 16px 10px' }}>
           <span style={{ fontWeight: 600, fontSize: 15 }}>Worklist</span>
-          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>the clips this project sets out to author</span>
+          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>clips you plan to make</span>
           <span style={{ flex: 1 }} />
           <span role="button" onClick={onClose} title="Close (Esc)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px', fontSize: 15 }}>✕</span>
         </div>
@@ -100,7 +100,7 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
             </table>
             {!!missing.length && (
               <div title={missing.slice(0, 40).join('\n')} style={{ marginTop: 12, fontSize: 11.5, color: '#ffd23f', lineHeight: 1.5 }}>
-                {missing.length} clip{missing.length === 1 ? '' : 's'} on this list are not in the currently loaded game / mods, so they cannot be opened or exported here. They stay on the list.
+                {missing.length} not in this install. Can't open or export, but kept on the list.
               </div>
             )}
           </div>
@@ -109,15 +109,14 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
             <button className="secondary" onClick={() => setImporting(true)} style={{ padding: '8px 14px', fontSize: 12.5, borderRadius: 6, border: '1px solid var(--line)' }}>Replace list…</button>
             <span style={{ flex: 1 }} />
             <button className="secondary" onClick={() => { engine.setClipStatus(current.items.map((i) => i.name), 'todo'); bump(); toast('progress reset'); }}
-              title="Put every clip back to 'to do' (the list itself is kept)" style={{ padding: '8px 14px', fontSize: 12.5, borderRadius: 6, border: '1px solid var(--line)' }}>Reset progress</button>
+              title="Mark every clip as to do" style={{ padding: '8px 14px', fontSize: 12.5, borderRadius: 6, border: '1px solid var(--line)' }}>Reset progress</button>
             <button className="secondary" onClick={() => { engine.loadWorklist(null); bump(); setImporting(true); toast('worklist removed'); }}
-              title="Drop the list and its progress. Your animation edits are untouched." style={{ padding: '8px 14px', fontSize: 12.5, borderRadius: 6, border: '1px solid var(--line)' }}>Remove list</button>
+              title="Remove the list. Your edits stay" style={{ padding: '8px 14px', fontSize: 12.5, borderRadius: 6, border: '1px solid var(--line)' }}>Remove list</button>
           </div>
         </>) : (<>
           <div style={{ padding: '2px 16px 10px', fontSize: 12, color: 'var(--muted)', lineHeight: 1.55 }}>
-            Paste a list of clip names, or open a markdown document. Only fenced code blocks are read, the
-            nearest heading above names each group, and series like <code>Bob_IdleExt01 .. Bob_IdleExt05</code> expand.
-            {current && <span style={{ color: '#ffd23f' }}> Loading replaces the current list and its progress.</span>}
+            Paste or open a list. Only names inside <code>```</code> blocks count, grouped by the heading above.
+            {current && <span style={{ color: '#ffd23f' }}> This replaces the current list and progress.</span>}
           </div>
           <div style={{ display: 'flex', gap: 8, padding: '0 16px 10px', alignItems: 'center' }}>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="list name" style={{ ...input, flex: 1 }} />

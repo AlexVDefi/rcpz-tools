@@ -524,7 +524,7 @@ export function App() {
               ) : (
                 <>
                   {index != null && view !== 'character' && (
-                    <button onClick={() => setView('character')} title="Open the character studio"
+                    <button onClick={() => setView('character')} title="Open the character viewer"
                       style={{ height: NAV_H, padding: '0 16px', fontWeight: 600, boxShadow: '0 2px 10px #5b8cff55' }}>
                       Start
                     </button>
@@ -577,7 +577,7 @@ export function App() {
         <div className="card" style={{ marginTop: 40, maxWidth: 560, marginInline: 'auto', textAlign: 'center', background: '#2c2226', borderColor: '#5a3a3a' }}>
           <div style={{ fontSize: 30, marginBottom: 8 }}>◈</div>
           <strong style={{ fontSize: 16 }}>This tool needs a Chromium browser</strong>
-          <p style={{ color: 'var(--muted)', margin: '8px 0 0' }}>Reading files from your PC uses the File System Access API, supported only by Chrome, Edge, Brave and Opera.</p>
+          <p style={{ color: 'var(--muted)', margin: '8px 0 0' }}>Reading files from your PC only works in Chrome, Edge, Brave or Opera.</p>
         </div>
       )}
 
@@ -587,7 +587,7 @@ export function App() {
           <div>
             <h2 style={{ fontSize: 24, margin: '0 0 14px', lineHeight: 1.25 }}>Bring your survivors to life in the browser</h2>
             <p style={{ color: 'var(--muted)', fontSize: 14.5, lineHeight: 1.65, margin: 0 }}>
-              Browse every outfit, weapon and animation, dress and pose a character, and export stills, GIFs and MP4s - right in your browser, nothing to install.
+              Browse every outfit, weapon and animation. Dress and pose a survivor, then export PNG, GIF or MP4. Nothing to install.
             </p>
           </div>
           <button onClick={() => useHosted()} style={{ padding: '13px 30px', fontSize: 16, fontWeight: 600 }}>Enter app</button>
@@ -600,7 +600,7 @@ export function App() {
           <div style={{ textAlign: 'center', marginBottom: 26 }}>
             <h2 style={{ fontSize: 26, margin: '0 0 12px', lineHeight: 1.2 }}>Bring your survivors to life in the browser</h2>
             <p style={{ color: 'var(--muted)', fontSize: 15, lineHeight: 1.6, margin: 0 }}>
-              Browse every outfit, weapon and animation, dress and pose a character, and export stills, GIFs or MP4s. Choose how to load the game's assets.
+              Browse every outfit, weapon and animation. Dress and pose a survivor, then export PNG, GIF or MP4.
             </p>
           </div>
           {/* Two balanced cards: same title + pitch + button + one footer line each, equal height. */}
@@ -612,17 +612,17 @@ export function App() {
                   <span style={{ background: 'var(--accent)', color: '#fff', fontSize: 10.5, fontWeight: 600, borderRadius: 999, padding: '2px 8px', letterSpacing: 0.3 }}>NO SETUP</span>
                 </div>
                 <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.6, margin: '9px 0 16px', flex: 1 }}>
-                  Start right away with the vanilla Project Zomboid assets, hosted online. No download, works on any device - phones and non-Chromium browsers included.
+                  Vanilla game assets, hosted online. Works on any device and browser, phones too.
                 </p>
                 <button onClick={() => useHosted()} style={{ padding: '10px 18px', fontSize: 14.5 }}>Start now</button>
-                <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>Nothing to install, no file permissions to grant.</div>
+                <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>Nothing to install.</div>
               </div>
             )}
             {canUseLocal && (
               <div className="card" style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
                 <b style={{ fontSize: 15.5 }}>Use my own game files</b>
                 <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.6, margin: '9px 0 16px', flex: 1 }}>
-                  Load vanilla assets from your own Project Zomboid install, and pick up your installed <b>mods</b> too. Modded content is only available this way{isDesktop ? '' : ', and needs a Chromium browser'}.
+                  Load from your own Project Zomboid install and use your installed <b>mods</b> too.{isDesktop ? '' : ' Needs a Chromium browser.'}
                 </p>
                 <button className={hostedAvailable ? 'secondary' : ''} onClick={pickInstall} style={{ padding: '10px 18px', fontSize: 14.5 }}>Choose install folder…</button>
                 <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>The folder that contains <code>media/</code>.</div>
@@ -631,7 +631,7 @@ export function App() {
           </div>
           {hostedAvailable && !fsaSupported && !isMobile && (
             <p style={{ color: 'var(--muted)', fontSize: 12.5, textAlign: 'center', marginTop: 14 }}>
-              Want to use your own game files or mods? Open this on a desktop in a Chromium browser (Chrome, Edge, Brave, Opera).
+              To use your own game files or mods, open this in Chrome, Edge, Brave or Opera on a computer.
             </p>
           )}
           {/* Local-path details, grouped and clearly scoped: none of it applies to the built-in assets. */}
@@ -639,7 +639,7 @@ export function App() {
             <div style={{ marginTop: 18, border: '1px solid var(--line)', borderRadius: 10, background: '#101014', padding: '13px 14px 15px' }}>
               {hostedAvailable && (
                 <div style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55 }}>
-                  <b style={{ color: 'var(--text)', fontSize: 13 }}>Using your own game files?</b> Worth knowing before you do. The <b style={{ color: 'var(--text)' }}>built-in assets need none of this</b> - you'd only point at your own install to include <b style={{ color: 'var(--text)' }}>mods</b>.
+                  <b style={{ color: 'var(--text)', fontSize: 13 }}>Using your own game files?</b> Read this first. The built-in assets need none of it.
                 </div>
               )}
               <SafetyInfo />
@@ -678,7 +678,7 @@ export function App() {
                       <span style={{ width: 8, height: 8, borderRadius: 999, background: '#4ac07a', display: 'inline-block' }} />
                       Built-in vanilla assets
                     </div>
-                    <div style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 4 }}>Loaded from the hosted library, no game install needed.</div>
+                    <div style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 4 }}>No game install needed.</div>
                   </div>
                   {canUseLocal && <button className="secondary" onClick={useLocalFiles} disabled={phase === 'scanning'} style={{ padding: '7px 13px', fontSize: 12.5 }}>Use my game files instead</button>}
                 </div>
@@ -693,7 +693,7 @@ export function App() {
                   if (canUseLocal) tabs.push({
                     key: 'local', label: 'Your installed mods', onToggle: toggleLocalMod, onSetMany: setManyLocalMods,
                     items: mods.map((m) => ({ id: m.modId, title: m.name, author: m.author, enabled: !disabledLocal.includes(m.modId), poster: m.poster })),
-                    note: <>Loaded from your PC. <InfoDot text={<>Point at your <code>Zomboid/mods</code>, your <code>Zomboid/Workshop</code>, or the Steam <code>...workshop/content/108600</code> folder - as long as it is <b>not</b> under <code>C:\Program Files</code> (browsers cannot read there).</>} /></>,
+                    note: <>Loaded from your PC. <InfoDot text={<>Pick <code>Zomboid/mods</code>, <code>Zomboid/Workshop</code> or Steam's <code>workshop/content/108600</code> folder. Browsers can't read anything under <code>C:\Program Files</code>.</>} /></>,
                     controls: mods.length > 0 ? (
                       <>
                         <button className="secondary" onClick={loadLocalMods} disabled={busy} style={{ padding: '5px 11px', fontSize: 12 }}>Change</button>
@@ -702,7 +702,7 @@ export function App() {
                     ) : undefined,
                     empty: savedWorkshop ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
-                        <div style={{ color: 'var(--muted)', fontSize: 12 }}>Your mods folder <code>{savedWorkshop.name}</code> is remembered from last time - reconnect to use it again (a reload drops file access for security).</div>
+                        <div style={{ color: 'var(--muted)', fontSize: 12 }}>Reconnect <code>{savedWorkshop.name}</code> to use it again. The browser drops folder access on reload.</div>
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                           <button onClick={reconnectLocalMods} disabled={busy} style={{ padding: '6px 12px', fontSize: 12.5 }}>Reconnect {savedWorkshop.name}</button>
                           <button className="secondary" onClick={loadLocalMods} disabled={busy} style={{ padding: '6px 12px', fontSize: 12.5 }}>Choose a different folder</button>
@@ -720,10 +720,10 @@ export function App() {
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   <FolderChip label="Game install" name={installHandle?.name} connected={!!installHandle && !needPerm}
                     warn={needPerm ? 'reconnect needed' : undefined} action={needPerm ? 'Reconnect' : (installHandle ? 'Change' : 'Choose')} onAction={needPerm ? reconnect : pickInstall} disabled={phase === 'scanning'}
-                    hint={<>The Project Zomboid install folder, which contains a <b>media</b> folder. On Steam: right-click <b>Project Zomboid</b> → <b>Manage</b> → <b>Browse local files</b>. Typical path: <code>Steam\steamapps\common\ProjectZomboid</code>.</>} />
+                    hint={<>The folder with <b>media</b> in it. In Steam: right-click <b>Project Zomboid</b> → <b>Manage</b> → <b>Browse local files</b>. Usually <code>Steam\steamapps\common\ProjectZomboid</code>.</>} />
                   <FolderChip label="Mods" name={mods.length ? `${mods.length} mods found` : undefined} connected={mods.length > 0}
                     action={mods.length ? 'Change' : 'Add'} onAction={pickWorkshop} disabled={phase === 'scanning'}
-                    hint={<>Point at any mods folder and it works out the layout: your Steam Workshop content (<code>steamapps\workshop\content\108600</code>), your <code>Zomboid\mods</code>, or <code>Zomboid\Workshop</code> - or the <code>Zomboid</code> folder to get both. Optional, only needed for modded content.</>} />
+                    hint={<>Optional. Pick <code>Zomboid\mods</code>, <code>Zomboid\Workshop</code> or Steam's <code>workshop\content\108600</code>. Or pick <code>Zomboid</code> to get mods and Workshop together.</>} />
                 </div>
                 {!isDesktop && <div style={{ marginTop: 12 }}><ProgramFilesHelp /></div>}
               </>
@@ -741,10 +741,10 @@ export function App() {
                   key: 'local', label: 'Mods', title: 'Mods',
                   onToggle: toggleMod, onSetMany: setManyModsLocal, onLabel: 'Active', offLabel: 'Inactive',
                   items: mods.map((m) => ({ id: m.key, title: m.name, author: m.author, enabled: activeKeys.includes(m.key), poster: m.poster })),
-                  note: <>{activeMods.length} of {mods.length} active. {assetSource === 'local' ? 'Toggling a mod applies automatically.' : 'Enable the ones you want, then scan.'} Earlier-enabled mods override later ones.</>,
+                  note: <>{activeMods.length} of {mods.length} active. {assetSource === 'local' ? 'Changes apply right away.' : 'Pick mods, then scan.'} Earlier-enabled mods win conflicts.</>,
                   status: relayering ? <><span className="spinner" /> {scan ? `updating ${scan.source}/${scan.total}${scan.name ? ` - ${scan.name}` : ''}` : 'updating…'}</> : undefined,
                   onRescan: installHandle ? applyMods : undefined,
-                  rescanTitle: assetSource === 'local' ? 'Force a full re-scan from disk (after editing mod files)' : 'Scan the game install + enabled mods',
+                  rescanTitle: assetSource === 'local' ? 'Rescan from disk after editing mods' : 'Scan game and enabled mods',
                 };
                 return <ModsPanel tabs={[tab]} busy={busy} divided={false} />;
               })()}
@@ -798,13 +798,13 @@ function TermsGate({ onAgree }: { onAgree: () => void }) {
       <div className="card" style={{ maxWidth: 500, width: '100%' }}>
         <b style={{ fontSize: 17 }}>Welcome to PZ Survivor Studio</b>
         <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.65, margin: '12px 0 0' }}>
-          PZ Survivor Studio is a fan-made, unofficial app made for non-commercial purposes, with <b style={{ color: 'var(--text)' }}>no affiliation or connection to The Indie Stone</b>.
+          PZ Survivor Studio is an unofficial, non-commercial fan app. It has <b style={{ color: 'var(--text)' }}>no affiliation or connection to The Indie Stone</b>.
         </p>
         <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.65, margin: '10px 0 0' }}>
-          Thanks to The Indie Stone for creating <a href="https://projectzomboid.com/" target="_blank" rel="noopener noreferrer" style={link}>Project Zomboid</a>, which made this app possible.
+          Thanks to The Indie Stone for making <a href="https://projectzomboid.com/" target="_blank" rel="noopener noreferrer" style={link}>Project Zomboid</a>.
         </p>
         <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.65, margin: '10px 0 0' }}>
-          By using this app and the Project Zomboid assets it needs, you agree to the <a href={TERMS} target="_blank" rel="noopener noreferrer" style={link}>Indie Stone Terms &amp; Conditions</a>. Any project you create using these assets must also comply with those Terms.
+          By using this app and its Project Zomboid assets, you agree to the <a href={TERMS} target="_blank" rel="noopener noreferrer" style={link}>Indie Stone Terms &amp; Conditions</a>. Anything you make with these assets must follow those Terms too.
         </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
           <button onClick={onAgree} style={{ padding: '9px 18px', fontSize: 14 }}>I agree, continue</button>
@@ -854,7 +854,7 @@ function LanguageGlobe({ langs, value, onChange, loading }: { langs: string[]; v
       {open && (
         <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', width: 232, maxHeight: '62vh', overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 10, zIndex: 130, boxShadow: '0 14px 40px #000000aa' }}>
           <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>Item name language</div>
-          <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 9 }}>Only changes the language of item and clothing <b style={{ color: 'var(--text)' }}>names</b> - not the app's interface.</div>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 9 }}>Changes item and clothing <b style={{ color: 'var(--text)' }}>names</b> only, not the app.</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {langs.map((l) => (
               <button key={l} onClick={() => { onChange(l); setOpen(false); }}
@@ -979,7 +979,7 @@ function SettingsGear({ onClick }: { onClick: () => void }) {
 
 function ProModeButton({ onClick }: { onClick: () => void }) {
   return (
-    <button className="secondary" title="Pro mode: hide the header and give the canvas the whole screen" aria-label="Pro mode" onClick={onClick}
+    <button className="secondary" title="Pro mode: hide the header" aria-label="Pro mode" onClick={onClick}
       style={{ display: 'grid', placeItems: 'center', width: NAV_H, height: NAV_H, padding: 0 }}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
@@ -1010,7 +1010,7 @@ function HelpButton({ extra }: { extra?: ReactNode }) {
         <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', width: 288, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 14, zIndex: 130, boxShadow: '0 14px 40px #000000aa' }}>
           <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Help &amp; feedback</div>
           <div style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.6 }}>
-            Having issues or want to give some feedback? Email me at <a href="mailto:alexredchili@gmail.com">alexredchili@gmail.com</a> or join my Discord.
+            Problems or feedback? Email me at <a href="mailto:alexredchili@gmail.com">alexredchili@gmail.com</a> or join my Discord.
           </div>
           <a href="https://discord.gg/EEd2QdyYX" target="_blank" rel="noopener noreferrer"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12, padding: '9px 12px', borderRadius: 8, background: '#5865F2', color: '#fff', fontWeight: 600, fontSize: 13, textDecoration: 'none' }}>
@@ -1047,13 +1047,13 @@ function LanguageSelect({ langs, value, onChange, loading }: { langs: string[]; 
   const [selW, setSelW] = useState<number>();
   useEffect(() => { if (sizerRef.current) setSelW(sizerRef.current.offsetWidth); }, [label]);
   return (
-    <div title="Language for item and clothing names only. It does not change the app's language." style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, height: NAV_H, padding: '0 8px' }}>
+    <div title="Language for item names only" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, height: NAV_H, padding: '0 8px' }}>
       {loading
         ? <span className="spinner" />
         : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth={1.8} aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.5 3.8 5.7 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.7-3.8-9S9.5 5.5 12 3z" /></svg>}
       {/* the always-visible "Item names" label makes the scope obvious - this is NOT the app language */}
       <span style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>Item names</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} title="Language for item and clothing names only. It does not change the app's language."
+      <select value={value} onChange={(e) => onChange(e.target.value)} title="Language for item names only"
         style={{ background: 'transparent', color: 'var(--text)', border: 0, cursor: 'pointer', ...selFont, width: selW != null ? selW + 22 : 'auto' }}>
         {langs.map((l) => <option key={l} value={l} style={{ background: 'var(--panel)' }}>{languageLabel(l)}</option>)}
       </select>
@@ -1089,7 +1089,7 @@ function AccountChip({ auth, onSignIn, onChangePassword, onDeleteAccount }: { au
           <button className="secondary" onClick={() => { setOpen(false); onChangePassword(); }} style={{ width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'transparent' }}>Change password…</button>
           <button className="secondary" onClick={() => { setOpen(false); auth.signOut(); }} style={{ width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'transparent' }}>Sign out</button>
           <div style={{ height: 1, background: 'var(--line)', margin: '4px 0' }} />
-          <button className="secondary" onClick={() => { setOpen(false); onDeleteAccount(); }} title="Permanently delete your account and shared items"
+          <button className="secondary" onClick={() => { setOpen(false); onDeleteAccount(); }} title="Delete your account and shares"
             style={{ width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'transparent', color: '#ff8a8a' }}>Delete account…</button>
         </div>
       )}
@@ -1138,15 +1138,15 @@ function ProgramFilesHelp() {
     <details className="safety" style={{ background: '#14141a', border: '1px solid var(--line)', borderRadius: 9 }}>
       <summary style={{ padding: '11px 13px', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
         <span style={{ width: 22, height: 22, borderRadius: 6, background: '#3a3320', color: '#e0c060', display: 'grid', placeItems: 'center', flexShrink: 0, fontWeight: 700 }}>!</span>
-        Game on your C: drive? Getting a "contains system files" error?
+        Getting a "contains system files" error?
         <span className="chev" style={{ marginLeft: 'auto', color: 'var(--muted)' }}>▾</span>
       </summary>
       <div style={{ padding: '2px 14px 14px', color: 'var(--muted)', fontSize: 13, lineHeight: 1.6 }}>
-        <p>That message comes from your browser, not this tool: for security, browsers won't let web pages read <code style={code}>C:\Program Files</code> (Steam's default location), and they can't override it.</p>
-        <p style={{ margin: '10px 0 0' }}>The easy fix is the free <b style={{ color: 'var(--text)' }}>desktop app</b> - the exact same PZ Survivor Studio, installed on your PC. It uses Windows' normal file access instead of the browser's, so it opens your game <b>anywhere, including <code style={code}>C:\Program Files</code></b>, with nothing else to set up.</p>
+        <p>Browsers block web pages from reading <code style={code}>C:\Program Files</code>, where Steam installs games by default. This tool can't get around that.</p>
+        <p style={{ margin: '10px 0 0' }}>The fix is the free <b style={{ color: 'var(--text)' }}>desktop app</b>. It's the same tool, but it can open your game <b>anywhere, including <code style={code}>C:\Program Files</code></b>.</p>
         <a href={DESKTOP_APP_URL} target="_blank" rel="noopener noreferrer"
           style={{ display: 'inline-block', marginTop: 12, padding: '9px 16px', borderRadius: 8, background: 'var(--accent)', color: '#fff', fontWeight: 600, fontSize: 13, textDecoration: 'none' }}>Download the desktop app →</a>
-        <p style={{ margin: '12px 0 0', fontSize: 12.5 }}>It's just as safe: the same tool, it only <b>reads</b> your game files to display them, everything runs on your own machine, and nothing is uploaded unless you choose to share a render. On first launch Windows may say the publisher is unknown (the app isn't code-signed, which is normal for small free tools) - click <b>More info → Run anyway</b>.</p>
+        <p style={{ margin: '12px 0 0', fontSize: 12.5 }}>It only <b>reads</b> your game files, runs on your PC, and uploads nothing unless you share a render. Windows may warn about an unknown publisher on first launch because the app isn't code-signed. Click <b>More info → Run anyway</b>.</p>
       </div>
     </details>
   );
@@ -1167,34 +1167,34 @@ function SafetyInfo() {
         {isDesktop ? (
           <>
             <h4>Why it needs your files</h4>
-            <p>Project Zomboid stores its characters as 3D models, textures and scripts inside the game's folder (and inside mods). To show and dress a character exactly like the game does, the app has to read those files. To import a character's look, it reads that save's <code>players.db</code>.</p>
+            <p>Characters are made of 3D models, textures and scripts in the game folder and in mods. The app reads those to show them like the game does. Importing a character reads that save's <code>players.db</code>.</p>
             <h4>What it does with them</h4>
-            <p>It only <b>reads</b> them, into memory, to build the thumbnails and render the 3D character. Every step - reading files, converting models, drawing the character, exporting images - happens on your own computer.</p>
-            <h4>Why it can't harm your files or your game</h4>
-            <p><b>Read-only.</b> The app only ever reads your game files to display them. It never creates, writes, moves, renames or deletes anything, so it cannot change or break your game or your saves.</p>
-            <p><b>Only what you point it at.</b> It reads only the folders you choose - your game install, your mods, or a save. As a desktop app it uses your operating system's own file access rather than the browser's sandbox, so it can open your game anywhere (including under <code>C:\Program Files</code>) and it remembers your folder so you don't pick it again each time.</p>
+            <p>It <b>reads</b> them into memory to make thumbnails and render the character. Everything, exports included, happens on your computer.</p>
+            <h4>Why it can't harm your game</h4>
+            <p><b>Read-only.</b> It never changes, moves or deletes your game files or saves. The only files it writes are exports and projects you save to a folder you pick.</p>
+            <p><b>Only what you pick.</b> It reads only the folders you choose: your game, your mods or a save. Unlike the browser version it can open any folder, including <code>C:\Program Files</code>, and it remembers your folder for next time.</p>
             {cloudConfigured ? (
-              <p><b>Your game files never leave your machine.</b> Everything runs locally on your PC. Your game files, saves and mods are only ever read and are never uploaded - the only thing that can leave your machine is a render you explicitly choose to share online (which needs you to sign in), and only that render.</p>
+              <p><b>Your game files never leave your PC.</b> Game files, saves and mods are never uploaded. The only thing that can leave is a render you choose to share online, which needs you to sign in.</p>
             ) : (
-              <p><b>Nothing is uploaded.</b> Everything runs locally on your PC; no game file, save or mod is ever sent anywhere.</p>
+              <p><b>Nothing is uploaded.</b> Everything runs on your PC. No game file, save or mod is ever sent anywhere.</p>
             )}
-            <p><b>You stay in control.</b> Close the app and it stops reading your files. The only things kept are small local caches (thumbnails and converted meshes) on your PC, which you can wipe anytime with the <b>Clear</b> button. They are never sent anywhere.</p>
+            <p><b>You stay in control.</b> Close the app and it stops reading your files. It only keeps a local cache of thumbnails and converted meshes, which is never sent anywhere. Wipe it any time with <b>Clear</b>.</p>
           </>
         ) : (
           <>
             <h4>Why it needs your files</h4>
-            <p>Project Zomboid stores its characters as 3D models, textures and scripts inside the game's folder (and inside workshop mods). To show and dress a character exactly like the game does, the tool has to read those files. To import a character's look, it reads that save's <code>players.db</code>.</p>
+            <p>Characters are made of 3D models, textures and scripts in the game folder and in Workshop mods. The tool reads those to show them like the game does. Importing a character reads that save's <code>players.db</code>.</p>
             <h4>What it does with them</h4>
-            <p>It only <b>reads</b> them, into your browser's memory, to build the thumbnails and render the 3D character. Every step (reading files, converting models, drawing the character, exporting images) happens on your own computer.</p>
-            <h4>Why it can't harm your files or your game</h4>
-            <p><b>Read-only.</b> The browser only ever grants this page permission to <i>read</i>. It cannot create, write, move, rename or delete anything, and there is no code here that modifies files, so it cannot change or break your game or your saves.</p>
-            <p><b>Only the folder you choose.</b> The File System Access API is sandboxed by the browser: the page can see only the exact folder you pick, nothing else on your PC, and only for this tab. The permission isn't remembered, so you grant it again each session.</p>
+            <p>It <b>reads</b> them into your browser's memory to make thumbnails and render the character. Everything, exports included, happens on your computer.</p>
+            <h4>Why it can't harm your game</h4>
+            <p><b>Read-only.</b> The browser only gives this page <i>read</i> access, and there's no code here that changes files. It can't create, write, move, rename or delete anything, so it can't break your game or saves.</p>
+            <p><b>Only the folder you pick.</b> The browser lets the page see just that folder, nothing else on your PC, and only in this tab. Access isn't remembered, so you grant it again each session.</p>
             {cloudConfigured ? (
-              <p><b>Your game files never leave your machine.</b> This is a static page with no server of its own. A strict Content-Security-Policy tells your browser to block every network request except to this app and, only if you choose to sign in, its optional sign-in and sharing service. Your game files, saves and mods are read-only and are never uploaded - the only thing that can ever leave your machine is a render you explicitly click to share, and only that render.</p>
+              <p><b>Your game files never leave your PC.</b> This is a static page with no server of its own. A strict Content-Security-Policy makes your browser block every request except to this app and, only if you sign in, its optional sign-in and sharing service. Game files, saves and mods are never uploaded. The only thing that can leave is a render you choose to share.</p>
             ) : (
-              <p><b>Nothing is uploaded, and the browser enforces it.</b> There is no server behind this; it's a static page. A strict Content-Security-Policy instructs your browser to block <i>any</i> network request except loading the page's own code, so no game file, save or mod can leave your machine even if there were a bug.</p>
+              <p><b>Nothing is uploaded, and the browser enforces it.</b> This is a static page with no server. A strict Content-Security-Policy makes your browser block <i>every</i> request except loading the page's own code, so no game file, save or mod can leave your PC, even through a bug.</p>
             )}
-            <p><b>You stay in control.</b> Close the tab and all access ends. The only things kept are small local caches (thumbnails and converted meshes) in your browser's own storage, which you can wipe anytime with the <b>Clear</b> button. They are never sent anywhere.</p>
+            <p><b>You stay in control.</b> Close the tab and all access ends. It only keeps a cache of thumbnails and converted meshes in your browser's storage, which is never sent anywhere. Wipe it any time with <b>Clear</b>.</p>
           </>
         )}
       </div>

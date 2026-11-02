@@ -145,19 +145,19 @@ export function AssetGrid<T extends GridItem>({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
       <div style={{ padding: 8, borderBottom: '1px solid var(--line)', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${items.length}…`} style={{ ...inputStyle, flex: '1 1 120px', minWidth: 90 }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${items.length}`} style={{ ...inputStyle, flex: '1 1 120px', minWidth: 90 }} />
         <select value={facet} onChange={(e) => setFacet(e.target.value)} style={inputStyle}>
           <option value="">all {facetLabel} ({items.length})</option>
           {facets.map(([f, n]) => <option key={f} value={f}>{f} ({n})</option>)}
         </select>
         {sources.length > 1 && (
-          <select value={source} onChange={(e) => setSource(e.target.value)} style={inputStyle} title="filter by mod">
+          <select value={source} onChange={(e) => setSource(e.target.value)} style={inputStyle} title="Filter by mod">
             <option value="">all sources</option>
             {sources.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         )}
         {tags.length > 0 && (
-          <select value={tag} onChange={(e) => setTag(e.target.value)} style={inputStyle} title="filter by tag">
+          <select value={tag} onChange={(e) => setTag(e.target.value)} style={inputStyle} title="Filter by tag">
             <option value="">all tags</option>
             {tags.map(([t, n]) => <option key={t} value={t}>{t} ({n})</option>)}
           </select>
@@ -172,19 +172,19 @@ export function AssetGrid<T extends GridItem>({
         </select>
         <button className="secondary" onClick={() => setModOnly((v) => !v)} style={{ padding: '6px 10px', background: modOnly ? 'var(--accent)' : 'var(--panel)', color: modOnly ? '#fff' : 'var(--text)' }}>modded</button>
         {onToggleFav && (
-          <button className="secondary" onClick={() => setFavOnly((v) => !v)} title="show favorites only"
+          <button className="secondary" onClick={() => setFavOnly((v) => !v)} title="Show favorites only"
             style={{ padding: '6px 10px', background: favOnly ? 'var(--accent)' : 'var(--panel)', color: favOnly ? '#fff' : '#f5c518' }}>★</button>
         )}
         {extraControls}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
-          <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }} title="view">
+          <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
             {([['grid', '▦'], ['list', '☰']] as const).map(([v, ico]) => (
-              <button key={v} className="secondary" onClick={() => setViewMode(v)} title={v === 'grid' ? 'Thumbnail grid' : 'Compact list'}
+              <button key={v} className="secondary" onClick={() => setViewMode(v)} title={v === 'grid' ? 'Grid view' : 'List view'}
                 style={{ borderRadius: 0, padding: '6px 9px', background: view === v ? 'var(--accent)' : 'var(--panel)', color: view === v ? '#fff' : 'var(--muted)' }}>{ico}</button>
             ))}
           </div>
           {!list && (
-            <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }} title="thumbnail size">
+            <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }} title="Thumbnail size">
               {[1, 2, 3, 4].map((n) => (
                 <button key={n} className="secondary" onClick={() => setCols(n)}
                   style={{ borderRadius: 0, padding: '6px 9px', background: cols === n ? 'var(--accent)' : 'var(--panel)', color: cols === n ? '#fff' : 'var(--muted)' }}>{n}</button>
@@ -211,7 +211,7 @@ export function AssetGrid<T extends GridItem>({
                   )}
                   {badge?.(it)}
                   {onToggleFav && (
-                    <span role="button" title="favorite" onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
+                    <span role="button" title={favActive?.(it) ? 'Remove from favorites' : 'Add to favorites'} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
                       style={{ fontSize: 14, lineHeight: 1, cursor: 'pointer', color: favActive?.(it) ? '#f5c518' : '#ffffff44', flexShrink: 0 }}>{favActive?.(it) ? '★' : '☆'}</span>
                   )}
                   <span style={{ fontSize: 12.5, color: on ? '#fff' : 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.label}</span>
@@ -233,11 +233,11 @@ export function AssetGrid<T extends GridItem>({
                         {renderThumb ? renderThumb(it) : <span style={{ color: '#3a3a44', fontSize: 26 }}>◻</span>}
                         {/* a real <input> nested in a <button> is invalid markup and swallows its own clicks, so the card's tick is a styled span */}
                         {onToggleSelect && (
-                          <span role="checkbox" aria-checked={ticked} title={selectTitle ?? (tickable(it) ? 'Tick for export' : 'Nothing to export on this clip')} onClick={(e) => tick(it, start + ci, e)}
+                          <span role="checkbox" aria-checked={ticked} title={selectTitle ?? (tickable(it) ? 'Select for export' : 'Nothing to export')} onClick={(e) => tick(it, start + ci, e)}
                             style={{ position: 'absolute', top: 4, left: 4, width: 15, height: 15, borderRadius: 3, display: 'grid', placeItems: 'center', fontSize: 11, lineHeight: 1, zIndex: 1, boxSizing: 'border-box', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.35, border: `1px solid ${ticked ? 'var(--accent)' : '#ffffff66'}`, background: ticked ? 'var(--accent)' : '#00000099', color: '#fff' }}>{ticked ? '✓' : ''}</span>
                         )}
                         {onToggleFav && (
-                          <span role="button" title="favorite" onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
+                          <span role="button" title={favActive?.(it) ? 'Remove from favorites' : 'Add to favorites'} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
                             style={{ position: 'absolute', top: 2, left: 4, fontSize: 18, lineHeight: 1, cursor: 'pointer', color: favActive?.(it) ? '#f5c518' : '#ffffff66', textShadow: '0 1px 2px #000' }}>
                             {favActive?.(it) ? '★' : '☆'}
                           </span>

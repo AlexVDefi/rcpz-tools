@@ -71,7 +71,7 @@ function Triple({ label, title, value, disabled, onChange }: { label: string; ti
     <div title={title} style={{ display: 'grid', gridTemplateColumns: '78px repeat(3, 1fr)', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--muted)', marginBottom: 5, opacity: disabled ? 0.45 : 1 }}>
       <span>{label}</span>
       {([0, 1, 2] as const).map((i) => (
-        <NumField key={i} value={value[i]} step={0.1} disabled={disabled} title={`${title} (${'XYZ'[i]}; Y is up)`}
+        <NumField key={i} value={value[i]} step={0.1} disabled={disabled} title={`${title} ${'XYZ'[i]}${i === 1 ? ' (up)' : ''}`}
           onCommit={(v) => { const next = [...value] as Vec3; next[i] = v; onChange(next); }} />
       ))}
     </div>
@@ -85,7 +85,7 @@ export function CameraPanel({ cam, picking, solved = false }: { cam: CameraCtl; 
   useEffect(() => { try { localStorage.setItem(KEEP_KEY, keep ? '1' : '0'); } catch { /* a convenience only */ } }, [keep]);
   const [viewName, setViewName] = useState('');
   useEffect(() => cam.cancelPick, []); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!info) return <div style={hint}>The camera is not ready yet.</div>;
+  if (!info) return <div style={hint}>Camera not ready.</div>;
   const s = info.shot, iso = info.mode === 'iso', blurOn = s.fstop != null;
   const focusName = s.focusActor ? cam.nameOf(s.focusActor) : null;
   const focusLine = focusName ? `on ${focusName}, ${info.focusAt.toFixed(2)} m away` : s.focus != null ? `${info.focusAt.toFixed(2)} m from the camera` : `on the look-at point, ${info.focusAt.toFixed(2)} m away`;
@@ -94,38 +94,38 @@ export function CameraPanel({ cam, picking, solved = false }: { cam: CameraCtl; 
     <div>
       {iso && (
         <div style={{ ...hint, border: '1px solid var(--line)', borderRadius: 6, padding: 8, marginBottom: 4 }}>
-          The PZ iso camera has a fixed angle and no lens. Distance and the look-at point still work.
+          The iso camera has a fixed angle and no lens.
           <button className="secondary" onClick={cam.free} style={{ ...chip(false), display: 'block', marginTop: 6 }}>Switch to the free camera</button>
         </div>
       )}
 
       <label style={{ ...heading, marginTop: 0 }}>Lens</label>
-      <Row label="Focal length" title="Short lenses see wide and stretch depth, long lenses flatten the scene" value={info.lensMm} min={12} max={300} step={1} log unit="mm" digits={1} disabled={iso}
+      <Row label="Focal length" title="Short is wide, long flattens depth" value={info.lensMm} min={12} max={300} step={1} log unit="mm" digits={1} disabled={iso}
         onChange={(v) => cam.set({ lens: v }, { keepFraming: keep })} />
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
         {LENSES.map((mm) => <button key={mm} className="secondary" disabled={iso} onClick={() => cam.set({ lens: mm }, { keepFraming: keep })} style={chip(s.lens === mm, iso)}>{mm}</button>)}
-        <button className="secondary" disabled={iso || s.lens == null} onClick={() => cam.set({ lens: null }, { keepFraming: keep })} title="back to the studio's standard view" style={chip(false, iso || s.lens == null)}>Standard</button>
+        <button className="secondary" disabled={iso || s.lens == null} onClick={() => cam.set({ lens: null }, { keepFraming: keep })} title="Studio default lens" style={chip(false, iso || s.lens == null)}>Standard</button>
       </div>
-      <label style={{ ...hint, display: 'flex', gap: 6, alignItems: 'center' }} title="Moves the camera closer or further as the lens changes, so only the perspective changes">
+      <label style={{ ...hint, display: 'flex', gap: 6, alignItems: 'center' }} title="Camera moves to make up for the lens">
         <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />keep the subject the same size
         <span style={{ marginLeft: 'auto' }}>{info.fovH.toFixed(0)}° wide</span>
       </label>
 
       <label style={heading}>Position</label>
-      <Row label="Distance" title={solved ? 'Worked out by keep framed' : 'How far the camera is from the point it looks at; the mouse wheel does the same'} value={s.distance} min={DIST_MIN} max={DIST_MAX} step={0.1} log unit="m" disabled={solved}
+      <Row label="Distance" title={solved ? 'Set by keep framed' : 'Distance to look-at point (mouse wheel)'} value={s.distance} min={DIST_MIN} max={DIST_MAX} step={0.1} log unit="m" disabled={solved}
         onChange={(v) => cam.set({ distance: v })} />
-      <Row label="Around" title="Walk the camera around the look-at point: 0 is from the front, 180 from behind" value={s.yaw} min={-180} max={180} step={1} unit="°" digits={1} disabled={iso}
+      <Row label="Around" title="0 is front, 180 is behind" value={s.yaw} min={-180} max={180} step={1} unit="°" digits={1} disabled={iso}
         onChange={(v) => cam.set({ yaw: v })} />
-      <Row label="Height" title="Raise the camera so it looks down, or lower it to look up" value={s.pitch} min={-60} max={87} step={1} unit="°" digits={1} disabled={iso}
+      <Row label="Height" title="Look down or up" value={s.pitch} min={-60} max={87} step={1} unit="°" digits={1} disabled={iso}
         onChange={(v) => cam.set({ pitch: v })} />
-      <Row label="Tilt" title="Roll the camera for a slanted horizon" value={s.roll} min={-45} max={45} step={0.5} unit="°" digits={1} disabled={iso}
+      <Row label="Tilt" title="Roll the horizon" value={s.roll} min={-45} max={45} step={0.5} unit="°" digits={1} disabled={iso}
         onChange={(v) => cam.set({ roll: v })} />
-      <Triple label="Looks at" title={solved ? 'Worked out by keep framed' : 'The point the camera turns around and looks at'} value={s.target} disabled={solved} onChange={(v) => cam.set({ target: v })} />
-      <Triple label="Camera at" title={solved ? 'Worked out by keep framed' : 'Where the camera stands; it keeps looking at the same point'} value={info.position} disabled={solved || iso} onChange={cam.setPosition} />
+      <Triple label="Looks at" title={solved ? 'Set by keep framed' : 'Look-at point'} value={s.target} disabled={solved} onChange={(v) => cam.set({ target: v })} />
+      <Triple label="Camera at" title={solved ? 'Set by keep framed' : 'Camera position'} value={info.position} disabled={solved || iso} onChange={cam.setPosition} />
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-        <button className="secondary" onClick={cam.fit} title="Fit everyone in the frame from this angle" style={chip(false)}>Fit everyone</button>
-        <button className="secondary" disabled={solved} onClick={cam.aim} title="Look at the selected survivor" style={chip(false, solved)}>Look at selected</button>
-        <button className="secondary" onClick={cam.reset} title="Level, standard lens, sharp, front view of the selected survivor" style={chip(false)}>Reset</button>
+        <button className="secondary" onClick={cam.fit} title="Frame everyone from this angle" style={chip(false)}>Fit everyone</button>
+        <button className="secondary" disabled={solved} onClick={cam.aim} title="Aim at the selected survivor" style={chip(false, solved)}>Look at selected</button>
+        <button className="secondary" onClick={cam.reset} title="Level front view, standard lens, no blur" style={chip(false)}>Reset</button>
       </div>
 
       {cam.keys && (() => {
@@ -134,17 +134,17 @@ export function CameraPanel({ cam, picking, solved = false }: { cam: CameraCtl; 
           <>
             <label style={heading}>Animate</label>
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
-              <button className="secondary" disabled={!a} onClick={() => k.step(-1)} title="Go to the previous camera key" style={chip(false, !a)}>‹</button>
-              <button className="secondary" disabled={iso} onClick={k.add} title="Key the look-at point, distance, angle, tilt and focal length at the playhead"
+              <button className="secondary" disabled={!a} onClick={() => k.step(-1)} title="Previous camera key" style={chip(false, !a)}>‹</button>
+              <button className="secondary" disabled={iso} onClick={k.add} title="Key the camera at the playhead"
                 style={{ ...chip(!!a?.changed, iso), ...(a?.changed ? { background: '#c9822b' } : {}) }}>{a?.onKey ? `Update key ${a.frame}` : a ? `Key frame ${a.frame}` : 'Key camera'}</button>
-              <button className="secondary" disabled={!a} onClick={() => k.step(1)} title="Go to the next camera key" style={chip(false, !a)}>›</button>
-              <button className="secondary" disabled={!a?.onKey} onClick={k.remove} title="Remove the camera key at the playhead" style={chip(false, !a?.onKey)}>Remove key</button>
-              {a && <button className="secondary" onClick={k.clear} title="Remove every camera key; the camera stays where it is" style={{ ...chip(false), marginLeft: 'auto' }}>Clear</button>}
+              <button className="secondary" disabled={!a} onClick={() => k.step(1)} title="Next camera key" style={chip(false, !a)}>›</button>
+              <button className="secondary" disabled={!a?.onKey} onClick={k.remove} title="Delete the key at the playhead" style={chip(false, !a?.onKey)}>Remove key</button>
+              {a && <button className="secondary" onClick={k.clear} title="Delete all camera keys, camera stays put" style={{ ...chip(false), marginLeft: 'auto' }}>Clear</button>}
             </div>
             <div style={hint}>
-              {!a ? 'Key the camera, move the playhead, frame the next shot and key again: playback and exports fly between the keys. The Camera lane in the timeline holds them.'
-                : a.changed ? `Not keyed yet: key it, or the camera snaps back to its keys when the playhead moves. ${a.keys} key${a.keys === 1 ? '' : 's'}.`
-                : `${a.keys} key${a.keys === 1 ? '' : 's'}. Depth of field is not keyed.`}
+              {!a ? 'Key a shot, move the playhead, key the next.'
+                : a.changed ? `${a.keys} key${a.keys === 1 ? '' : 's'}. Unkeyed changes reset when the playhead moves.`
+                : `${a.keys} key${a.keys === 1 ? '' : 's'}. Depth of field isn't keyed.`}
             </div>
           </>
         );
@@ -156,23 +156,23 @@ export function CameraPanel({ cam, picking, solved = false }: { cam: CameraCtl; 
           <button className="secondary" onClick={() => cam.set({ fstop: null })} style={{ ...chip(!blurOn), borderRadius: 0 }}>All sharp</button>
           <button className="secondary" disabled={iso} onClick={() => cam.set({ fstop: s.fstop ?? 2.8 })} style={{ ...chip(blurOn, iso), borderRadius: 0 }}>Blur</button>
         </div>
-        {blurOn && info.blur && !info.blur.supported && <span style={{ ...hint, color: '#ff8a8a' }}>not supported by this graphics driver</span>}
+        {blurOn && info.blur && !info.blur.supported && <span style={{ ...hint, color: '#ff8a8a' }}>not supported by this driver</span>}
         {blurOn && info.blur?.supported && info.blur.have < info.blur.want && <span style={hint}>sharpening {info.blur.have}/{info.blur.want}</span>}
       </div>
       {blurOn && (
         <>
-          <Row label="Aperture f/" title="A low number is a wide open lens: a thin sharp zone and a soft background" value={s.fstop!} min={0.05} max={22} step={0.1} log unit="" digits={2}
+          <Row label="Aperture f/" title="Lower blurs more, so does a longer lens" value={s.fstop!} min={0.05} max={22} step={0.1} log unit="" digits={2}
             onChange={(v) => cam.set({ fstop: v })} />
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
             {STOPS.map((f) => <button key={f} className="secondary" onClick={() => cam.set({ fstop: f })} style={chip(s.fstop === f)}>f/{f}</button>)}
           </div>
-          <Row label="Focus" title="Distance from the camera to what is sharp; moving it lets go of a survivor it was following" value={info.focusAt} min={0.2} max={150} step={0.1} log unit="m"
+          <Row label="Focus" title="In-focus distance, stops following a survivor" value={info.focusAt} min={0.2} max={150} step={0.1} log unit="m"
             onChange={(v) => cam.set({ focus: v, focusActor: null })} />
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
-            <button className="secondary" onClick={() => (picking ? cam.cancelPick() : cam.pickFocus())} title="Then click a survivor in the view: the focus stays on them when they or the camera move" style={chip(picking)}>{picking ? 'Click a survivor…' : 'Pick in the view'}</button>
-            <button className="secondary" onClick={() => cam.set({ focus: null, focusActor: null })} title="Keep the look-at point sharp" style={chip(s.focus == null && !s.focusActor)}>Look-at point</button>
+            <button className="secondary" onClick={() => (picking ? cam.cancelPick() : cam.pickFocus())} title="Focus follows the survivor you click" style={chip(picking)}>{picking ? 'Click a survivor…' : 'Pick in the view'}</button>
+            <button className="secondary" onClick={() => cam.set({ focus: null, focusActor: null })} title="Focus on the look-at point" style={chip(s.focus == null && !s.focusActor)}>Look-at point</button>
           </div>
-          <div style={hint}>Sharp {focusLine}. As with a real lens, a wide shot from far away only blurs a little: use a longer lens or a lower f-number for more.</div>
+          <div style={hint}>Sharp {focusLine}.</div>
         </>
       )}
 
@@ -180,14 +180,14 @@ export function CameraPanel({ cam, picking, solved = false }: { cam: CameraCtl; 
       <div style={{ display: 'flex', gap: 6 }}>
         <input value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder={`View ${cam.views.length + 1}`} style={input}
           onKeyDown={(e) => { if (e.key === 'Enter') { cam.saveView(viewName); setViewName(''); } }} />
-        <button className="secondary" onClick={() => { cam.saveView(viewName); setViewName(''); }} title="Remember this camera with the scene; the same name replaces it" style={{ ...chip(false), whiteSpace: 'nowrap' }}>Save view</button>
+        <button className="secondary" onClick={() => { cam.saveView(viewName); setViewName(''); }} title="Same name overwrites" style={{ ...chip(false), whiteSpace: 'nowrap' }}>Save view</button>
       </div>
       {cam.views.map((v) => (
         <div key={v.name} style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 12 }}>
           <button className="secondary" onClick={() => cam.applyView(v)} title="Go to this view" style={{ ...chip(false), flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {v.name}<span style={{ color: 'var(--muted)', marginLeft: 6 }}>{v.shot.lens ? `${+v.shot.lens.toFixed(0)} mm` : 'standard'}{v.shot.fstop ? ` f/${+v.shot.fstop.toFixed(1)}` : ''}</span>
           </button>
-          <span role="button" onClick={() => cam.deleteView(v.name)} title="forget this view" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
+          <span role="button" onClick={() => cam.deleteView(v.name)} title="Delete view" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
         </div>
       ))}
     </div>

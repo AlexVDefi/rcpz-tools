@@ -59,14 +59,14 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
       <section style={{ marginTop: 44, maxWidth: 600, marginInline: 'auto', textAlign: 'center' }}>
         <h2 style={{ fontSize: 25, margin: '0 0 12px' }}>Share your mod, no install required</h2>
         <p style={{ color: 'var(--muted)', fontSize: 14.5, lineHeight: 1.65, margin: '0 0 22px' }}>
-          Let players use your Project Zomboid mod inside PZ Survivor Studio without installing it or the game. Sign in with Steam to see the mods your account published on the Workshop and choose which ones to allow. Steam only lists your own items, so your ownership is verified automatically - no IDs to paste.
+          Players can use your mod here without installing it or the game. Sign in with Steam and pick which of your Workshop mods to allow. Steam only lists mods you published, so there are no IDs to paste.
         </p>
         <button onClick={steam.signIn} style={{ padding: '11px 20px', fontSize: 15, background: '#1b2838', border: '1px solid #2a475e', color: '#fff' }}>
           Sign in through Steam
         </button>
         {steam.error && <p style={{ color: '#ff8a8a', marginTop: 16 }}>{steam.error}</p>}
         <p style={{ color: 'var(--muted)', fontSize: 12.5, lineHeight: 1.6, marginTop: 22 }}>
-          You choose exactly which mods to share and can revoke any of them at any time. By allowing a mod you confirm you have the right to have its assets hosted. {contact}
+          You can revoke any mod at any time. Allowing a mod confirms you have the right to have its assets hosted. {contact}
         </p>
       </section>
     );
@@ -89,7 +89,7 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
       busy: !!busy[m.id],
       subtitle: <>{kb(m.size)} · <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: 'var(--muted)' }}>Workshop ↗</a></>,
     })),
-    note: 'Allow a mod and its assets are downloaded from the Workshop and hosted, so anyone can use it in the studio with no install. Turn it off any time to revoke and have them removed.',
+    note: 'Allowed mods are copied from the Workshop and hosted so anyone can use them. Turn one off to have its assets removed.',
   };
 
   return (
@@ -99,21 +99,21 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
           <div style={{ flex: 1, minWidth: 220 }}>
             <b style={{ fontSize: 14 }}>Host your mods</b>
             <div style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 3 }}>
-              Signed in with Steam ({steam.steamid}) - {allowedCount} mod{allowedCount === 1 ? '' : 's'} allowed.
+              Signed in as {steam.steamid}. {allowedCount} mod{allowedCount === 1 ? '' : 's'} allowed.
             </div>
           </div>
           <button className="secondary" onClick={load} disabled={loading} style={{ padding: '6px 12px', fontSize: 12.5 }}>{loading ? 'Refreshing…' : 'Refresh'}</button>
           <button className="secondary" onClick={steam.signOut} style={{ padding: '6px 12px', fontSize: 12.5 }}>Sign out</button>
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 12.5, lineHeight: 1.6, margin: '12px 0 0' }}>
-          By allowing a mod you confirm you have the right to host all of its assets - including any parts made by other contributors, if it has them. {contact}
+          Allowing a mod confirms you have the right to host all its assets, including parts made by other contributors. {contact}
         </p>
         {error && <p style={{ color: '#ff8a8a', margin: '10px 0 0' }}>{error}</p>}
       </div>
 
       {loading && !mods && <div className="card" style={{ color: 'var(--muted)' }}><span className="spinner" /> Loading your Workshop mods…</div>}
       {mods && mods.length === 0 && (
-        <div className="card" style={{ color: 'var(--muted)' }}>Steam returned no published PZ mods for this account. If your Workshop is set to private, make it public and Refresh.</div>
+        <div className="card" style={{ color: 'var(--muted)' }}>No published PZ mods found. If your Workshop is private, make it public and Refresh.</div>
       )}
       {mods && mods.length > 0 && (
         <div className="card"><ModsPanel tabs={[tab]} busy={loading} divided={false} /></div>

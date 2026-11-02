@@ -25,7 +25,7 @@ export function AnimalTab({ def, texture, coats, scale, thumb, onCoat, onScale }
 }) {
   const [showDead, setShowDead] = useState(false);
   const shown = coats.filter((c) => showDead || !c.dead || c.name === texture);
-  if (!def) return <div style={{ padding: 14, fontSize: 12, color: 'var(--muted)' }}>This animal's model is not in the loaded game or mods.</div>;
+  if (!def) return <div style={{ padding: 14, fontSize: 12, color: 'var(--muted)' }}>Model not found in the game or mods.</div>;
   return (
     <div style={{ padding: 12, overflowY: 'auto', height: '100%', boxSizing: 'border-box' }}>
       <div style={{ fontSize: 14, color: 'var(--text)', marginBottom: 2 }}>{def.label}</div>
@@ -45,7 +45,7 @@ export function AnimalTab({ def, texture, coats, scale, thumb, onCoat, onScale }
           rotting, skinned, butchered
         </label>
       </div>
-      {!shown.length && <div style={{ fontSize: 11, color: 'var(--muted)' }}>No textures found for this animal.</div>}
+      {!shown.length && <div style={{ fontSize: 11, color: 'var(--muted)' }}>No coats found.</div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 6 }}>
         {shown.map((c) => (
           <div key={c.name} onClick={() => onCoat(c.name)} title={c.name + (c.modName ? ` (${c.modName})` : '')} style={cardStyle(c.name === texture)}>
@@ -66,7 +66,7 @@ export function AnimalPicker({ animals, thumb, onPick }: { animals: AnimalDef[];
     const s = q.trim().toLowerCase();
     return animals.filter((a) => (bones || !a.skeleton) && (!s || `${a.label} ${a.group} ${a.modName ?? ''}`.toLowerCase().includes(s)));
   }, [animals, q, bones]);
-  if (!animals.length) return <div style={{ padding: '5px 7px', fontSize: 11, color: 'var(--muted)' }}>No animals in the loaded game or mods.</div>;
+  if (!animals.length) return <div style={{ padding: '5px 7px', fontSize: 11, color: 'var(--muted)' }}>No animals found.</div>;
   return (
     <div>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '2px 2px 6px' }}>
