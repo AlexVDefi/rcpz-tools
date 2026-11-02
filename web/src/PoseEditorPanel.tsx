@@ -79,12 +79,13 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
         {secHead('bones', 'Bones')}
         {!collapsed.bones && <div style={{ maxHeight: 168, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 6, marginTop: 6 }}>
         {bones.map((b) => {
-          const sel = selectedBones.includes(b);
+          const sel = selectedBones.includes(b), ft = eng?.boneFreezeTick(b) ?? null;
           return (
             <div key={b} onClick={(e) => (e.shiftKey ? eng?.toggleBone(b) : eng?.selectBone(b))}
               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', fontSize: 11.5, cursor: 'pointer', background: sel ? 'var(--accent)' : 'transparent', color: sel ? '#fff' : 'var(--text)' }}>
               <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: edited.has(b) ? '#33cc66' : 'transparent', border: edited.has(b) ? 'none' : '1px solid var(--line)' }} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.replace(/^Bip01_?/, '')}</span>
+              {ft != null && eng && <span title={`Frozen from frame ${eng.frameOfTick(ft)}`} style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 9.5, fontWeight: 600, padding: '0 5px', borderRadius: 4, color: sel ? '#fff' : FROST, border: `1px solid ${sel ? 'rgba(255,255,255,.6)' : 'rgba(150,230,255,.5)'}` }}>frozen</span>}
             </div>
           );
         })}
@@ -104,6 +105,8 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
           </div>
           {eng && eng.followPropFor(primary) && <FollowSection eng={eng} prop={eng.followPropFor(primary)!} open={!collapsed.follow} head={secHead('follow', 'Prop follows hand')} bump={bump} />}
           {eng && eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} open={!collapsed.grip} head={secHead('grip', 'Grip the other hand’s item')} bump={bump} />}
+          {eng && eng.contactFor(primary) && eng.pairPartnerName() && <ContactSection eng={eng} name={eng.contactFor(primary)!} open={!collapsed.contact} head={secHead('contact', `Hold onto ${eng.pairPartnerName()}`)} bump={bump} />}
+          {eng && <FreezeSection eng={eng} nodes={selectedBones} open={!collapsed.freeze} head={secHead('freeze', 'Freeze')} bump={bump} />}
           {secHead('transform', 'Transform')}
           {!collapsed.transform && (<>
           <div style={{ ...secLabel, marginTop: 6 }}>Rotation (deg)</div>
@@ -219,6 +222,97 @@ function FollowSection({ eng, prop, open, head, bump }: { eng: CharacterEngine; 
           <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
             Key the prop freely while it's let go.
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const FROST = '#96e6ff';
+
+function FreezeSection({ eng, nodes, open, head, bump }: { eng: CharacterEngine; nodes: string[]; open: boolean; head: ReactNode; bump: () => void }) {
+  const targets = eng.freezeTargets(nodes);
+  if (!targets.length) return null;
+  const frozen = targets.map((b) => eng.boneFreezeTick(b)).filter((t): t is number => t != null);
+  const none = !frozen.length, same = frozen.length === targets.length && frozen.every((t) => t === frozen[0]);
+  const here = eng.currentTick(), hereFrame = eng.frameOfTick(here), atHere = same && eng.snapTick(here) === frozen[0];
+  const status = none ? 'Moves with the animation' : same ? `Frozen from frame ${eng.frameOfTick(frozen[0])}` : frozen.length === targets.length ? 'Frozen at different frames' : `${frozen.length} of ${targets.length} bones frozen`;
+  const names = targets.map((b) => b.replace(/^Bip01_?/, '').replace(/_/g, ' '));
+  const btn = (on: boolean, primary = false): CSSProperties => ({ flex: 1, padding: '5px 6px', fontSize: 11, borderRadius: 6, border: `1px solid ${primary && on ? 'var(--accent)' : 'var(--line)'}`, background: primary && on ? 'var(--accent)' : 'var(--panel)', color: primary && on ? '#fff' : on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' });
+  return (
+    <div style={{ margin: '2px 0 10px' }}>
+      {head}
+      {open && (
+        <div style={{ marginTop: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
+            <span style={{ width: 7, height: 7, borderRadius: 2, flexShrink: 0, background: none ? 'transparent' : FROST, border: none ? '1px solid var(--muted)' : 'none' }} />
+            <span style={{ color: none ? 'var(--text)' : FROST }}>{status}</span>
+            <span title={names.join(', ')} style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }}>{targets.length === 1 ? names[0] : `${targets.length} bones`}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 5 }}>
+            <button className="secondary" disabled={atHere} onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} style={btn(!atHere, none)}
+              title={none ? 'Hold from the playhead' : 'Freeze from the playhead instead'}>{none ? `Freeze from frame ${hereFrame}` : `Move to frame ${hereFrame}`}</button>
+            {!none && <button className="secondary" onClick={() => { eng.setBonesFrozen(targets, null); bump(); }} style={btn(true)} title="Play the animation again">Unfreeze</button>}
+          </div>
+          <label title="Fingers, or arms off the chest" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 10.5, color: 'var(--muted)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={eng.freezeChildrenOn()} onChange={(e) => { eng.setFreezeChildren(e.target.checked); bump(); }} style={{ margin: 0, accentColor: '#5b8cff' }} />
+            Include child bones
+          </label>
+          <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
+            Holds still from that frame. Your keys still move it.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ContactSection({ eng, name, open, head, bump }: { eng: CharacterEngine; name: string; open: boolean; head: ReactNode; bump: () => void }) {
+  const st = eng.contactState(name);
+  const [pick, setPick] = useState('');
+  if (!st) return null;
+  const btn = (on = true): CSSProperties => ({ flex: 1, padding: '5px 6px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' });
+  const status = !st.has ? 'Not holding' : st.w >= 0.999 ? `Holding ${st.targetLabel}` : st.w <= 0.001 ? 'Let go here' : `Easing ${Math.round(st.w * 100)}%`;
+  const want = st.has ? st.target ?? '' : pick || st.options[0]?.bone || '';
+  const options = st.target && !st.options.some((o) => o.bone === st.target) ? [{ bone: st.target, label: st.targetLabel ?? st.target, cm: -1 }, ...st.options] : st.options;
+  return (
+    <div style={{ margin: '2px 0 10px' }}>
+      {head}
+      {open && (
+        <div style={{ marginTop: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
+            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: st.holding ? '#ff9f43' : st.has ? '#ff9f4355' : 'transparent', border: st.has ? 'none' : '1px solid var(--line)' }} />
+            <span style={{ color: 'var(--text)' }}>{status}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+            <span style={{ fontSize: 10.5, color: 'var(--muted)', width: 36 }}>Bone</span>
+            <select value={want} onChange={(e) => { if (st.has) { if (eng.setContactTarget(name, e.target.value)) bump(); } else setPick(e.target.value); }}
+              title={st.has ? 'Move the hold to another bone' : 'Nearest first'}
+              style={{ flex: 1, minWidth: 0, fontSize: 11, padding: '3px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }}>
+              {options.map((o) => <option key={o.bone} value={o.bone}>{o.label}{o.cm >= 0 ? ` (${o.cm} cm)` : ''}</option>)}
+            </select>
+          </div>
+          {st.short > 0.005 && <div style={{ fontSize: 10.5, color: '#ffb034', lineHeight: 1.45, marginBottom: 6 }}>Out of reach by {(st.short * 100).toFixed(1)} cm</div>}
+          <div style={{ display: 'flex', gap: 5 }}>
+            <button className="secondary" disabled={st.holding || !want} onClick={() => { if (eng.contactOn(name, want || undefined)) bump(); }} style={btn(!st.holding && !!want)}
+              title="Hold from this frame">Hold here</button>
+            <button className="secondary" disabled={!st.holding} onClick={() => { if (eng.contactOff(name)) bump(); }} style={btn(st.holding)}
+              title="Let go at this frame">Let go</button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 10.5, color: 'var(--muted)' }}>
+            <span title="Frames to ease over">Blend</span>
+            <input type="number" min={0} max={30} value={eng.gripBlendFrames()} onChange={(e) => { eng.setGripBlendFrames(Number(e.target.value)); bump(); }}
+              style={{ width: 40, fontSize: 11, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }} />
+            <span>frames</span>
+            <span style={{ flex: 1 }} />
+            {st.has && <span role="button" onClick={() => { eng.removeContact(name); bump(); }} title="Remove this hold" style={{ cursor: 'pointer', color: 'var(--muted)', textDecoration: 'underline' }}>remove</span>}
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 11, color: 'var(--text)', cursor: 'pointer' }}
+            title="Drags key only this frame">
+            <input type="checkbox" checked={eng.gripHereOnly()} onChange={(e) => { eng.setGripHereOnly(e.target.checked); bump(); }} style={{ accentColor: 'var(--accent)' }} />
+            This frame only
+          </label>
+
         </div>
       )}
     </div>

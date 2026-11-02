@@ -16,6 +16,7 @@ import { CameraPanel, createCamStore, type CameraCtl } from './CameraPanel';
 import { cleanShot, type CameraShot, type SavedView } from './render/camera-shot';
 import { AnimEditsModal } from './AnimEditsModal';
 import { AnimExportModal } from './AnimExportModal';
+import { PairExportModal } from './pair/PairExportModal';
 import { WorklistModal } from './WorklistModal';
 import { STATUS_COLOR, STATUS_LABEL, STATUS_MARK, nextStatus, worklistProgress } from './anim-worklist';
 import { useAnimProject, type AnimProjectApi } from './useAnimProject';
@@ -343,6 +344,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [nowPlaying, setNowPlaying] = useState('');
   const [animBrowser, setAnimBrowser] = useState(false); // animations browser: hop between clips + bulk-paste copied node edits
   const [worklistOpen, setWorklistOpen] = useState(false); // the clips-to-author list and its progress
+  const [pairExportOpen, setPairExportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);     // save & bulk-export
   const [animScope, setAnimScope] = useState<'all' | 'worklist'>('all'); // which set the Animate tab lists
   const [restoreDismissed, setRestoreDismissed] = useState(false); // hides the restore nag for this session; the offer stays in the animations browser
@@ -736,7 +738,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   saveAsRef.current = pose.requestSaveAs;
   markDirtyRef.current = pose.markDirty; // onBoneEdit (set once) flags the pose dirty through this
   poseDirtyRef.current = pose.dirty;      // read by the beforeunload guard (registered once)
-  const [placeHint, setPlaceHint] = useState<'character' | 'prop' | 'floor' | null>(null); // live target while a prop rides the cursor
+  const [placeHint, setPlaceHint] = useState<'character' | 'held' | 'prop' | 'floor' | null>(null); // live target while a prop rides the cursor
   const [placingProp, setPlacingProp] = useState<string | null>(null); // the prop item riding the cursor, so its grid thumbnail stays highlighted until placed
   const [gizmoMode, setGizmoModeState] = useState<'translate' | 'rotate' | 'scale'>('translate');
   const applyGizmoMode = (m: 'translate' | 'rotate' | 'scale') => { setGizmoModeState(m); engineRef.current?.setGizmoMode(m); };
@@ -1583,6 +1585,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       camera: isMobile ? undefined : eng.getShot(), // a phone keeps the whole body fitted to its own screen instead
       cameras: camViews.length ? camViews : undefined,
       cameraKeys: eng.cameraKeysState().length ? eng.cameraKeysState() : undefined, // absent when unused, so older projects keep their fingerprint
+      pair: eng.pairConfig() ?? undefined,
     };
   };
   /** Wait for the body-load effect to settle for whichever survivor is active. */
@@ -1636,8 +1639,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const target = idMap.get(c.follow.target);
       eng.setActorFollow(live, target ? { ...c.follow, target } : null);
     }
+    const pr = doc.pair, ph = pr && idMap.get(pr.holder), pd = pr && idMap.get(pr.held);
+    eng.restorePair(pr && ph && pd ? { ...pr, holder: ph, held: pd } : null);
     await loadTiles(doc.tiles);
-    await loadProps(doc.props?.map((p) => (p.attach?.kind === 'bone' && p.attach.actorId && idMap.get(p.attach.actorId) ? { ...p, attach: { ...p.attach, actorId: idMap.get(p.attach.actorId) } } : p)));
+    await loadProps(doc.props?.map((p) => (p.attach && p.attach.kind !== 'prop' && p.attach.actorId && idMap.get(p.attach.actorId) ? { ...p, attach: { ...p.attach, actorId: idMap.get(p.attach.actorId) } } : p)));
     const act = idMap.get(doc.activeId ?? '') ?? eng.listActors()[0]?.id;
     if (act) eng.setActiveActorId(act);
     const reshot = (raw: unknown): CameraShot | null => { const s = cleanShot(raw); return s && { ...s, focusActor: s.focusActor ? idMap.get(s.focusActor) ?? null : null }; };
@@ -2037,7 +2042,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const pd: (PoseData & { baked?: AnimProject['clips'][number]['baked'] }) | null = name ? pose.posePresets[name] ?? null : null;
     const base = pd ? (clips.find((c) => (pd.rel && c.rel === pd.rel) || (pd.id && c.id === pd.id)) ?? clips.find((c) => c.name === pd.clip)) : null;
     const clip = base ?? idleClip ?? null;
-    const edit = pd && base ? [{ rel: base.rel, name: base.name, format: base.format, id: base.id, lengthScale: pd.lengthScale, clipEnd: pd.clipEnd, ...(pd.freezeAt != null ? { freezeAt: pd.freezeAt } : {}), bones: pd.bones as AnimProject['clips'][number]['bones'], ...(pd.grips?.length ? { grips: pd.grips } : {}), ...(pd.baked ? { baked: pd.baked } : {}) }] : [];
+    const edit = pd && base ? [{ rel: base.rel, name: base.name, format: base.format, id: base.id, lengthScale: pd.lengthScale, clipEnd: pd.clipEnd, ...(pd.freezeAt != null ? { freezeAt: pd.freezeAt } : {}), ...(pd.boneFreeze ? { boneFreeze: pd.boneFreeze } : {}), bones: pd.bones as AnimProject['clips'][number]['bones'], ...(pd.grips?.length ? { grips: pd.grips } : {}), ...(pd.baked ? { baked: pd.baked } : {}) }] : [];
     return { clip, edit };
   };
   /** Deal the picked poses to the survivors already in the scene, without rebuilding anyone. Roll 0 repeats the build's deal. */
@@ -2496,6 +2501,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           toast={setNowPlaying}
         />
       )}
+      {pairExportOpen && engineRef.current && (
+        <PairExportModal engine={engineRef.current} onClose={() => setPairExportOpen(false)} toast={setNowPlaying} />
+      )}
       {exportOpen && engineRef.current && (
         <AnimExportModal
           engine={engineRef.current}
@@ -2660,6 +2668,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <ModelPanel engine={engineRef.current} actors={actors} activeId={activeId} selActors={sceneSel.actors} selProps={sceneSel.props}
             isMobile={isMobile} bottomBarH={bottomBarH} boneTick={boneTick} presetNames={Object.keys(presets)}
             onAdd={(kind, name) => { void addSurvivor(kind, name); }} bump={() => setBoneTick((t) => t + 1)} onClose={() => setModelOpen(false)}
+            onExportPair={() => setPairExportOpen(true)}
             animals={{
               list: animals,
               thumb: (def) => animalThumb(def, defaultCoat(def), null),
@@ -3050,7 +3059,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <span style={{ color: 'var(--muted)' }}>click to place</span>
           {placeHint === 'floor'
             ? <span style={{ color: 'var(--text)' }}>on the floor</span>
-            : <span style={{ color: 'var(--accent)', fontWeight: 600 }}>{placeHint === 'character' ? 'on the character (sticks + follows)' : 'on the prop (sticks + follows)'}</span>}
+            : <span style={{ color: 'var(--accent)', fontWeight: 600 }}>{placeHint === 'character' ? 'on the character (sticks)' : placeHint === 'held' ? 'on the held item (sticks)' : 'on the prop (sticks)'}</span>}
         </div>
       )}
 

@@ -257,6 +257,31 @@ export function holdSetFrom(text: string, fromTick: number, animSet: string | nu
   }
   return { text, count };
 }
+/** Freeze single bones: each named bone's tracks hold their pose from that bone's own tick, the rest keep playing. */
+export function holdBonesFrom(text: string, from: Iterable<[string, number]>, animSet: string | null = null): { text: string; count: number } {
+  const span = findSetSpan(text, animSet);
+  const blocks: [number, number, number, number][] = [];
+  for (const [bone, fromTick] of from) {
+    const boneRe = new RegExp(`\\{\\s*${escapeRe(bone)}\\s*\\}`, 'g'); boneRe.lastIndex = span[0];
+    const bm = boneRe.exec(text);
+    if (!bm || bm.index >= span[1]) continue;
+    let depth = 0, end = bm.index + bm[0].length;
+    for (; end < span[1]; end++) { const c = text[end]; if (c === '{') depth++; else if (c === '}' && --depth < 0) break; } // the close of this bone's Animation block
+    for (const [bs, be, ncomp] of iterKeyBlocks(text, [bm.index + bm[0].length, end])) blocks.push([bs, be, ncomp, Math.round(fromTick)]);
+  }
+  blocks.sort((a, b) => b[0] - a[0]); // splice last-to-first so earlier offsets stay valid
+  let count = 0;
+  for (const [bs, be, ncomp, at] of blocks) {
+    const src = ncomp === 4 ? R_KEY_FULL_SRC : T_KEY_FULL_SRC, body = text.slice(bs, be), keys = parseBodyKeys(body, src);
+    if (!keys.length) continue;
+    const last = keys[keys.length - 1][0];
+    if (last <= at) continue;
+    const v = sampleKeys(keys, at, ncomp === 4 ? slerpVals : lerp3);
+    text = text.slice(0, bs) + rebuildKeyBody(body, src, [...keys.filter((k) => k[0] < at), [at, v], [last, v]], ncomp) + text.slice(be);
+    count++;
+  }
+  return { text, count };
+}
 /** Every distinct key tick present in the set = the clip's own frames (for a dopesheet grid / snapping). */
 export function clipFrameTicks(text: string, animSet: string | null = null): number[] {
   const [lo, hi] = findSetSpan(text, animSet);

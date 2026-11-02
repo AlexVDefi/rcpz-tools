@@ -1,6 +1,6 @@
 // Run: node web/src/anim-edit/xwrite.selftest.mts
 import { xTemplateHeader, xTemplateNodes, writeXClip, appQuatToX, appVecToX } from './xwrite.ts';
-import { applyDelta, clipTickSpan, clipFrameTicks, holdSetFrom, qslerp, _internal, type Quat } from './xedit.ts';
+import { applyDelta, clipTickSpan, clipFrameTicks, holdSetFrom, holdBonesFrom, qslerp, _internal, type Quat } from './xedit.ts';
 
 const eol = '\r\n';
 const template = [
@@ -49,6 +49,13 @@ const mid = qslerp(r[0], r[1], 0.5);
 check('freeze keeps the keys before it', heldKeys[0][0] === 0 && heldKeys[0][1][0] === 1);
 check('freeze holds the pose at its tick to the end', heldKeys.length === 3 && heldKeys[1][0] === 1200 && heldKeys[2][0] === 4800 && heldKeys[2][1].every((v, i) => Math.abs(v - mid[i]) < 1e-5) && heldKeys[1][1].every((v, i) => v === heldKeys[2][1][i]));
 check('freeze keeps the clip length', clipTickSpan(held, 'Converted_Clip').join() === '0,4800');
+
+const tracksOf = (t: string, bone: string, letter: string, src: string) => { const b = [..._internal.iterBoneKeyBlocks(t, [0, t.length], bone, letter)][0] as [number, number]; return _internal.parseBodyKeys(t.slice(b[0], b[1]), src) as [number, number[]][]; };
+const boneHeld = holdBonesFrom(text, [['Bip01', 1200]], 'Converted_Clip');
+const bR = tracksOf(boneHeld.text, 'Bip01', 'R', _internal.R_KEY_FULL_SRC), bT = tracksOf(boneHeld.text, 'Bip01', 'T', _internal.T_KEY_FULL_SRC);
+check('bone freeze holds that bone from its tick', bR.length === 3 && bR[1][0] === 1200 && bR[2][0] === 4800 && bR[2][1].every((v, i) => Math.abs(v - mid[i]) < 1e-5));
+check('bone freeze holds its position track too', bT.length === 3 && Math.abs(bT[2][1][1] - 0.25) < 1e-5);
+check('bone freeze leaves other bones playing', boneHeld.count === 3 && tracksOf(boneHeld.text, 'Dummy01', 'R', _internal.R_KEY_FULL_SRC).length === 2 && tracksOf(boneHeld.text, 'Dummy01', 'R', _internal.R_KEY_FULL_SRC)[1][0] === 4800);
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

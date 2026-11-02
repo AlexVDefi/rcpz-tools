@@ -1,7 +1,7 @@
 // The autosaved scene: several survivors plus the props, tiles and scene settings around them.
 // Named presets in `pz-char-presets` stay exactly v1 (one CharPreset each), so an existing library
 // keeps working and "add from a saved preset" has something to read.
-import type { PropSave, TileSave, ActorPlacement, AttachOption, SerCamKey } from './render/character-engine';
+import type { PropSave, TileSave, ActorPlacement, AttachOption, SerCamKey, PairCfg } from './render/character-engine';
 import type { CameraShot, SavedView } from './render/camera-shot';
 
 export type Vec3 = [number, number, number];
@@ -44,6 +44,7 @@ export type SceneDoc = {
   camera?: CameraShot;     // absent in older documents: the camera then stays where the first survivor put it
   cameras?: SavedView[];
   cameraKeys?: SerCamKey[];
+  pair?: PairCfg; // holder/held are character ids from this document
 };
 
 export const AUTOSAVE_KEY = 'pz-char-autosave';

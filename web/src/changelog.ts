@@ -4,6 +4,17 @@ export type ChangelogEntry = { date?: string; title: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-01',
+    title: 'Freeze single parts',
+    items: [
+      'Freeze now works per body part. Select a node, open Freeze in the Pose panel and press Freeze from frame N: from there on that part holds still while the rest of the animation keeps playing. A hand, foot, elbow or knee node freezes its whole limb.',
+      'Include child bones also freezes what hangs off the part, like the fingers of a hand or the arms and head off the chest.',
+      'Each frozen part gets its own lane in the dopesheet. Drag its left edge to change the frame it freezes from, or right-click it to unfreeze.',
+      'In the dopesheet header, freeze all holds the whole body as before, and freeze selected freezes the selected nodes at the playhead.',
+      'Your keys still move a frozen part, and keys you already made keep looking exactly as you posed them. Saves, projects and exports keep the freezes.',
+    ],
+  },
+  {
     date: '2026-10-20',
     title: 'Animate the camera',
     items: [

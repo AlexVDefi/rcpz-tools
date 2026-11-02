@@ -120,6 +120,9 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const [autoKey, setAutoKey] = useState(() => engine.autoKeyOn());       // posing writes a key at the current time
   const [autoEnds, setAutoEnds] = useState(() => engine.autoEndpointsOn()); // first edit of a bone keys the first + last frame
   const [keyDrag, setKeyDrag] = useState<{ bone: string; from: number; grabFrac: number; curFrac: number } | null>(null); // a keyframe (group) being dragged
+  const [freezeDrag, setFreezeDrag] = useState<{ key: string; tick: number } | null>(null); // a frozen part's start being dragged
+  const [freezeSel, setFreezeSel] = useState<string | null>(null); // the frozen part lane clicked last
+  const selFreezeRef = useRef<string[] | null>(null);
   const [keyBox, setKeyBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null); // rubber-band box (ruler-local px)
   const [viewW, setViewW] = useState(0);            // scroll-viewport width, so the timeline can fill the panel and grey the area past the animation end
   const scrollRef = useRef<HTMLDivElement>(null);   // horizontal scroll viewport
@@ -214,7 +217,13 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const doFit = () => { const cw = scrollRef.current?.clientWidth; if (cw) { pendingScrollRef.current = 0; setZoom(Math.max(0.02, (cw - 2) / baseWidth)); requestAnimationFrame(updateThumb); } };
   const kid = keyId, parseSel = parseKeySel;
   const selSet = selOnly ? new Set(eng.selectedBoneNames()) : null; // per-bone rows: only the bone(s) actually selected
-  const tracks = (selSet ? tl.tracks.filter((t) => selSet.has(t.bone) || (t.grip && [...selSet].some((b) => eng.gripHandFor(b) === t.grip!.hand || eng.followLaneFor(b) === t.bone))) : tl.tracks).filter((t) => t.keys.length);
+  type Lane = (typeof tl.tracks)[number] & { freeze?: (typeof tl.boneFreeze)[number] };
+  const freezeLanes: Lane[] = tl.boneFreeze.map((g) => ({ bone: `freeze:${g.bones.join(",")}`, keys: [], autoKeys: [], freeze: g }));
+  const selTargets = eng.freezeTargets(eng.selectedBoneNames());
+  const selFrozen = selTargets.length > 0 && selTargets.every((b) => eng.boneFreezeTick(b) != null);
+  const keyTracks = (selSet ? tl.tracks.filter((t) => selSet.has(t.bone) || (t.grip && [...selSet].some((b) => eng.gripHandFor(b) === t.grip!.hand || eng.followLaneFor(b) === t.bone || eng.contactFor(b) === t.grip!.hand))) : tl.tracks).filter((t) => t.keys.length);
+  const tracks: Lane[] = [...freezeLanes, ...keyTracks];
+  const partner = eng.pairPartnerLane();
   const objLanes = st.lanes.filter((L) => L.kind !== 'camera').length;
   const solo = soloPref ?? objLanes > 12, activeLane = eng.activeActorId();
   const sceneLanes = solo ? st.lanes.filter((L) => L.kind === 'camera' || (L.kind === 'actor' && L.id === activeLane)) : st.lanes;
@@ -230,7 +239,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const gridStep = Math.max(1, Math.ceil(6 / Math.max(0.01, pxPerFrame)));           // keep >= ~6px between drawn lines
   const labelStep = gridStep * Math.max(1, Math.round(48 / (pxPerFrame * gridStep))); // a frame number roughly every 48px
   const HEAD = 19, LANE = 15, SUM = 15, SECH = 14;  // ruler header, lane, summary and section-header heights (px)
-  const sceneRows = sections.scene ? 0 : sceneLanes.length;
+  const sceneRows = sections.scene ? 0 : sceneLanes.length + (partner ? 1 : 0);
   const sceneBlockH = SECH + sceneRows * LANE;      // the SCENE section, pinned above the scrolling bone lanes
   const EVL = 20, evBlockH = events ? SECH + (evOpen ? EVL : 0) : 0;
   const bonesTop = sceneBlockH + evBlockH + SECH;
@@ -249,7 +258,15 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   for (let i = SF + gridStep; ; i += gridStep) { const x = xOfF(i); if (x >= fullW) break; gridLines.push({ key: i, x, label: i, major: i % labelStep === 0, beyond: true }); }
   for (const t of summaryTicks) if (t >= lo && t <= hi) gridLines.push({ key: 1e6 + t, x: xOfTick(t), label: 0, major: false, beyond: false });
   const endFrames = tl.clipEnd != null ? Math.max(2, Math.round((tl.clipEnd - lo) / frameStep) + 1) : tl.frameCount; // the clip end as a CLIP frame count
-  const freezeFrame = tl.freezeAt != null ? Math.round((tl.freezeAt - lo) / frameStep) + 1 : null; // the freeze as a CLIP frame number
+  const frameNo = (tick: number) => Math.round((tick - lo) / frameStep) + 1; // a tick as a CLIP frame number
+  const freezeFrame = tl.freezeAt != null ? frameNo(tl.freezeAt) : null;
+  const freezeTickAt = (clientX: number) => Math.max(lo, Math.min(tl.scaledEnd, snap(fToTick(fracAt(clientX) * SF))));
+  const freezeHere = () => { eng.setBonesFrozen(selTargets, eng.currentTick()); bump(); };
+  const unfreezeGroup = (bones: string[]) => { eng.setBonesFrozen(bones, null); bump(); };
+  const selFreezeTitle = !selTargets.length ? 'Select a node first' : selFrozen ? 'Move selected freeze here' : 'Freeze selected at playhead';
+  const selFreeze = freezeLanes.find((l) => l.bone === freezeSel)?.freeze ?? null;
+  selFreezeRef.current = selFreeze?.bones ?? null;
+  const pickFreeze = (key: string) => { setFreezeSel(key); if (keySel.size) setKeySel(new Set()); };
   const setEndFrames = (n: number) => { eng.setClipEnd(Math.round(lo + (Math.max(2, n) - 1) * frameStep)); bump(); };
   const fracAtFree = (clientX: number) => { const r = rulerRef.current?.getBoundingClientRect(); return r && r.width > 0 ? Math.max(0, (clientX - r.left - PAD) / usable) : 0; }; // no upper clamp: the scene follows the clip, so its end IS the ruler edge
   type KeyDrag = NonNullable<typeof keyDrag>;
@@ -284,12 +301,26 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [evSel, events]);
+  useEffect(() => { if (keySel.size) setFreezeSel(null); }, [keySel]);
+  useEffect(() => {
+    if (!freezeSel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      const bones = selFreezeRef.current; if (!bones) return;
+      e.preventDefault(); e.stopImmediatePropagation(); // the viewer's own Delete would remove a selected prop instead
+      eng.setBonesFrozen(bones, null); setFreezeSel(null); bump();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [freezeSel, eng, bump]);
   const endTickFromX = (clientX: number) => { const t = fToTick(fracAtFree(clientX) * SF); const g = frameStep > 0 ? lo + Math.round((t - lo) / frameStep) * frameStep : Math.round(t); return Math.round(Math.max(lo + frameStep * 1.5, g)); }; // cursor -> clip end tick (unclamped, so dragging right extends)
   return (
     <div ref={rootRef} style={{ position: 'relative', padding: '8px 10px 9px', borderBottom: '1px solid rgba(255,255,255,.07)', userSelect: 'none', WebkitUserSelect: 'none' }} onPointerEnter={() => { hoverRef.current = true; }} onPointerLeave={() => { hoverRef.current = false; }}>
       <style>{`
         .ds-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.15em;color:var(--muted)}
-        .ds-chip{font-size:9.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;font-family:${mono};padding:2px 7px;border:1px solid rgba(255,255,255,.1);border-radius:20px}
+        .ds-chip{flex-shrink:0;white-space:nowrap;font-size:9.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;font-family:${mono};padding:2px 7px;border:1px solid rgba(255,255,255,.1);border-radius:20px}
         .ds-ico{box-sizing:border-box;width:26px;height:26px;padding:0;margin:0;line-height:0;font-size:0;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.02);color:var(--text);cursor:pointer;transition:background .12s,border-color .12s,transform .05s,color .12s}
         .ds-ico:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.24)}
         .ds-ico:active{transform:translateY(1px)}
@@ -308,6 +339,13 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         .ds-mode{box-sizing:border-box;border:0;margin:0;padding:0 9px;white-space:nowrap;background:transparent;color:var(--muted);font-size:10.5px;font-weight:600;cursor:pointer;transition:background .12s,color .12s}
         .ds-mode:hover{background:rgba(255,255,255,.07);color:var(--text)}
         .ds-mode[data-on]{background:var(--accent);color:#fff}
+        .ds-mode:disabled{opacity:.38;cursor:default;background:transparent;color:var(--muted)}
+        .ds-frz{position:absolute;top:0;bottom:0;width:11px;margin-left:-5.5px;cursor:ew-resize;touch-action:none;z-index:3}
+        .ds-frz>div{position:absolute;left:50%;top:2px;bottom:2px;width:3px;margin-left:-1.5px;border-radius:2px;background:#96e6ff;transition:width .1s,margin-left .1s}
+        .ds-frz:hover>div{width:5px;margin-left:-2.5px}
+        .ds-frz[data-sel]>div{background:#ffd23f}
+        .ds-frzx{flex-shrink:0;width:13px;height:13px;line-height:12px;text-align:center;border-radius:3px;font-size:12px;color:rgba(150,230,255,.55);cursor:pointer}
+        .ds-frzx:hover{background:rgba(255,90,90,.2);color:#ff7a7a}
         .ds-key:hover{transform:rotate(45deg) scale(1.3)!important;z-index:2}
         .ds-mob .ds-ico{width:31px;height:31px;border-radius:8px}
         .ds-mob .ds-seg{height:31px;border-radius:8px}
@@ -329,7 +367,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         onPointerUp={(e) => { if (!resizeRef.current) return; resizeRef.current = null; try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ } }}
         onPointerCancel={() => { resizeRef.current = null; }}><div /></div>
       {!isMobile && (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 8 }}>
         <button type="button" className="ds-ico" title={playing ? 'Pause' : 'Play'} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</button>
         <button type="button" className="ds-ico" title="Play from the start" onClick={onReplay}><IcoReplay /></button>
         <span style={{ width: 1, height: 18, background: 'rgba(255,255,255,.1)', margin: '0 1px' }} />
@@ -341,18 +379,23 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         <span className="ds-lbl" style={{ marginLeft: 4 }}>len</span>
         <span className="ds-seg" style={{ flexShrink: 0 }} title="Stretch or squash the clip">
           <RepeatButton className="ds-step" title="Shorter" onStep={() => { eng.setLengthScale(eng.lengthScaleOf() / 1.06); bump(); }}><IcoMinus /></RepeatButton>
-          <NumField value={tl.lengthScale} display={`${tl.lengthScale.toFixed(2)}x`} width={48} title="Length multiplier - click to type" onCommit={(n) => { eng.setLengthScale(n); bump(); }} />
+          <NumField value={tl.lengthScale} display={`${tl.lengthScale.toFixed(2)}x`} width={48} title="Length multiplier" onCommit={(n) => { eng.setLengthScale(n); bump(); }} />
           <RepeatButton className="ds-step" title="Longer" onStep={() => { eng.setLengthScale(eng.lengthScaleOf() * 1.06); bump(); }}><IcoPlus /></RepeatButton>
         </span>
         <span className="ds-lbl">end</span>
         <span className="ds-seg" style={{ flexShrink: 0 }} title="Trim or extend the clip end">
           <RepeatButton className="ds-step" title="Trim a frame" onStep={() => { eng.nudgeClipEnd(-1); bump(); }}><IcoMinus /></RepeatButton>
-          <NumField value={endFrames} display={`${endFrames} fr`} integer min={2} width={48} title="End frame count - click to type a whole number" onCommit={setEndFrames} />
+          <NumField value={endFrames} display={`${endFrames} fr`} integer min={2} width={48} title="End frame" onCommit={setEndFrames} />
           <RepeatButton className="ds-step" title="Extend a frame" onStep={() => { eng.nudgeClipEnd(1); bump(); }}><IcoPlus /></RepeatButton>
         </span>
-        {tl.clipEnd != null && <button type="button" className="ds-ico" title="Reset the end to full length" onClick={() => { eng.setClipEnd(null); bump(); }}><IcoReset /></button>}
-        <span className="ds-seg" style={{ flexShrink: 0 }} title={(freezeFrame != null ? `Frozen from frame ${freezeFrame}. ` : '') + 'Freeze the clip at the playhead: from there on it holds that pose and only your keyframes move the body. Click again to move the freeze to the playhead.'}><button type="button" className="ds-mode" data-on={tl.freezeAt != null || undefined} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}>freeze</button></span>
-        {tl.freezeAt != null && <button type="button" className="ds-ico" title="Unfreeze: let the clip play under your keyframes again" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></button>}
+        {tl.clipEnd != null && <button type="button" className="ds-ico" title="Reset to full length" onClick={() => { eng.setClipEnd(null); bump(); }}><IcoReset /></button>}
+        <span className="ds-lbl">freeze</span>
+        <span className="ds-seg" style={{ flexShrink: 0 }}>
+          <button type="button" className="ds-mode" data-on={tl.freezeAt != null || undefined} title={freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}, click to move here` : 'Freeze whole body at playhead'} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}>all</button>
+          <button type="button" className="ds-mode" data-on={selFrozen || undefined} disabled={!selTargets.length} title={selFreezeTitle} onClick={freezeHere}>selected</button>
+        </span>
+        {tl.freezeAt != null && <button type="button" className="ds-ico" title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></button>}
+        {selFrozen && <button type="button" className="ds-ico" style={{ color: '#96e6ff' }} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoReset /></button>}
         <span style={{ flex: 1 }} />
         <button type="button" className="ds-ico" data-rec={autoKey || undefined} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={() => { const n = !autoKey; setAutoKey(n); eng.setAutoKey(n); }}><IcoRecord on={autoKey} /></button>
         <button type="button" className="ds-ico" data-on={autoEnds || undefined} title={`Auto-ends ${autoEnds ? 'on' : 'off'}, first edit also keys both ends`} onClick={() => { const n = !autoEnds; setAutoEnds(n); eng.setAutoEndpoints(n); }}><IcoEnds /></button>
@@ -412,8 +455,12 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                   {tl.clipEnd != null && <button type="button" className="ds-ico" title="Reset to full length" onClick={() => { eng.setClipEnd(null); bump(); }}><IcoReset /></button>}
                 </span>
                 <span style={grp}><span style={optLbl}>Freeze</span>
-                  <span className="ds-seg" style={{ flexShrink: 0 }} title={(freezeFrame != null ? `Frozen from frame ${freezeFrame}. ` : '') + 'Freeze the clip at the playhead: from there on it holds that pose and only your keyframes move the body. Click again to move the freeze to the playhead.'}><button type="button" className="ds-mode" data-on={tl.freezeAt != null || undefined} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}>freeze</button></span>
-                  {tl.freezeAt != null && <button type="button" className="ds-ico" title="Unfreeze: let the clip play under your keyframes again" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></button>}
+                  <span className="ds-seg" style={{ flexShrink: 0 }}>
+                    <button type="button" className="ds-mode" data-on={tl.freezeAt != null || undefined} title={freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}, click to move here` : 'Freeze whole body at playhead'} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}>all</button>
+                    <button type="button" className="ds-mode" data-on={selFrozen || undefined} disabled={!selTargets.length} title={selFreezeTitle} onClick={freezeHere}>selected</button>
+                  </span>
+                  {tl.freezeAt != null && <button type="button" className="ds-ico" title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></button>}
+                  {selFrozen && <button type="button" className="ds-ico" style={{ color: '#96e6ff' }} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoReset /></button>}
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -456,6 +503,17 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           <button type="button" className="ds-ico" title="Clear selection" onClick={() => setKeySel(new Set())}><IcoClose /></button>
         </div>
       )}
+      {selFreeze && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+          <span className="ds-chip" style={{ borderColor: 'rgba(150,230,255,.5)', color: '#96e6ff' }}>{selFreeze.label} frozen from frame {frameNo(selFreeze.tick)}</span>
+          {!isMobile && <span style={{ flex: 1 }} />}
+          <span className="ds-seg" style={{ flexShrink: 0 }}>
+            <button type="button" className="ds-mode" title="Freeze from the playhead instead" onClick={() => { eng.setBonesFrozen(selFreeze.bones, eng.currentTick()); bump(); }}>move here</button>
+            <button type="button" className="ds-mode" title="Unfreeze (Delete)" onClick={() => { unfreezeGroup(selFreeze.bones); setFreezeSel(null); }}>unfreeze</button>
+          </span>
+          <button type="button" className="ds-ico" title="Clear selection" onClick={() => setFreezeSel(null)}><IcoClose /></button>
+        </div>
+      )}
       {events && evMenu && (
         <div onPointerDown={(e) => e.stopPropagation()} style={{ position: 'absolute', left: 10, bottom: '100%', marginBottom: 6, zIndex: 20, minWidth: 240, maxHeight: 340, overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: 6, boxShadow: '0 8px 24px #0009' }}>
           <div style={{ display: 'flex', alignItems: 'center', padding: '2px 6px 6px' }}>
@@ -486,6 +544,10 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
             <div key={L.kind + L.id} title={`${L.label}${L.follow ? ' (follows another)' : ''}`}
               style={{ height: LANE, fontSize: 10.5, color: L.hidden ? 'rgba(255,255,255,.28)' : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{L.label}</div>
           ))}
+          {!sections.scene && partner && (
+            <div role="button" onClick={() => { eng.setActiveActorId(partner.id); bump(); }} title={`Pose ${partner.label}`}
+              style={{ height: LANE, fontSize: 10.5, color: '#aab3c5', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px`, cursor: 'pointer' }}>{'⇄'} {partner.label}</div>
+          )}
           {events && (<>
             <SecHead h={SECH} label={events.label} open={evOpen} onClick={() => setEvOpen((v) => !v)}
               extra={<span role="button" title="Add an event at the playhead" onClick={(e) => { e.stopPropagation(); setEvMenu((m) => !m); }}
@@ -495,7 +557,13 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           <SecHead h={SECH} label={`Bones${tl.frameCount ? ` (${tl.frameCount} fr)` : ''}`} open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
           {summaryTicks.length > 0 && <div title="Every keyed frame" style={{ height: SUM, fontSize: 10, fontWeight: 600, letterSpacing: '.03em', color: 'var(--muted)', lineHeight: `${SUM}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isMobile ? 'all' : 'summary'}</div>}
           <div ref={gutterVpRef} style={{ height: sections.bones ? 0 : lanesShown, overflowY: 'hidden', paddingBottom: sections.bones ? 0 : 2 }}>
-            {tracks.map((t) => <div key={t.bone} title={t.grip ? `${t.grip.label} - teal keys hold on, hollow keys let go` : t.bone} style={{ height: LANE, fontSize: 10.5, color: t.grip ? '#2ee6c8' : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{t.grip ? t.grip.label : t.bone.replace(/^Bip01_?/, '')}</div>)}
+            {tracks.map((t) => t.freeze ? (
+              <div key={t.bone} className="ds-frzlbl" role="button" onClick={() => pickFreeze(t.bone)} title={`${t.freeze.label} frozen from frame ${frameNo(t.freeze.tick)}`}
+                style={{ height: LANE, display: 'flex', alignItems: 'center', gap: 2, fontSize: 10.5, color: '#96e6ff', lineHeight: `${LANE}px`, cursor: 'pointer', fontWeight: freezeSel === t.bone ? 700 : undefined }}>
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.freeze.label}</span>
+                <span role="button" className="ds-frzx" title="Unfreeze" onClick={(e) => { e.stopPropagation(); unfreezeGroup(t.freeze!.bones); if (freezeSel === t.bone) setFreezeSel(null); }}>×</span>
+              </div>
+            ) :<div key={t.bone} title={t.grip ? `${t.grip.label} (filled holds, hollow lets go)` : t.bone} style={{ height: LANE, fontSize: 10.5, color: t.grip ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{t.grip ? t.grip.label : t.bone.replace(/^Bip01_?/, '')}</div>)}
           </div>
         </div>
         )}
@@ -517,7 +585,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               if (boxRef.current) {
                 const r = rulerRef.current!.getBoundingClientRect(), x1 = e.clientX - r.left, y1 = e.clientY - r.top;
                 const minX = Math.min(boxRef.current.x0, x1), maxX = Math.max(boxRef.current.x0, x1), minY = Math.min(boxRef.current.y0, y1), maxY = Math.max(boxRef.current.y0, y1);
-                if (maxX - minX < 3 && maxY - minY < 3) { if (!e.shiftKey) setKeySel(new Set()); setEvSel(null); } // a click on empty space clears the selection
+                if (maxX - minX < 3 && maxY - minY < 3) { if (!e.shiftKey) setKeySel(new Set()); setEvSel(null); setFreezeSel(null); } // a click on empty space clears the selection
                 else {
                   const picked = new Set<string>();
                   const sumTop = HEAD + bonesTop;
@@ -590,8 +658,19 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                   })}
                 </div>
               ))}
+              {!sections.scene && partner && (
+                <div style={{ height: LANE, position: 'relative', background: 'rgba(170,179,197,.05)' }}>
+                  <div title={`${partner.label}'s clip`} style={{ position: 'absolute', left: xOfF(partner.start), width: Math.max(2, xOfF(partner.start + partner.len) - xOfF(partner.start)), top: 6, height: 3, borderRadius: 2, background: 'rgba(170,179,197,.22)', pointerEvents: 'none' }} />
+                  {partner.frames.map((f) => (
+                    <div key={f} className="ds-key" title={`Go to frame ${Math.round(f)}`}
+                      onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); eng.seekScene(f); bump(); }}
+                      style={{ position: 'absolute', left: `${xOfF(f)}px`, top: 4, width: 7, height: 7, marginLeft: -4, transform: 'rotate(45deg)', background: '#14141a', border: '1.5px solid #aab3c5', zIndex: 1, cursor: 'pointer' }} />
+                  ))}
+                </div>
+              )}
               {events && (<>
                 <div style={{ height: SECH }} />
+
                 {evOpen && (
                   <div style={{ height: EVL, position: 'relative', background: 'rgba(255,176,52,.05)' }}>
                     {events.items.map((it, i) => {
@@ -634,13 +713,29 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               <div ref={lanesVpRef} className="ds-lanes" onScroll={syncGutterScroll} style={{ height: sections.bones ? 0 : lanesShown, overflowX: 'hidden', overflowY: 'auto', touchAction: 'pan-y', paddingBottom: sections.bones ? 0 : 2 }}>{/* the rotated key diamonds overhang their row by ~1px: without this a lone lane grows a scrollbar */}
               {(sections.bones ? [] : tracks).map((t, ti) => (
                 <div key={t.bone} style={{ height: LANE, position: 'relative', background: ti % 2 ? 'rgba(255,255,255,.018)' : 'transparent' }}>
+                  {t.freeze && (() => {
+                    const g = t.freeze, dragging = freezeDrag?.key === t.bone, at = dragging ? freezeDrag!.tick : g.tick, x0 = xOfTick(at);
+                    const off = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); unfreezeGroup(g.bones); if (freezeSel === t.bone) setFreezeSel(null); };
+                    const sel = freezeSel === t.bone;
+                    return (<>
+                      <div title={`${g.label} frozen from frame ${frameNo(at)}. Click to select, Delete unfreezes`} onContextMenu={off}
+                        onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); pickFreeze(t.bone); }}
+                        style={{ position: 'absolute', left: x0, width: Math.max(0, clipEndX - x0), top: 3, height: LANE - 6, borderRadius: '0 3px 3px 0', background: 'linear-gradient(90deg, rgba(150,230,255,.3), rgba(150,230,255,.12))', boxShadow: sel ? 'inset 0 0 0 1px #ffd23f' : undefined, fontSize: 9, lineHeight: `${LANE - 6}px`, paddingLeft: 7, boxSizing: 'border-box', color: '#d6f5ff', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' }}>{isMobile ? g.label : null}</div>
+                      <div className="ds-frz" data-sel={sel || undefined} title={dragging ? `Frame ${frameNo(at)}` : 'Drag to move'} style={{ left: x0 }} onContextMenu={off}
+                        onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); pickFreeze(t.bone); setFreezeDrag({ key: t.bone, tick: g.tick }); }}
+                        onPointerMove={(e) => { if (!dragging) return; const tk = freezeTickAt(e.clientX); if (tk !== freezeDrag!.tick) setFreezeDrag({ key: t.bone, tick: tk }); }}
+                        onPointerUp={(e) => { e.stopPropagation(); const d = freezeDrag; setFreezeDrag(null); if (d && d.key === t.bone && d.tick !== g.tick) { eng.setBonesFrozen(g.bones, d.tick); bump(); } }}
+                        onPointerCancel={() => setFreezeDrag(null)} onLostPointerCapture={() => { if (dragging) setFreezeDrag(null); }}><div /></div>
+                    </>);
+                  })()}
                   {t.grip && (() => { // held stretches as a bar, easing stretches as a fading ramp
                     const on = new Set(t.grip.on), ks = t.keys, segs: { x0: number; x1: number; a: number; b: number }[] = [];
                     const edge = (x: number) => Math.max(PAD, Math.min(PAD + usable, x));
                     if (ks.length && on.has(ks[0])) segs.push({ x0: xOfTick(lo), x1: xOfTick(ks[0]), a: 1, b: 1 });
                     for (let i = 0; i < ks.length - 1; i++) { const a = on.has(ks[i]) ? 1 : 0, b = on.has(ks[i + 1]) ? 1 : 0; if (a || b) segs.push({ x0: xOfTick(ks[i]), x1: xOfTick(ks[i + 1]), a, b }); }
                     if (ks.length && on.has(ks[ks.length - 1])) segs.push({ x0: xOfTick(ks[ks.length - 1]), x1: xOfTick(hi), a: 1, b: 1 });
-                    return segs.map((s, i) => <div key={'g' + i} style={{ position: 'absolute', left: edge(s.x0), width: Math.max(0, edge(s.x1) - edge(s.x0)), top: 5, height: 5, borderRadius: 3, pointerEvents: 'none', background: `linear-gradient(90deg, rgba(46,230,200,${0.08 + 0.32 * s.a}), rgba(46,230,200,${0.08 + 0.32 * s.b}))` }} />);
+                    const rgb = t.grip.contact ? '255,159,67' : '46,230,200';
+                    return segs.map((s, i) => <div key={'g' + i} style={{ position: 'absolute', left: edge(s.x0), width: Math.max(0, edge(s.x1) - edge(s.x0)), top: 5, height: 5, borderRadius: 3, pointerEvents: 'none', background: `linear-gradient(90deg, rgba(${rgb},${0.08 + 0.32 * s.a}), rgba(${rgb},${0.08 + 0.32 * s.b}))` }} />);
                   })()}
                   {t.keys.map((tick) => {
                     const id = kid(t.bone, tick), selected = keySel.has(id), primary = !!keyDrag && keyDrag.bone === t.bone && keyDrag.from === tick;
@@ -653,7 +748,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                         onPointerUp={(e) => { e.stopPropagation(); if (primary) commitKeyDrag(keyDrag!); }}
                         onPointerCancel={() => setKeyDrag(null)} onLostPointerCapture={() => { if (primary) setKeyDrag(null); }}
                         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (selected && keySel.size > 1) { eng.deleteKeys(parseSel(keySel)); setKeySel(new Set()); } else eng.deleteKey(t.bone, tick); bump(); }}
-                        style={{ position: 'absolute', left: `${PAD + shownFrac * usable}px`, top: 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: selected ? '#ffd23f' : t.grip ? (t.grip.on.includes(tick) ? '#2ee6c8' : '#14141a') : '#3ec96b', border: t.grip && !selected ? '1.5px solid #2ee6c8' : '1px solid rgba(0,0,0,.55)', boxShadow: selected ? '0 0 0 1.5px #ffd23f, 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.07)', zIndex: selected ? 2 : 1, cursor: 'grab' }} />
+                        style={{ position: 'absolute', left: `${PAD + shownFrac * usable}px`, top: 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: selected ? '#ffd23f' : t.grip ? (t.grip.on.includes(tick) ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : '#14141a') : '#3ec96b', border: t.grip && !selected ? `1.5px solid ${t.grip.contact ? '#ff9f43' : '#2ee6c8'}` : '1px solid rgba(0,0,0,.55)', boxShadow: selected ? '0 0 0 1.5px #ffd23f, 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.07)', zIndex: selected ? 2 : 1, cursor: 'grab' }} />
                     );
                   })}
                 </div>

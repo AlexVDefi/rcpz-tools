@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { CharacterEngine, ActorInfo } from './render/character-engine';
 import { AnimalPicker, coatLabel, type AnimalDef, type AnimalTex, type AnimalClip } from './AnimalPanel';
+import { PairSection } from './pair/PairSection';
 
 export type AnimalHooks = {
   list: AnimalDef[];
@@ -26,6 +27,7 @@ export type ModelPanelProps = {
   animals: AnimalHooks;
   bump: () => void;
   onClose: () => void;
+  onExportPair: () => void;
 };
 
 const secLabel: CSSProperties = { fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 4 };
@@ -35,7 +37,7 @@ const btn = (accent = false, danger = false): CSSProperties => ({ padding: '4px 
 const AXIS = ['X', 'Y', 'Z'];
 const MAX_ACTORS = 8;
 
-export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMobile, bottomBarH, boneTick, presetNames, onAdd, animals, bump, onClose }: ModelPanelProps) {
+export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMobile, bottomBarH, boneTick, presetNames, onAdd, animals, bump, onClose, onExportPair }: ModelPanelProps) {
   void boneTick;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ follow: true });
   const [panelCollapsed, setPanelCollapsed] = useState(false);
@@ -56,6 +58,8 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
   const setPos = (i: number, v: number) => { if (!a || !eng) return; const p = [...a.pos] as [number, number, number]; p[i] = v; eng.setActorPos(a.id, p[0], p[1], p[2]); bump(); };
   const facingDeg = a ? Math.round(-a.facing * 180 / Math.PI) : 0;
   const others = actors.filter((x) => x.id !== a?.id);
+  const pair = eng?.pairState() ?? null;
+  const held = !!a && pair?.held === a.id;
   const fl = a?.follow ?? null;
   const followChain = (() => {
     if (!a?.follow) return null;
@@ -136,8 +140,16 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
           </>)}
         </div>
 
+        {eng && actors.filter((x) => !x.animal).length > 1 && (
+          <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
+            {secHead('pair', 'Paired animation')}
+            {!collapsed.pair && <PairSection eng={eng} a={a} actors={actors} bump={bump} onExport={onExportPair} />}
+          </div>
+        )}
+
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
           {secHead('follow', 'Follow')}
+          {!collapsed.follow && held && <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>Placed by the pair, following unpairs it</div>}
           {!collapsed.follow && (<>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 11.5, color: 'var(--text)', cursor: others.length ? 'pointer' : 'default', opacity: others.length ? 1 : 0.5 }}>
               <input type="checkbox" disabled={!others.length} checked={!!a.follow} onChange={(e) => { eng?.setActorFollow(a.id, e.target.checked ? { target: others[0].id, bone: null, offset: [0, 0, -0.8], lag: 0 } : null); bump(); }} style={{ accentColor: 'var(--accent)' }} />
@@ -194,7 +206,8 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, isMo
               <input type="checkbox" checked={a.clip.loop} onChange={(e) => { eng?.setActorClipTiming(a.id, a.clip.start, a.clip.speed, e.target.checked); bump(); }} style={{ accentColor: 'var(--accent)' }} />
               Loop this clip
             </label>
-            <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>Pick a clip on the Animate tab; it lands on whichever survivor or animal is active.</div>
+            {held && <div style={{ fontSize: 10, color: '#ffb034', marginTop: 6, lineHeight: 1.5 }}>Timed by {pair?.holderName}</div>}
+            <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>Pick clips on the Animate tab.</div>
           </>)}
         </div>
 

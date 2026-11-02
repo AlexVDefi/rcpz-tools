@@ -90,7 +90,7 @@ export function workspaceFingerprint(scene: SceneDoc, saved: Record<string, Pose
   const { activeId: _active, ...rest } = scene; void _active;
   const idx = new Map(rest.characters.map((c, i) => [c.id ?? '', String(i)]));
   const characters = rest.characters.map((c) => ({ ...c, id: undefined, follow: c.follow ? { ...c.follow, target: idx.get(c.follow.target) ?? '' } : c.follow }));
-  const props = rest.props?.map((p) => (p.attach?.kind === 'bone' && p.attach.actorId ? { ...p, attach: { ...p.attach, actorId: idx.get(p.attach.actorId) ?? '' } } : p));
+  const props = rest.props?.map((p) => (p.attach && p.attach.kind !== 'prop' && p.attach.actorId ? { ...p, attach: { ...p.attach, actorId: idx.get(p.attach.actorId) ?? '' } } : p));
   const shot = <T extends { focusActor: string | null }>(s: T): T => ({ ...s, focusActor: s.focusActor ? idx.get(s.focusActor) ?? null : null });
   const camera = rest.camera && shot(rest.camera), cameras = rest.cameras?.map((v) => ({ ...v, shot: shot(v.shot) }));
   return fingerprint(JSON.stringify({ scene: { ...rest, characters, props, camera, cameras }, saved, naming }));

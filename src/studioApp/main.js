@@ -51,6 +51,11 @@ function createWindow() {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
+  // Electron gives the page's unsaved-edits guard no dialog of its own and silently keeps the window open.
+  win.webContents.on('will-prevent-unload', (e) => {
+    const choice = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, title: 'PZ Survivor Studio', message: 'Unsaved pose edits', detail: 'Leave anyway?' });
+    if (choice === 0) e.preventDefault();
+  });
   win.on('closed', () => { mainWin = null; });
   return win;
 }

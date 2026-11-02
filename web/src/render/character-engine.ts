@@ -9,7 +9,7 @@ import { glbToGltf, isolateSubMesh, bytesToTexture, sourceToTexture } from './lo
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { normaliseClip, retargetAttachments, boneRestMap, normalizeClothingRig, captureSkeletonBind, type SkeletonBind } from './anim';
-import { applyDelta, applyTranslationDelta, applyRotTimeline, applyPosTimeline, renameSet, appDeltaToX, appPosToX, clipTickSpan, clipFrameTicks, scaleSetTicks, trimSetEnd, holdSetFrom, ticksPerSecond, type Quat, type Vec3 as XVec3 } from '../anim-edit/xedit';
+import { applyDelta, applyTranslationDelta, applyRotTimeline, applyPosTimeline, renameSet, appDeltaToX, appPosToX, clipTickSpan, clipFrameTicks, scaleSetTicks, trimSetEnd, holdSetFrom, holdBonesFrom, ticksPerSecond, type Quat, type Vec3 as XVec3 } from '../anim-edit/xedit';
 import { CONVERTIBLE_CLIP_FORMATS, isEditableClipFormat, appQuatToX, appVecToX, xTemplateHeader, xTemplateNodes, writeXClip, type XNodeKeys, type XTemplateNode } from '../anim-edit/xwrite';
 import { composeBody } from './canvas-image-ops';
 import { RigSet } from './rigset';
@@ -23,6 +23,7 @@ import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, c
 
 export interface Ctx { resolver: unknown; converter: unknown; }
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const normDeg = (d: number) => { const r = (((d + 180) % 360) + 360) % 360 - 180; return r === -180 ? 180 : r; };
 const ROOT_MOTION_COLOR = 0xb6ff3b;
 /** The root motion node: a flat disc in a ring with an arrow on +Z, so it reads as "where the body travels", not a joint. */
 function rootMotionGeometry(): THREE.BufferGeometry {
@@ -58,12 +59,12 @@ type SerKey = { tick: number; rot: [number, number, number, number]; pos: [numbe
 // pos/rot and the survivor-relative release spot in wp/wq (fz: freeze there); a seated pick-up (st) holds its spot on the hand in pos/rot.
 type GripKey = { tick: number; w: number; pos: THREE.Vector3; rot: THREE.Quaternion; fz?: true; st?: true; wp?: THREE.Vector3; wq?: THREE.Quaternion };
 export type GripFollow = { x: boolean; y: boolean; z: boolean; rot: boolean }; // x/y/z in the survivor's own frame: side, up/down, forward/back
-type GripTrack = { follow: GripFollow; keys: GripKey[] };
-export type SerGrip = { hand: string; f: [number, number, number, number]; keys: { t: number; w: number; p: [number, number, number]; q: [number, number, number, number]; fz?: 1; st?: 1; wp?: [number, number, number]; wq?: [number, number, number, number] }[] };
-export type SeqEdit = { lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; baked?: Record<string, SerKey[]> };
+type GripTrack = { follow: GripFollow; keys: GripKey[]; target?: string }; // target: a contact's bone on the paired partner
+export type SerGrip = { hand: string; f: [number, number, number, number]; tg?: string; keys: { t: number; w: number; p: [number, number, number]; q: [number, number, number, number]; fz?: 1; st?: 1; wp?: [number, number, number]; wq?: [number, number, number, number] }[] };
+export type SeqEdit = { lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; baked?: Record<string, SerKey[]> };
 export type SeqItem = { clip: Clip; edit?: SeqEdit | null; label: string; loops: number; blend: number }; // blend: seconds this clip fades in over, from the last one's final pose
 export type SeqSegment = { label: string; start: number; dur: number; blend: number };
-type ProjEntry = { clip: Clip; keys: Map<string, BoneKey[]>; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; editedAt: number; baked?: Map<string, BoneKey[]>; grips?: Map<string, GripTrack> }; // one clip's stored edits; baked: its IK limbs keyed every frame, read only by export
+type ProjEntry = { clip: Clip; keys: Map<string, BoneKey[]>; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; boneFreeze?: Map<string, number>; editedAt: number; baked?: Map<string, BoneKey[]>; grips?: Map<string, GripTrack> }; // one clip's stored edits; baked: its IK limbs keyed every frame, read only by export
 // The cross-clip transfer clipboard. `nodes` is what the user picked (handles, with the bones each one
 // drives) so the UI can talk in "R hand" rather than three Bip01 names; `keys` carries the data.
 type NodeXfer = {
@@ -71,7 +72,7 @@ type NodeXfer = {
   nodes: { bone: string; label: string; bones: string[]; animated: boolean }[];
   keys: Map<string, { rot: THREE.Quaternion; pos: THREE.Vector3; keys: BoneKey[] }>;
 };
-export type AnimProject = { version: 1; clips: { rel: string; name: string; format: string; id?: string; lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; editedAt?: number; bones: Record<string, SerKey[]>; baked?: Record<string, SerKey[]>; grips?: SerGrip[] }[]; setDeltas: { match: string; bones: Record<string, SerKey[]> }[]; worklist?: Worklist | null };
+export type AnimProject = { version: 1; clips: { rel: string; name: string; format: string; id?: string; lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; editedAt?: number; bones: Record<string, SerKey[]>; baked?: Record<string, SerKey[]>; grips?: SerGrip[] }[]; setDeltas: { match: string; bones: Record<string, SerKey[]> }[]; worklist?: Worklist | null };
 
 interface Equip { kind: string; maskTextures: Uint8Array[]; baseTextures: Uint8Array[]; tint: number[] | null; hatCategory: string | null; headMasked: boolean; layer: number; variant: ClothVariant; }
 /** Which texture an ItemVisual picked: textureChoice for meshes, baseTexture for composites. */
@@ -107,10 +108,11 @@ export type PropXf = { flipU: boolean; flipV: boolean; rot: number };
 // "Sticky" attachment: the prop follows a moving target each frame at a fixed target-local offset.
 //  - 'bone': follows a character skeleton bone (e.g. cigarette on the head) - moves with animation/facing.
 //  - 'prop': follows another placed prop (moves when that prop is moved/rotated/scaled).
+//  - 'held': follows a survivor's held item by name, so it rides the weapon through a re-grip or hand swap.
 // (grounded/floor = no attachment at all -> attach:null.) offset = targetWorld^-1 * propWorld at attach time.
 // `charScale` is the character size the offset was baked at: a bone offset is expressed in the scaled
 // rig's frame, so a later resize must not drag the prop's own size along with the body.
-type PropAttach = { kind: 'bone' | 'prop'; boneName?: string; actorId?: string; targetObj?: THREE.Object3D | null; offset: THREE.Matrix4; charScale: number };
+type PropAttach = { kind: 'bone' | 'prop' | 'held'; boneName?: string; itemName?: string; actorId?: string; targetObj?: THREE.Object3D | null; offset: THREE.Matrix4; charScale: number };
 type PlacedProp = {
   id: string;        // stable per-prop id (for save/load links between a prop and its sticky-target prop)
   obj: THREE.Object3D; baseScale: number; uvMeshes: { geo: THREE.BufferGeometry; orig: Float32Array }[]; uvXf: PropXf;
@@ -126,7 +128,7 @@ type PlacedProp = {
 // presets stay small. Sticky-attach keeps the exact follow offset (16-float matrix) + a bone name / target id.
 export type PropSave = {
   item: string; id: string; pos: number[]; quat: number[]; scl: number[]; uvXf: PropXf; sticky: boolean; align: boolean;
-  attach: null | { kind: 'bone'; boneName: string; actorId?: string; offset: number[] } | { kind: 'prop'; targetId: string; offset: number[] };
+  attach: null | { kind: 'bone'; boneName: string; actorId?: string; offset: number[] } | { kind: 'prop'; targetId: string; offset: number[] } | { kind: 'held'; itemName: string; actorId?: string; offset: number[] };
   attachments: { slot: string; partName: string }[];
   vehicle?: { skin: number; paint: number[]; unit?: number };
 };
@@ -141,7 +143,7 @@ export type SavedPropInput = { glb: Uint8Array; texture: Uint8Array | null; subM
 type PropState = { kind: 'prop'; xform: Xform; attach: PropAttach | null };
 // An actor's reversible placement. charScale is here rather than on the root, because the root must
 // never carry scale (stick-to-floor and the closed-form re-ground both read local Y off it).
-type ActorState = { kind: 'actor'; pos: THREE.Vector3; facing: number; charScale: number; stick: boolean; autoFace: boolean; follow: FollowCfg | null };
+type ActorState = { kind: 'actor'; pos: THREE.Vector3; facing: number; charScale: number; stick: boolean; autoFace: boolean; follow: FollowCfg | null; pair?: PairOffset };
 type ObjState = PropState | ActorState;
 /** An animal actor: which catalog model it is (module.name) and the Body texture it wears. */
 export type AnimalSpec = { key: string; label: string; texture: string | null };
@@ -168,7 +170,7 @@ export type ActorInfo = {
 // Models and props are one selection: marquee, group drag and the G/R/S modals all span both.
 export type SceneObject = { kind: 'actor'; actor: Actor } | { kind: 'prop'; prop: PlacedProp };
 // What the cursor is over while placing/dragging a prop: the character body, another prop, or the ground.
-type SurfacePick = { point: THREE.Vector3; onBody: boolean; actor: Actor | null; propRoot: THREE.Object3D | null; normal: THREE.Vector3 | null; mesh?: THREE.SkinnedMesh | null; face?: { a: number; b: number; c: number } | null };
+type SurfacePick = { point: THREE.Vector3; onBody: boolean; actor: Actor | null; propRoot: THREE.Object3D | null; heldName?: string | null; normal: THREE.Vector3 | null; mesh?: THREE.SkinnedMesh | null; face?: { a: number; b: number; c: number } | null };
 // A live Blender-style modal transform (grab/rotate/scale following the mouse until click/Esc). Everything is
 // captured relative to the state when the key was pressed, so an axis constraint or cancel re-derives cleanly.
 // One prop in a modal transform: its start transform + reversible state. Rotate/scale pivot on the shared centre.
@@ -189,12 +191,22 @@ type Xform = { pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3 
 // prop command (do/undo closures over live Object3Ds). undo()/redo() dispatch on `kind`.
 type HistoryEntry =
   | { kind: 'cells'; before: Map<string, Cell | null>; after: Map<string, Cell | null> }
-  | { kind: 'props'; undo: () => void; redo: () => void };
+  | { kind: 'props'; undo: () => void; redo: () => void; scope?: string }; // scope: the survivor + clip an animation edit belongs to
 
 // One survivor in the scene: its rigs plus every piece of state that used to be a single global on
 // CharacterEngine. `root` carries world position + facing; it must NEVER carry scale or an X/Z
 // rotation, because stick-to-floor and the closed-form re-ground both read local Y off it.
 export type FollowCfg = { targetId: string; boneName: string | null; offset: THREE.Vector3; lagFrames: number };
+/** The held survivor's placement in the holder's frame: right/fwd in tiles, yaw in degrees toward the holder's right. */
+export type PairOffset = { right: number; fwd: number; yaw: number };
+export type PairCfg = PairOffset & { holder: string; held: string };
+/** The same placement as the game's grapple offset: forward along the turned facing, PLZ side along the holder's right. */
+export type GrappleOffset = { forward: number; side: number; yaw: number; exact: boolean };
+export type PairInfo = PairCfg & {
+  holderName: string; heldName: string; game: GrappleOffset;
+  holderClip: string | null; heldClip: string | null;
+  stretch: number | null; // how much the game stretches the held clip to the holder's length (1 = none)
+};
 export type PosKey = { f: number; pos: THREE.Vector3; cam?: CamVals } & KeyCurve;
 type CamKey = PosKey & { cam: CamVals };
 export type LaneKind = 'actor' | 'prop' | 'camera';
@@ -278,6 +290,10 @@ export class Actor {
   lengthScale = 1;
   clipEnd: number | null = null;
   freezeAt: number | null = null; // the base clip holds its pose from this tick on
+  boneFreeze = new Map<string, number>(); // bone -> the tick its own clip motion holds from (per clip, like boneKeys)
+  freezePoses = new Map<number, Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>>();
+  freezePoseSig = '';
+  freezePoseClip: object | null = null;
   holdTick: number | null = null;
   loadingClip = false;
   framesCache: number[] | null = null;
@@ -330,6 +346,7 @@ export class CharacterEngine {
   private get lengthScale() { return this.active.lengthScale; } private set lengthScale(v) { this.active.lengthScale = v; }
   private get clipEnd() { return this.active.clipEnd; } private set clipEnd(v) { this.active.clipEnd = v; }
   private get freezeAt() { return this.active.freezeAt; } private set freezeAt(v) { this.active.freezeAt = v; }
+  private get boneFreeze() { return this.active.boneFreeze; } private set boneFreeze(v) { this.active.boneFreeze = v; }
   private get holdTick() { return this.active.holdTick; } private set holdTick(v) { this.active.holdTick = v; }
   private get framesCache() { return this.active.framesCache; } private set framesCache(v) { this.active.framesCache = v; }
   private get editClipKey() { return this.active.editClipKey; } private set editClipKey(v) { this.active.editClipKey = v; }
@@ -424,6 +441,13 @@ export class CharacterEngine {
   private editActor: Actor | null = null;          // the actor the pose overlay belongs to
   private followOrder: Actor[] | null = null;      // cached topological order, invalidated on a follow edit
   private brokenFollows = new Set<string>();       // actors whose follow edge was dropped (a cycle)
+  private pair: PairCfg | null = null;              // a grapple pair: the held survivor is placed and timed by the holder, as in game
+  private contactDefer = false;                     // set while poseAllActors poses everyone, so contacts read partners posed on this frame
+  private partnerOverlay: THREE.Group | null = null; // the pair partner's pose nodes, drawn faint so one click switches to it
+  private partnerOverlayOf: Actor | null = null;
+  private partnerHover: string | null = null;
+  private rightSide = new WeakMap<THREE.Object3D, number>(); // per body rig: which local X sign its right shoulder sits on
+  private static readonly TILES_PER_UNIT = 1.5;     // the game's model-to-world scale, as PLZGrappleIK and PLZGrappleEdit use it
   private pathLines = new Map<string, THREE.Line>(); // viewport preview of each actor's key path
   private showPaths = true;
   private shadowOn = true;
@@ -518,6 +542,8 @@ export class CharacterEngine {
   /** Every actor's clip is a pure function of the master playhead, so live playback, scrubbing and
    *  export land on the same frame. Replaces the old per-mixer update(dt) integration. */
   private poseAllActors() {
+    const contacts = !!this.pair && this.actors.some((a) => this.hasContacts(a));
+    this.contactDefer = contacts;
     for (const a of this.actors) {
       if (!a.rigs.clip) continue;
       this.withActor(a, () => {
@@ -527,13 +553,36 @@ export class CharacterEngine {
         if (posing) { this.captureBoneBase(); this.applyBoneOverrides(); } // re-base so the edit rides the motion
       });
     }
+    this.contactDefer = false;
+    if (contacts) this.solvePairContacts();
+  }
+  /** Second pass of poseAllActors: each paired survivor's contacts, now that both bodies stand on this frame. */
+  private solvePairContacts() {
+    const p = this.pair, h = p && this.actorById(p.holder), d = p && this.actorById(p.held); if (!h || !d) return;
+    this.updateSceneTransforms();
+    this.settlePairContacts(h, d);
+  }
+  /** Each limb's contact solved once in turn, then again while both hold on: one's target can sit on the other's
+   *  held limb, so a single pass leaves the first contact off its bone. */
+  private settlePairContacts(first: Actor, second: Actor) {
+    const passes = this.hasContacts(first) && this.hasContacts(second) ? 3 : 1;
+    for (let i = 0; i < passes; i++) for (const a of [first, second]) {
+      if (!a.rigs.clip || a.loadingClip || !this.hasContacts(a)) continue;
+      this.withActor(a, () => {
+        if (!this.editMode && !this.previewActive()) return;
+        const tick = this.playing ? this.currentTick() : this.snapTick(this.currentTick());
+        if (!this.applyContacts(tick)) return;
+        this.posePropFollow(); this.syncEditRigsToBody();
+        if (!this.editActor || this.editActor === this.active) this.updateBoneHighlight();
+      });
+    }
   }
   private advanceMaster(dt: number) {
     if (!this.actors.some((a) => a.rigs.clip) && this.camKeys.length < 2) return; // nothing loaded: never auto-stop, as before
     const end = this.sceneDuration();
     this.t += dt * this.speed;
     if (this.t < end - 1e-9) return;
-    if (this.actors.some((a) => a.clipLoop && a.rigs.clip)) { this.t = end > 1e-9 ? this.t % end : 0; return; }
+    if (this.actors.some((a) => a.rigs.clip && this.playSpan(a).loop)) { this.t = end > 1e-9 ? this.t % end : 0; return; }
     this.t = end; this.playing = false;
     for (const a of this.actors) a.finished = true;
     this.onPlaying?.(false);
@@ -547,15 +596,38 @@ export class CharacterEngine {
     });
     a.spanSecCache = v; return v;
   }
+  /** How far through its clip an actor is at scene time T, 0..1. */
+  private clipFracAt(a: Actor, T: number): { frac: number; done: boolean } {
+    const span = this.editSpanSec(a);
+    if (span <= 1e-9) return { frac: 0, done: false };
+    let u = (T - a.startOffset) * a.clipSpeed, done = false;
+    if (u < 0) u = a.clipLoop ? ((u % span) + span) % span : 0; // before its start: hold frame 0
+    else if (u >= span) { if (a.clipLoop) u %= span; else { u = span; done = true; } }
+    return { frac: u / span, done };
+  }
+  /** The game plays the held clip at the holder's fraction, so a held survivor runs on its holder's clock. */
   private tickOf(a: Actor, T: number): number {
-    return this.withActor(a, () => {
-      const [lo, hi] = this.clipTickRange(), span = this.editSpanSec(a);
-      if (span <= 1e-9) return lo;
-      let u = (T - a.startOffset) * a.clipSpeed;
-      if (u < 0) u = a.clipLoop ? ((u % span) + span) % span : 0; // before its start: hold frame 0
-      else if (u >= span) { if (a.clipLoop) u %= span; else { u = span; a.finished = true; } }
-      return lo + (u / span) * (hi - lo);
-    });
+    const f = this.clipFracAt(this.pairDriver(a) ?? a, T);
+    if (f.done) a.finished = true;
+    return this.withActor(a, () => { const [lo, hi] = this.clipTickRange(); return lo + f.frac * (hi - lo); });
+  }
+  private pairDriver(a: Actor): Actor | null {
+    const p = this.pair; if (!p || a.id !== p.held) return null;
+    const h = this.actorById(p.holder);
+    return h && h !== a && h.rigs.clip ? h : null;
+  }
+  /** Where an actor's clip sits on the scene clock, in seconds: its holder's when it is the held half of a pair. */
+  private playSpan(a: Actor): { start: number; len: number; loop: boolean } {
+    const d = this.pairDriver(a) ?? a;
+    return { start: d.startOffset, len: this.editSpanSec(d) / Math.max(1e-6, d.clipSpeed), loop: d.clipLoop };
+  }
+  /** The scene time at which an actor's clip reaches `tick`, in the loop the playhead is in now. */
+  private sceneTimeOfTick(a: Actor, tick: number): number {
+    const [lo, hi] = this.withActor(a, () => this.clipTickRange());
+    const s = this.playSpan(a), frac = hi > lo ? Math.max(0, Math.min(1, (tick - lo) / (hi - lo))) : 0;
+    let base = s.start;
+    if (s.loop && s.len > 1e-9 && this.t > s.start) base += Math.floor((this.t - s.start) / s.len) * s.len;
+    return base + (s.loop ? Math.min(frac * s.len, Math.max(0, s.len - 1e-6)) : frac * s.len); // a loop's last frame sits just before its wrap
   }
   /** Map an edit-timeline tick onto the active actor's mixer + holdTick (the mapping seek() uses). */
   private applyTick(tick: number) {
@@ -568,7 +640,7 @@ export class CharacterEngine {
   private holdFrom(): number { const se = this.scaledEnd(); return this.freezeAt != null ? Math.min(this.freezeAt, se) : se; }
   sceneDuration(): number {
     let d = 0;
-    for (const a of this.actors) if (a.rigs.clip) d = Math.max(d, a.startOffset + this.editSpanSec(a) / Math.max(1e-6, a.clipSpeed));
+    for (const a of this.actors) if (a.rigs.clip) { const s = this.playSpan(a); d = Math.max(d, s.start + s.len); }
     if (this.camKeys.length) d = Math.max(d, this.camKeys[this.camKeys.length - 1].f / this.fps);
     return d || 1;
   }
@@ -590,9 +662,8 @@ export class CharacterEngine {
     let clip: { start: number; len: number; loops: number; lo: number; hi: number } | null = null;
     if (a.rigs.clip) {
       const [lo, hi] = this.clipTickRange();
-      const len = this.editSpanSec(a) / Math.max(1e-6, a.clipSpeed) * this.fps;
-      const start = a.startOffset * this.fps;
-      if (len > 1e-6) clip = { start, len, loops: a.clipLoop ? Math.max(1, Math.ceil((frames - start) / len)) : 1, lo, hi };
+      const s = this.playSpan(a), len = s.len * this.fps, start = s.start * this.fps;
+      if (len > 1e-6) clip = { start, len, loops: s.loop ? Math.max(1, Math.ceil((frames - start) / len)) : 1, lo, hi };
     }
     return { frames, fps: this.fps, frame: this.t * this.fps, lanes, clip };
   }
@@ -827,7 +898,7 @@ export class CharacterEngine {
     const boneChanged = [...snap.bones].some(([n, b]) => !this.keysEqual(b.keys, after.bones.get(n)?.keys ?? null));
     if (!boneChanged && sceneSig(snap.scene) === sceneSig(after.scene)) return;
     const apply = (st: typeof snap) => { this.graphRestore(st); this.graphRefresh(st.scene.keys()); };
-    this.pushProp(() => apply(snap), () => apply(after));
+    this.pushProp(() => apply(snap), () => apply(after), boneChanged ? this.animScope() : null);
   }
   /** Blender's T / V / easing menus over whole keys (no chan) or single channels / handle sides. */
   setKeyCurves(refs: { owner: string; t: number; chan?: Chan; side?: 'l' | 'r' | 'both' }[], op: { interp?: Interp; easing?: EaseDir; handle?: HandleType }) {
@@ -941,13 +1012,14 @@ export class CharacterEngine {
     a.pos.set(0, 0, 0); a.facing = 0; a.travelYaw = 0; a.posKeys = []; a.follow = null;
     a.stickToFloor = false; a.autoFace = false; a.locked = false; a.visible = true; a.root.visible = true;
     a.startOffset = 0; a.clipSpeed = 1; a.clipLoop = true;
+    this.pair = null;
     this.followOrder = null;
     this.camKeys.length = 0;
     this.applyActorTransform(a); this.rebuildPathLine(a); this.emitActors();
   }
   sceneFps() { return this.fps; }
   sceneFrameCount(): number { return this.sceneFramesOverride ?? Math.max(1, Math.round(this.sceneDuration() * this.fps)); }
-  private applyActorYaw(a: Actor) { a.root.rotation.y = (a.autoFace ? a.travelYaw : a.facing) + this.spin; }
+  private applyActorYaw(a: Actor) { a.root.rotation.y = this.pairHolderOf(a) ? this.yawOf(a, this.t) : (a.autoFace ? a.travelYaw : a.facing) + this.spin; }
   /** Resolve every actor's world transform for the master playhead: follow, own keys, auto-face, floor.
    *  Runs before updateStickyProps, or a bone-attached prop lags its actor by a frame. */
   private updateSceneTransforms() {
@@ -959,6 +1031,7 @@ export class CharacterEngine {
       a.root.position.set(p.x, p.y, p.z);
       if (a.autoFace) a.travelYaw = this.travelYawOf(a, this.t);
       this.applyActorYaw(a);
+      if (this.pairHolderOf(a)) { a.pos.copy(a.root.position); a.facing = a.root.rotation.y - this.spin; } // a drag or a modal starts from where the pair put it
       if (a.stickToFloor) a.root.position.y = this.floorYUnder(a);
       if (deepMatrices) a.root.updateMatrixWorld(true); else a.root.updateWorldMatrix(false, false);
       if (a.ring) a.ring.visible = a.visible && this.selection.some((o) => o.kind === 'actor' && o.actor === a);
@@ -977,6 +1050,9 @@ export class CharacterEngine {
       mark.set(a.id, 1);
       const tg = a.follow ? byId.get(a.follow.targetId) : undefined;
       if (tg) visit(tg);
+      const ph = this.pairHolderOf(a);
+      if (ph) visit(ph);
+
       mark.set(a.id, 2); out.push(a);
     };
     for (const a of this.actors) visit(a);
@@ -986,10 +1062,20 @@ export class CharacterEngine {
   }
   private posKeyAt(a: Actor, t: number): THREE.Vector3 { return this.sampleKeys(a.posKeys, t, a.pos); }
   private sampleKeys(k: PosKey[], t: number, home: THREE.Vector3): THREE.Vector3 { return k.length ? samplePos(k, t * this.fps) : home.clone(); }
-  private yawOf(a: Actor, t: number): number { return (a.autoFace ? this.travelYawOf(a, t) : a.facing) + this.spin; }
+  private yawOf(a: Actor, t: number): number {
+    const h = this.pairHolderOf(a);
+    if (h) return this.yawOf(h, t) + this.rightSign(h) * this.pair!.yaw * Math.PI / 180;
+    return (a.autoFace ? this.travelYawOf(a, t) : a.facing) + this.spin;
+  }
   /** Where an actor is at scene time t: its follow target sampled at t - lag plus a facing-space offset,
    *  with its own position keys added on top. Pure, so scrub and export resolve exactly like playback. */
   private actorWorldAt(a: Actor, t: number, depth: number): THREE.Vector3 {
+    const h = this.pairHolderOf(a);
+    if (h && depth <= 8) {
+      const p = this.pair!, k = 1 / CharacterEngine.TILES_PER_UNIT;
+      const off = new THREE.Vector3(this.rightSign(h) * p.right * k, 0, p.fwd * k).applyAxisAngle(UP_AXIS, this.yawOf(h, t));
+      return this.actorWorldAt(h, t, depth + 1).add(off);
+    }
     const own = this.posKeyAt(a, t);
     const f = a.follow;
     if (!f || depth > 8 || this.brokenFollows.has(a.id)) return own;
@@ -1020,7 +1106,7 @@ export class CharacterEngine {
     this.raycaster.set(new THREE.Vector3(o.x, o.y + 3, o.z), DOWN_AXIS);
     this.raycaster.far = 12;
     const targets: THREE.Object3D[] = [];
-    for (const p of this.props) if (!(p.attach?.kind === 'bone' && p.attach.actorId === a.id)) targets.push(p.obj);
+    for (const p of this.props) if (!(p.attach && p.attach.kind !== 'prop' && p.attach.actorId === a.id)) targets.push(p.obj);
     targets.push(this.tileGroup);
     if (this.floorMesh) targets.push(this.floorMesh);
     const hit = this.raycaster.intersectObjects(targets, true)[0];
@@ -1680,7 +1766,7 @@ export class CharacterEngine {
   onSceneSelect?: (sel: { actors: string[]; props: number }) => void;
   onSceneFrame?: (frame: number, total: number) => void;
   onMarquee?: (rect: { x: number; y: number; w: number; h: number } | null) => void; // shift-drag selection box in client px, for React to draw
-  onPlacementHint?: (target: 'character' | 'prop' | 'floor' | null) => void; // live hint while a prop rides the cursor
+  onPlacementHint?: (target: 'character' | 'held' | 'prop' | 'floor' | null) => void; // live hint while a prop rides the cursor
   onPlacing?: (name: string | null) => void; // the prop item being placed (for the grid thumbnail highlight), null when placed/cancelled
   onModalChange?: (label: string | null) => void; // active modal-transform label for the status readout (e.g. "Move X")
   private cells = new Map<string, Cell>();
@@ -1738,10 +1824,18 @@ export class CharacterEngine {
     const cell = this.eraseHover && this.cells.get(`${this.eraseHover.gx},${this.eraseHover.gy}`);
     return { index: this.eraseLayer, count: cell ? this.eraseOrder(cell).length : 0 };
   }
-  canUndo() { return this.undoStack.length > 0; }
-  canRedo() { return this.redoStack.length > 0; }
-  undo() { const a = this.undoStack.pop(); if (!a) return; this.clearEraseHighlight(); if (a.kind === 'cells') { for (const [k, s] of a.before) this.applyCellSnapshot(k, s); } else a.undo(); this.redoStack.push(a); this.onHistory?.(this.canUndo(), this.canRedo()); }
-  redo() { const a = this.redoStack.pop(); if (!a) return; this.clearEraseHighlight(); if (a.kind === 'cells') { for (const [k, s] of a.after) this.applyCellSnapshot(k, s); } else a.redo(); this.undoStack.push(a); this.onHistory?.(this.canUndo(), this.canRedo()); }
+  // An animation edit only undoes while its own clip is open: its closures write into whichever clip is loaded.
+  private animScope(): string | null { return this.editClipKey ? `${this.active.id}|${this.editClipKey}` : null; }
+  private inScope(e: HistoryEntry): boolean { return e.kind === 'cells' || !e.scope || e.scope === this.animScope(); }
+  private takeLast(stack: HistoryEntry[]): HistoryEntry | null {
+    for (let i = stack.length - 1; i >= 0; i--) if (this.inScope(stack[i])) return stack.splice(i, 1)[0];
+    return null;
+  }
+  private emitHistory() { this.onHistory?.(this.canUndo(), this.canRedo()); }
+  canUndo() { return this.undoStack.some((e) => this.inScope(e)); }
+  canRedo() { return this.redoStack.some((e) => this.inScope(e)); }
+  undo() { const a = this.takeLast(this.undoStack); if (!a) return; this.clearEraseHighlight(); if (a.kind === 'cells') { for (const [k, s] of a.before) this.applyCellSnapshot(k, s); } else a.undo(); this.redoStack.push(a); this.emitHistory(); }
+  redo() { const a = this.takeLast(this.redoStack); if (!a) return; this.clearEraseHighlight(); if (a.kind === 'cells') { for (const [k, s] of a.after) this.applyCellSnapshot(k, s); } else a.redo(); this.undoStack.push(a); this.emitHistory(); }
 
   // --- undo/redo transactions: each user action (place, erase, paint stroke, rectangle, clear) records a
   // before/after snapshot of every cell it touched; undo/redo swap the affected cells' meshes in the scene
@@ -1816,8 +1910,11 @@ export class CharacterEngine {
         } else {
           // Handles always win the pick above (they draw with depthTest off), so a press here is either
           // another survivor's body, our own, or empty space.
+          const ph = e.button === 0 && !e.shiftKey ? this.partnerHandleFromHit(e) : null;
+          if (ph && this.grabPartnerHandle(ph.bone, e)) return;
           const pick = e.button === 0 ? this.pickSceneObject(e, e.pointerType === 'touch') : null;
           if (pick?.kind === 'actor' && pick.actor !== this.active) { this.applySelection([pick]); return; } // retarget pose editing, panel stays open
+
           if (e.shiftKey) { this.orbit.enabled = false; this.marquee = { x0: e.clientX, y0: e.clientY, add: true, hit: null, moved: false, bones: true }; } // shift-drag on empty space: box-select nodes (additive)
           else if (e.button === 0) { this.editDownEmpty = { x: e.clientX, y: e.clientY }; } // candidate to clear the bone selection on release
         }
@@ -1902,7 +1999,7 @@ export class CharacterEngine {
         }
         if (this.propDown?.sel?.kind === 'actor' && (e.buttons & 1)) { // an actor never uses the sticky-surface path: its height comes from stick-to-floor
           const a = this.propDown.sel.actor, g = this.worldFromClient(this.aimClient(e));
-          if (g) { a.pos.set(g.x + this.grabOffset.x, a.pos.y, g.z + this.grabOffset.z); this.writeDragPos(a); this.applyActorTransform(a); if (a.stickToFloor) { a.root.position.y = this.floorYUnder(a); a.root.updateMatrixWorld(true); } }
+          if (g) { a.pos.set(g.x + this.grabOffset.x, a.pos.y, g.z + this.grabOffset.z); if (this.pairHolderOf(a)) this.adoptPairFromHeld(a); else this.writeDragPos(a); this.applyActorTransform(a); if (a.stickToFloor) { a.root.position.y = this.floorYUnder(a); a.root.updateMatrixWorld(true); } }
           this.onPlacementHint?.('floor');
           return;
         }
@@ -2249,17 +2346,19 @@ export class CharacterEngine {
     return this.raycaster.ray.intersectPlane(this.groundPlane, hit) ? hit : null;
   }
   // --- prop undo/redo: each prop action pushes do/undo closures onto the shared history timeline ---
-  private pushProp(undo: () => void, redo: () => void) {
-    this.undoStack.push({ kind: 'props', undo, redo });
+  private pushProp(undo: () => void, redo: () => void, scope?: string | null) {
+    const s = scope ?? undefined;
+    this.undoStack.push({ kind: 'props', undo, redo, ...(s ? { scope: s } : {}) });
     if (this.undoStack.length > CharacterEngine.HISTORY_CAP) this.undoStack.shift();
-    this.redoStack = [];
-    this.onHistory?.(this.canUndo(), this.canRedo());
+    this.redoStack = this.redoStack.filter((e) => e.kind === 'props' && e.scope !== s); // a new edit ends only its own clip's redo chain
+    this.emitHistory();
   }
+  private pushAnim(undo: () => void, redo: () => void) { this.pushProp(undo, redo, this.animScope()); }
   private captureXform(o: THREE.Object3D): Xform { return { pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone() }; }
   private applyXform(o: THREE.Object3D, x: Xform) { o.position.copy(x.pos); o.quaternion.copy(x.quat); o.scale.copy(x.scale); o.updateMatrixWorld(true); }
   private sameXform(a: Xform, b: Xform) { return a.pos.equals(b.pos) && a.quat.equals(b.quat) && a.scale.equals(b.scale); }
-  private cloneAttach(a: PropAttach | null): PropAttach | null { return a ? { kind: a.kind, boneName: a.boneName, actorId: a.actorId, targetObj: a.targetObj, offset: a.offset.clone(), charScale: a.charScale } : null; }
-  private sameAttach(a: PropAttach | null, b: PropAttach | null) { if (!a && !b) return true; if (!a || !b) return false; return a.kind === b.kind && a.boneName === b.boneName && a.actorId === b.actorId && a.targetObj === b.targetObj && a.offset.equals(b.offset); }
+  private cloneAttach(a: PropAttach | null): PropAttach | null { return a ? { kind: a.kind, boneName: a.boneName, itemName: a.itemName, actorId: a.actorId, targetObj: a.targetObj, offset: a.offset.clone(), charScale: a.charScale } : null; }
+  private sameAttach(a: PropAttach | null, b: PropAttach | null) { if (!a && !b) return true; if (!a || !b) return false; return a.kind === b.kind && a.boneName === b.boneName && a.itemName === b.itemName && a.actorId === b.actorId && a.targetObj === b.targetObj && a.offset.equals(b.offset); }
   private capturePropState(p: PlacedProp): PropState { return { kind: 'prop', xform: this.captureXform(p.obj), attach: this.cloneAttach(p.attach) }; }
   private selProps(): PlacedProp[] { return this.selection.filter((o) => o.kind === 'prop').map((o) => (o as { prop: PlacedProp }).prop); }
   private selActors(): Actor[] { return this.selection.filter((o) => o.kind === 'actor').map((o) => (o as { actor: Actor }).actor); }
@@ -2269,14 +2368,19 @@ export class CharacterEngine {
    *  from this every frame, so a drag that wrote the root would be undone immediately. */
   private objPos(o: SceneObject): THREE.Vector3 { return o.kind === 'actor' ? o.actor.pos : o.prop.obj.position; }
   private setObjPos(o: SceneObject, v: THREE.Vector3, key = false) {
-    if (o.kind === 'actor') { o.actor.pos.copy(v); if (key) this.writeDragPos(o.actor); this.applyActorTransform(o.actor); }
+    if (o.kind === 'actor') {
+      o.actor.pos.copy(v);
+      if (this.pairHolderOf(o.actor)) { if (!this.holderMovesToo()) this.adoptPairFromHeld(o.actor); }
+      else if (key) this.writeDragPos(o.actor);
+      this.applyActorTransform(o.actor);
+    }
     else { o.prop.obj.position.copy(v); if (key) this.writePropDragKey(o.prop); o.prop.obj.updateMatrixWorld(true); }
   }
   private applyActorTransform(a: Actor) { a.root.position.copy(a.pos); this.applyActorYaw(a); a.root.updateMatrixWorld(true); }
   private captureObjState(o: SceneObject): ObjState {
     if (o.kind === 'prop') return this.capturePropState(o.prop);
     const a = o.actor;
-    return { kind: 'actor', pos: a.pos.clone(), facing: a.facing, charScale: a.charScale, stick: a.stickToFloor, autoFace: a.autoFace, follow: a.follow ? { ...a.follow, offset: a.follow.offset.clone() } : null };
+    return { kind: 'actor', pos: a.pos.clone(), facing: a.facing, charScale: a.charScale, stick: a.stickToFloor, autoFace: a.autoFace, follow: a.follow ? { ...a.follow, offset: a.follow.offset.clone() } : null, ...(this.pairHolderOf(a) ? { pair: this.pairOffset()! } : {}) };
   }
   private applyObjState(o: SceneObject, st: ObjState) {
     if (o.kind === 'prop' && st.kind === 'prop') { this.applyPropState(o.prop, st); return; }
@@ -2284,6 +2388,7 @@ export class CharacterEngine {
     const a = o.actor;
     a.pos.copy(st.pos); a.facing = st.facing; a.stickToFloor = st.stick; a.autoFace = st.autoFace;
     a.follow = st.follow ? { ...st.follow, offset: st.follow.offset.clone() } : null;
+    if (st.pair && this.pairHolderOf(a)) Object.assign(this.pair!, st.pair);
     this.followOrder = null;
     if (a.charScale !== st.charScale) this.withActor(a, () => this.setCharScale(st.charScale));
     this.applyActorTransform(a);
@@ -2291,7 +2396,7 @@ export class CharacterEngine {
   }
   private sameObjState(a: ObjState, b: ObjState): boolean {
     if (a.kind === 'prop' && b.kind === 'prop') return this.sameXform(a.xform, b.xform) && this.sameAttach(a.attach, b.attach);
-    if (a.kind === 'actor' && b.kind === 'actor') return a.pos.equals(b.pos) && a.facing === b.facing && a.charScale === b.charScale && a.stick === b.stick && a.autoFace === b.autoFace && JSON.stringify(a.follow) === JSON.stringify(b.follow);
+    if (a.kind === 'actor' && b.kind === 'actor') return a.pos.equals(b.pos) && a.facing === b.facing && a.charScale === b.charScale && a.stick === b.stick && a.autoFace === b.autoFace && JSON.stringify(a.follow) === JSON.stringify(b.follow) && JSON.stringify(a.pair) === JSON.stringify(b.pair);
     return false;
   }
   private pushObjStateHistory(o: SceneObject, before: ObjState, after: ObjState) {
@@ -2321,6 +2426,7 @@ export class CharacterEngine {
   }
   actorById(id: string | undefined): Actor | null { return id ? (this.actors.find((a) => a.id === id) ?? null) : null; }
   private attachTarget(a: PropAttach): THREE.Object3D | null {
+    if (a.kind === 'held') return (this.actorById(a.actorId) ?? this.actors[0]).held.get(a.itemName || '')?.holder ?? null;
     if (a.kind !== 'bone') return a.targetObj ?? null;
     return this.boneByName(a.boneName || '', this.actorById(a.actorId) ?? this.actors[0]);
   }
@@ -2336,7 +2442,7 @@ export class CharacterEngine {
       this._followM.decompose(p.obj.position, p.obj.quaternion, p.obj.scale);
       // A bone offset is baked in the scaled rig's frame. Resizing the character moves the prop in
       // toward the body (right: it stays on the mouth/hip) but must not resize the prop itself.
-      const owner = a.kind === 'bone' ? (this.actorById(a.actorId) ?? this.actors[0]) : null;
+      const owner = a.kind !== 'prop' ? (this.actorById(a.actorId) ?? this.actors[0]) : null;
       if (owner && a.charScale !== owner.charScale) p.obj.scale.multiplyScalar(a.charScale / owner.charScale);
       p.obj.updateMatrixWorld(true);
     }
@@ -2374,19 +2480,22 @@ export class CharacterEngine {
     const a = p.attach; if (!a) return;
     const t = this.attachTarget(a); if (!t) return;
     a.offset.copy(this.offsetFrom(t, p.obj));
-    a.charScale = (a.kind === 'bone' ? this.actorById(a.actorId) : null)?.charScale ?? this.charScale;
+    a.charScale = (a.kind !== 'prop' ? this.actorById(a.actorId) : null)?.charScale ?? this.charScale;
   }
   /** Offset that reproduces the prop's current world pose relative to a target (target-local -> prop world). */
   private offsetFrom(target: THREE.Object3D, obj: THREE.Object3D): THREE.Matrix4 {
     target.updateWorldMatrix(true, false); obj.updateMatrixWorld(true);
     return new THREE.Matrix4().copy(target.matrixWorld).invert().multiply(obj.matrixWorld);
   }
-  /** What the cursor is over, in priority order: character body -> another prop -> the ground plane. */
+  /** What the cursor is over, nearest first: character body / held item / another prop, else the ground plane. */
   private pickSurface(e: { clientX: number; clientY: number }, exclude: THREE.Object3D): SurfacePick | null {
     this.setRayClient(e.clientX, e.clientY); // viewRect-aware
     const bodies: { m: THREE.SkinnedMesh; a: Actor }[] = [];
     for (const a of this.actors) if (a.visible) for (const m of a.bodyMeshes) bodies.push({ m, a });
     const targets: THREE.Object3D[] = bodies.map((b) => b.m);
+    const helds: { holder: THREE.Object3D; name: string; a: Actor }[] = [];
+    for (const a of this.actors) if (a.visible) for (const [name, h] of a.held) if (h.holder.visible) helds.push({ holder: h.holder, name, a });
+    for (const h of helds) targets.push(h.holder);
     for (const q of this.props) if (q.obj !== exclude) targets.push(q.obj);
     // With a survivor's skirt off, let the ray pass THROUGH its dress faces (fused into the body mesh)
     // to the leg behind. The test is per survivor, since only some of them wear one.
@@ -2397,6 +2506,11 @@ export class CharacterEngine {
       return true;
     });
     if (hit) {
+      const held = helds.find((h) => this.isDescendantOf(hit.object, h.holder));
+      if (held) {
+        const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize() : null;
+        return { point: hit.point.clone(), onBody: false, actor: held.a, propRoot: null, heldName: held.name, normal };
+      }
       const owner = bodies.find((b) => this.isDescendantOf(hit.object, b.m));
       const onBody = !!owner;
       let propRoot: THREE.Object3D | null = null;
@@ -2407,12 +2521,13 @@ export class CharacterEngine {
     const g = this.worldFromClient(e); // nothing solid under the cursor: fall back to the floor
     return g ? { point: g, onBody: false, actor: null, propRoot: null, normal: new THREE.Vector3(0, 1, 0) } : null;
   }
-  private pickHint(pick: SurfacePick | null): 'character' | 'prop' | 'floor' | null { return !pick ? null : pick.onBody ? 'character' : pick.propRoot ? 'prop' : 'floor'; }
+  private pickHint(pick: SurfacePick | null): 'character' | 'held' | 'prop' | 'floor' | null { return !pick ? null : pick.onBody ? 'character' : pick.heldName ? 'held' : pick.propRoot ? 'prop' : 'floor'; }
   /** Position a prop at a surface pick (optionally surface-aligned) and return the attachment it implies (or null = grounded). */
   private attachFromPick(obj: THREE.Object3D, pick: SurfacePick, align: boolean, preserveOrient = false): PropAttach | null {
     obj.position.copy(pick.point);
     if (!preserveOrient && align && pick.normal) obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pick.normal); // orient +Y to the surface (skipped when the caller already set the final orientation, e.g. a scroll-rotated placement)
-    if (!pick.onBody && !pick.propRoot) this.groundProp(obj); else obj.updateMatrixWorld(true);
+    if (!pick.onBody && !pick.propRoot && !pick.heldName) this.groundProp(obj); else obj.updateMatrixWorld(true);
+    if (pick.heldName && pick.actor) { const h = pick.actor.held.get(pick.heldName); if (h) return { kind: 'held', itemName: pick.heldName, actorId: pick.actor.id, offset: this.offsetFrom(h.holder, obj), charScale: pick.actor.charScale }; }
     if (pick.onBody && pick.actor) { const bone = (pick.mesh && pick.face ? this.boneFromFace(pick.mesh, pick.face) : null) ?? this.nearestBone(pick.point, pick.actor); if (bone) return { kind: 'bone', boneName: bone.name, actorId: pick.actor.id, offset: this.offsetFrom(bone, obj), charScale: pick.actor.charScale }; }
     if (pick.propRoot) return { kind: 'prop', targetObj: pick.propRoot, offset: this.offsetFrom(pick.propRoot, obj), charScale: this.charScale };
     return null;
@@ -2425,8 +2540,9 @@ export class CharacterEngine {
   }
   private attachLabel(a: PropAttach | null): string | null {
     if (!a) return null;
-    if (a.kind !== 'bone') return 'another prop';
+    if (a.kind === 'prop') return 'another prop';
     const who = this.actors.length > 1 ? (this.actorById(a.actorId)?.name ?? '?') + ' / ' : '';
+    if (a.kind === 'held') return `held: ${who}${a.itemName}`;
     return `bone: ${who}${a.boneName}`;
   }
   private propInfo(p: PlacedProp) { const v = p.obj.userData.vehicle as VehicleInfo | undefined; return { name: (p.obj.userData.propName as string) || 'prop', count: this.selection.length,  texXf: { ...p.uvXf }, sticky: p.sticky, align: p.align, attached: this.attachLabel(p.attach), attachments: p.attachSel ? [...p.attachSel.entries()].map(([slot, o]) => ({ slot, partName: o.partName })) : [], vehicle: v ? { key: v.key, skin: v.skin, paint: [...v.paint] } : null }; }
@@ -2674,6 +2790,8 @@ export class CharacterEngine {
     this.rigs.bodyRig()?.root.updateMatrixWorld(true); // once, so followPoseOf reads current world matrices
     const gripped = m.bones.find((n) => this.gripHolding(n));
     if (gripped && m.bones.length === 1) { this.dragBefore = null; this.regripFromHand(gripped); this.onTwist?.(null); this.onModalChange?.(null); return; } // a holding hand's rotation is the grip's
+    const pinnedEnd = m.bones.length === 1 ? CharacterEngine.CONTACT_DEFS.find((c) => c.end === m.bones[0] && this.contactHolding(c.hand)) : undefined;
+    if (pinnedEnd) { this.dragBefore = null; this.reseatContact(pinnedEnd); this.onTwist?.(null); this.onModalChange?.(null); return; }
     const pinned = (m.pins ?? []).flatMap((p) => p.chain);
     this.recordPlantAnchors(m.pins);
     for (const name of [...m.bones, ...pinned]) { const bone = this.bodyBones.get(name), base = this.followPoseOf(name) ?? this.boneBase.get(name); if (!bone || !base) continue; this.writeEdit(name, base.quat.clone().invert().multiply(bone.quaternion), bone.position.clone().sub(base.pos), !m.bones.includes(name)); }
@@ -2794,7 +2912,7 @@ export class CharacterEngine {
     const rec: PlacedProp = { id: this.nextPropId(), obj: this.pending.obj, baseScale: this.pending.baseScale, uvMeshes: this.pending.uvMeshes, uvXf: dup ? dup.uvXf : { flipU: false, flipV: false, rot: 0 }, sticky: dup ? dup.sticky : vehicle ? false : this.stickyDefault, align, attach: null };
     // dropped onto the character or another prop: auto-stick + follow, so it lands exactly where you aimed
     const pick = this.pendingPick;
-    if (pick && (pick.onBody || pick.propRoot)) { rec.attach = this.attachFromPick(rec.obj, pick, align, true); rec.sticky = true; } // preserve the placement orientation (align + any scroll rotation) instead of re-aligning
+    if (pick && (pick.onBody || pick.propRoot || pick.heldName)) { rec.attach = this.attachFromPick(rec.obj, pick, align, true); rec.sticky = true; } // preserve the placement orientation (align + any scroll rotation) instead of re-aligning
     this.props.push(rec);
     this.pushPropAdd(rec);
     if (dup?.attachSel?.size) { rec.attachSel = dup.attachSel; const sel = [...dup.attachSel.entries()]; void (async () => { for (const [slot, opt] of sel) await this.mountPropPart(rec, slot, opt); if (this.selectedProp === rec.obj) { this.rebuildOutline(); this.refreshSel(rec); } })(); } // re-mount weapon parts on the duplicate
@@ -3002,7 +3120,8 @@ export class CharacterEngine {
   removeActor(a: Actor) {
     if (!a.animal && !this.actors.some((x) => x !== a && !x.animal)) return; // a scene always keeps one survivor
     const i = this.actors.indexOf(a); if (i < 0) return;
-    for (const p of this.props) if (p.attach?.kind === 'bone' && p.attach.actorId === a.id) p.attach = null; // its attached props stay where they are
+    if (this.pair && (this.pair.holder === a.id || this.pair.held === a.id)) this.clearPair();
+    for (const p of this.props) if (p.attach && p.attach.kind !== 'prop' && p.attach.actorId === a.id) p.attach = null; // its attached props stay where they are
     for (const x of this.actors) if (x.follow?.targetId === a.id) x.follow = null;
     const line = this.pathLines.get(a.id);
     if (line) { this.scene.remove(line); line.geometry.dispose(); this.pathLines.delete(a.id); }
@@ -3066,12 +3185,14 @@ export class CharacterEngine {
     if (!this.actors.includes(a)) return;
     if (this.loadDepth > 0) { this.pendingActive = a === this.active ? null : a; return; } // a load owns the active slot until it finishes
     if (a === this.active) return;
-    const prev = this.active;
-    if (this.editMode || this.withActor(prev, () => this.previewActive())) this.withActor(prev, () => this.restoreBase());
     this.active = a;
     if (this.editMode) this.retargetEditTo(a);
-    else if (this.previewActive()) { this.buildBoneMap(); this.captureBoneBase(); this.applyBoneOverrides(); }
+    else if (this.previewActive()) {
+      if (this.bodyBones.size) this.restoreBase(); else this.buildBoneMap();
+      this.rigs.setTime(this.rigs.time()); this.captureBoneBase(); this.applyBoneOverrides();
+    }
     this.refreshRingColors();
+    this.emitHistory();
     this.onClipName?.(a.editClipName ?? '');
     this.onBoneSelect?.(a.selectedBones);
     this.onDressState?.({ worn: a.dressWorn, shown: a.dressVisibleNow() });
@@ -3089,12 +3210,15 @@ export class CharacterEngine {
   setActorLocked(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.locked = on; this.emitActors(); }
   setActorPos(id: string, x: number, y: number, z: number) {
     const a = this.actorById(id); if (!a) return;
+    if (this.pairHolderOf(a)) { a.pos.set(x, y, z); this.adoptPairFromHeld(a); this.solveScene(); this.emitActors(); return; }
     if (a.posKeys.length) { this.setPosKey(a, Math.round(this.t * this.fps), new THREE.Vector3(x, y, z)); this.solveScene(); this.emitActors(); return; }
     a.pos.set(x, y, z); this.solveScene(); this.emitActors();
   }
   setActorFacingDeg(id: string, deg: number) {
     const a = this.actorById(id); if (!a) return;
-    a.facing = -deg * Math.PI / 180; this.solveScene(); this.emitActors();
+    a.facing = -deg * Math.PI / 180;
+    if (this.pairHolderOf(a)) this.adoptPairFromHeld(a);
+    this.solveScene(); this.emitActors();
   }
   setActorStick(id: string, on: boolean) { const a = this.actorById(id); if (!a) return; a.stickToFloor = on; this.solveScene(); this.emitActors(); }
   /** Move many survivors at once (a crowd re-arrange): one solve and one notify instead of one per survivor. */
@@ -3118,6 +3242,8 @@ export class CharacterEngine {
   /** target '' clears the constraint. offset is in the TARGET's facing space, so "behind" stays behind. */
   setActorFollow(id: string, cfg: { target: string; bone: string | null; offset: [number, number, number]; lag: number } | null) {
     const a = this.actorById(id); if (!a) return;
+    const p = this.pair;
+    if (cfg?.target && p && (p.held === id || (p.holder === id && cfg.target === p.held))) this.clearPair(); // a follow would fight the pair, or loop through it
     a.follow = cfg && cfg.target ? { targetId: cfg.target, boneName: cfg.bone, offset: new THREE.Vector3(...cfg.offset), lagFrames: Math.max(0, cfg.lag) } : null;
     this.followOrder = null;
     this.solveScene(); // resolve where everyone now stands, so the panel reports it rather than last frame
@@ -3125,6 +3251,162 @@ export class CharacterEngine {
   }
   /** A flat ring under the feet. The prop outline shader has no skinning, so a hull shell on a
    *  SkinnedMesh would render in bind pose: a T-posed ghost beside the animating body. */
+  // --- grapple pair ---------------------------------------------------------------------------------
+  private pairHolderOf(a: Actor): Actor | null {
+    const p = this.pair; if (!p || a.id !== p.held) return null;
+    const h = this.actorById(p.holder);
+    return h && h !== a ? h : null;
+  }
+  private pairPartnerOf(a: Actor): Actor | null {
+    const p = this.pair; if (!p) return null;
+    const id = a.id === p.holder ? p.held : a.id === p.held ? p.holder : null;
+    const b = id ? this.actorById(id) : null;
+    return b && b !== a ? b : null;
+  }
+  private pairOffset(): PairOffset | null { const p = this.pair; return p ? { right: p.right, fwd: p.fwd, yaw: p.yaw } : null; }
+  /** Which local X sign a body's right shoulder sits on, so "right" means the survivor's own right however the rig is mirrored. */
+  private rightSign(a: Actor): number {
+    const root = a.rigs.bodyRig()?.root; if (!root) return -1;
+    const known = this.rightSide.get(root); if (known) return known;
+    const r = root.getObjectByName('Bip01_R_UpperArm'), l = root.getObjectByName('Bip01_L_UpperArm');
+    if (!r || !l) return -1;
+    a.root.updateMatrixWorld(true);
+    const inv = a.root.matrixWorld.clone().invert();
+    const x = new THREE.Vector3().setFromMatrixPosition(r.matrixWorld).applyMatrix4(inv).x - new THREE.Vector3().setFromMatrixPosition(l.matrixWorld).applyMatrix4(inv).x;
+    const s = x >= 0 ? 1 : -1;
+    this.rightSide.set(root, s);
+    return s;
+  }
+  private holderMovesToo(): boolean {
+    const id = this.pair?.holder; if (!id) return false;
+    const has = (list: { o: SceneObject }[] | null | undefined) => !!list?.some((it) => it.o.kind === 'actor' && it.o.actor.id === id);
+    return has(this.modal?.items) || has(this.dragGroup) || has(this.touchGesture?.items);
+  }
+  /** Re-derive the pair offset from where the held survivor was just put (a.pos, a.facing in world). */
+  private adoptPairFromHeld(a: Actor) {
+    const p = this.pair, h = this.pairHolderOf(a); if (!p || !h) return;
+    const hy = h.root.rotation.y, s = this.rightSign(h), T = CharacterEngine.TILES_PER_UNIT;
+    const d = a.pos.clone().sub(h.root.position).applyAxisAngle(UP_AXIS, -hy);
+    p.right = +(s * d.x * T).toFixed(4);
+    p.fwd = +(d.z * T).toFixed(4);
+    p.yaw = +normDeg(s * (a.facing + this.spin - hy) * 180 / Math.PI).toFixed(2);
+  }
+  static pairToGame(o: PairOffset): GrappleOffset {
+    const y = o.yaw * Math.PI / 180, c = Math.cos(y), s = Math.sin(y);
+    if (Math.abs(c) > 0.05) { const forward = o.fwd / c; return { forward, side: o.right - forward * s, yaw: o.yaw, exact: true }; }
+    const forward = Math.abs(s) > 1e-6 ? o.right / s : 0; // turned side-on, forward runs along the holder's right: nothing reaches ahead or behind
+    return { forward, side: 0, yaw: o.yaw, exact: Math.abs(o.fwd) < 0.01 };
+  }
+  static gameToPair(g: { forward: number; side: number; yaw: number }): PairOffset {
+    const y = g.yaw * Math.PI / 180;
+    return { right: g.forward * Math.sin(y) + g.side, fwd: g.forward * Math.cos(y), yaw: g.yaw };
+  }
+  pairState(): PairInfo | null {
+    const p = this.pair; if (!p) return null;
+    const h = this.actorById(p.holder), d = this.actorById(p.held); if (!h || !d) return null;
+    const hs = h.rigs.clip ? this.editSpanSec(h) / Math.max(1e-6, h.clipSpeed) : 0, ds = d.rigs.clip ? this.editSpanSec(d) : 0;
+    return { ...p, holderName: h.name, heldName: d.name, game: CharacterEngine.pairToGame(p), holderClip: h.editClipName, heldClip: d.editClipName, stretch: hs > 1e-6 && ds > 1e-6 ? hs / ds : null };
+  }
+  canPair(holderId: string, heldId: string): boolean {
+    const h = this.actorById(holderId), d = this.actorById(heldId);
+    return !!h && !!d && h !== d && !h.animal && !d.animal;
+  }
+  /** Link two survivors as a grapple pair. The held one keeps standing where it is: the offset is read from the current placement. */
+  setPair(holderId: string, heldId: string, offset?: PairOffset) {
+    if (!this.canPair(holderId, heldId)) return;
+    const before = this.pair ? { ...this.pair } : null;
+    const h = this.actorById(holderId)!, d = this.actorById(heldId)!;
+    if (h.follow?.targetId === d.id) h.follow = null;
+    d.follow = null;
+    this.updateSceneTransforms();
+    d.pos.copy(d.root.position); d.facing = d.root.rotation.y - this.spin;
+    this.pair = { holder: h.id, held: d.id, right: 0, fwd: 0, yaw: 0 };
+    if (offset) Object.assign(this.pair, offset); else this.adoptPairFromHeld(d);
+    this.pairChanged(before);
+  }
+  /** A saved pair, put back as it was: no undo entry, since loading a scene is not an edit. */
+  restorePair(cfg: PairCfg | null) {
+    this.pair = cfg && this.canPair(cfg.holder, cfg.held) ? { holder: cfg.holder, held: cfg.held, right: cfg.right, fwd: cfg.fwd, yaw: cfg.yaw } : null;
+    if (this.pair) { const d = this.actorById(this.pair.held)!; d.follow = null; }
+    this.followOrder = null;
+    this.solveScene();
+    if (this.editMode) this.buildPartnerOverlay();
+    this.emitActors();
+  }
+  pairConfig(): PairCfg | null { return this.pair ? { ...this.pair } : null; }
+  clearPair() {
+    const p = this.pair; if (!p) return;
+    const before = { ...p }, d = this.actorById(p.held);
+    if (d) { this.updateSceneTransforms(); d.pos.copy(d.root.position); d.facing = d.root.rotation.y - this.spin; }
+    this.pair = null;
+    this.pairChanged(before);
+  }
+  /** Swap who holds whom. Both stay put; the offset is re-read from the new holder's side. */
+  swapPair() {
+    const p = this.pair; if (!p) return;
+    this.setPair(p.held, p.holder);
+  }
+  setPairOffset(patch: Partial<PairOffset>) {
+    const p = this.pair; if (!p) return;
+    const before = { ...p };
+    if (patch.right != null && Number.isFinite(patch.right)) p.right = patch.right;
+    if (patch.fwd != null && Number.isFinite(patch.fwd)) p.fwd = patch.fwd;
+    if (patch.yaw != null && Number.isFinite(patch.yaw)) p.yaw = normDeg(patch.yaw);
+    this.pairChanged(before);
+  }
+  /** Type the game's own numbers (a GrappleOffsets record) instead of the holder-frame ones. */
+  setPairGame(patch: Partial<{ forward: number; side: number; yaw: number }>) {
+    const p = this.pair; if (!p) return;
+    const g = { ...CharacterEngine.pairToGame(p), ...patch };
+    this.setPairOffset(CharacterEngine.gameToPair(g));
+  }
+  /** Bake both halves of the pair to .x under the given AnimationSet names. An unedited half is its source clip, renamed. */
+  exportPairFiles(names: { holder: string; held: string }): { files: { role: 'holder' | 'held'; name: string; text: string; bones: number }[]; errors: string[] } {
+    const p = this.pair, files: { role: 'holder' | 'held'; name: string; text: string; bones: number }[] = [], errors: string[] = [];
+    if (!p) return { files, errors: ['no pair'] };
+    for (const role of ['holder', 'held'] as const) {
+      const a = this.actorById(p[role]), want = names[role].trim().replace(/[^A-Za-z0-9_]/g, '_');
+      if (!a) { errors.push(`the ${role} is gone`); continue; }
+      if (!want) { errors.push(`${a.name}: give the clip a name`); continue; }
+      this.withActor(a, () => {
+        if (!this.editText) { errors.push(`${a.name}: ${a.editClipName ? 'its clip is not an .x, fbx or glb' : 'no clip loaded'}`); return; }
+        this.syncCurrentToProject();
+        const baked = this.bakeEdits(want);
+        if (baked) { files.push({ role, ...baked }); return; }
+        const setName = this.editSetName();
+        files.push({ role, name: want, text: setName && setName !== want ? renameSet(this.editText, setName, want).text : this.editText, bones: 0 });
+      });
+    }
+    this.poseAllActors(); this.solveScene();
+    return { files, errors };
+  }
+  /** Extend or trim the held clip to the holder's length, so the game plays it at its own speed instead of stretched. */
+  matchHeldLength(): boolean {
+    const p = this.pair, h = p && this.actorById(p.holder), d = p && this.actorById(p.held);
+    if (!h || !d || !h.rigs.clip || !d.rigs.clip || !d.editText) return false;
+    const want = this.editSpanSec(h) / Math.max(1e-6, h.clipSpeed);
+    this.withActor(d, () => {
+      const [lo, oh] = this.origTickRange(), dur = this.rigs.duration();
+      if (dur <= 1e-6 || oh <= lo) return;
+      const end = Math.round(lo + want * (oh - lo) / dur);
+      this.setClipEnd(Math.abs(end - this.scaledEnd()) <= 1 ? null : end);
+    });
+    this.seekScene(this.t * this.fps);
+    return true;
+  }
+  private pairChanged(before: PairCfg | null) {
+    const after = this.pair ? { ...this.pair } : null;
+    this.followOrder = null;
+    for (const a of this.actors) a.finished = false;
+    this.solveScene();
+    if (this.editMode) this.buildPartnerOverlay();
+    this.emitActors();
+    this.onProjectChange?.();
+    if (JSON.stringify(before) === JSON.stringify(after)) return;
+    const land = (v: PairCfg | null) => { this.pair = v ? { ...v } : null; this.followOrder = null; this.solveScene(); if (this.editMode) this.buildPartnerOverlay(); this.emitActors(); this.onProjectChange?.(); };
+    this.pushProp(() => land(before), () => land(after));
+  }
+
   private buildActorRing(a: Actor) {
     if (a.ring) return;
     const geo = new THREE.RingGeometry(0.30, 0.345, 48);
@@ -3313,6 +3595,7 @@ export class CharacterEngine {
       uvXf: { ...p.uvXf }, sticky: p.sticky, align: p.align,
       attach: !p.attach ? null : p.attach.kind === 'bone'
         ? { kind: 'bone', boneName: p.attach.boneName ?? '', actorId: p.attach.actorId, offset: p.attach.offset.toArray() }
+        : p.attach.kind === 'held' ? { kind: 'held', itemName: p.attach.itemName ?? '', actorId: p.attach.actorId, offset: p.attach.offset.toArray() }
         : { kind: 'prop', targetId: idOf(p.attach.targetObj), offset: p.attach.offset.toArray() },
       attachments: p.attachSel ? [...p.attachSel.entries()].map(([slot, o]) => ({ slot, partName: o.partName })) : [],
       ...(p.obj.userData.vehicle ? { vehicle: { skin: (p.obj.userData.vehicle as VehicleInfo).skin, paint: [...(p.obj.userData.vehicle as VehicleInfo).paint], unit: CharacterEngine.VEHICLE_UNIT } } : {}),
@@ -3336,6 +3619,7 @@ export class CharacterEngine {
     const n = parseInt(save.id.replace(/\D/g, ''), 10); if (n > this.propSeq) this.propSeq = n; // don't reuse a loaded id
     // A v1 save has no actorId: it predates multiple survivors, so it belongs to the first one.
     if (save.attach?.kind === 'bone') { const owner = this.actorById(save.attach.actorId) ?? this.actors[0]; rec.attach = { kind: 'bone', boneName: save.attach.boneName, actorId: owner.id, offset: new THREE.Matrix4().fromArray(save.attach.offset), charScale: owner.charScale }; }
+    else if (save.attach?.kind === 'held') { const owner = this.actorById(save.attach.actorId) ?? this.actors[0]; rec.attach = { kind: 'held', itemName: save.attach.itemName, actorId: owner.id, offset: new THREE.Matrix4().fromArray(save.attach.offset), charScale: owner.charScale }; }
     else if (save.attach?.kind === 'prop') { rec.attach = { kind: 'prop', targetObj: null, offset: new THREE.Matrix4().fromArray(save.attach.offset), charScale: this.charScale }; this.pendingPropLinks.push({ rec, targetId: save.attach.targetId }); }
     return rec;
   }
@@ -3608,10 +3892,17 @@ export class CharacterEngine {
     const step = fc > 1 ? (this.scaledEnd() - lo) / (fc - 1) : Math.max(1, hi - lo); // tick interval between frames (retime-aware)
     const idx = Math.round((this.snapTick(this.currentTick()) - lo) / step);
     this.pausePlayback();
-    this.seekTick(Math.round(Math.max(lo, Math.min(hi, lo + (idx + (dir < 0 ? -1 : 1)) * step))));
+    this.seekActiveTick(Math.round(Math.max(lo, Math.min(hi, lo + (idx + (dir < 0 ? -1 : 1)) * step))));
   }
   /** Jump to the first or last frame of the clip. Pauses playback. */
-  seekClipEdge(end: boolean) { const [lo, hi] = this.clipTickRange(); this.pausePlayback(); this.seekTick(end ? hi : lo); }
+  seekClipEdge(end: boolean) { const [lo, hi] = this.clipTickRange(); this.pausePlayback(); this.seekActiveTick(end ? hi : lo); }
+  /** Put the active survivor on `tick` by moving the master playhead, so every other survivor stays in step. */
+  private seekActiveTick(tick: number) {
+    if (this.editMode) this.liveEdits.clear();
+    this.seekScene(this.sceneTimeOfTick(this.active, tick) * this.fps);
+    this.onFrame?.(this.rigs.time(), this.rigs.duration());
+  }
+
   getTime() { return this.t; }
   getDuration() { return this.sceneDuration(); }
   seekFrame(frame: number) { this.seekScene(frame); }
@@ -3958,8 +4249,9 @@ export class CharacterEngine {
     this.framesCache = null; this.active.spanSecCache = null;
     this.editClipName = clip.name;
     this.editClipKey = clip.rel || clip.name; this.currentClip = clip;
+    this.emitHistory();
     const saved = this.project.get(this.editClipKey); // restore any prior edits for this clip
-    this.lengthScale = saved?.lengthScale ?? 1; this.clipEnd = saved?.clipEnd ?? null; this.freezeAt = saved?.freezeAt ?? null;
+    this.lengthScale = saved?.lengthScale ?? 1; this.clipEnd = saved?.clipEnd ?? null; this.freezeAt = saved?.freezeAt ?? null; this.boneFreeze = new Map(saved?.boneFreeze ?? []);
     if (saved) for (const [n, k] of saved.keys) this.boneKeys.set(n, this.cloneKeys(k));
     if (saved?.grips) this.grips = this.cloneGrips(saved.grips);
     const gltf = await glbToGltf(conv ? conv.glb : r.glb);
@@ -4077,7 +4369,7 @@ export class CharacterEngine {
   private async sequenceText(it: SeqItem): Promise<string> {
     if (it.edit) return (await this.bakeClipEdit(it.clip, it.edit)).text;
     const rel = it.clip.rel || it.clip.name, e = this.project.get(rel);
-    if (e && (e.keys.size || e.lengthScale !== 1 || e.clipEnd != null || e.freezeAt != null)) {
+    if (e && (e.keys.size || e.lengthScale !== 1 || e.clipEnd != null || e.freezeAt != null || !!e.boneFreeze?.size)) {
       const r = await this.bakeAll(undefined, { only: [rel] });
       const f = r.files.find((x) => x.rel === rel); if (f) return f.text;
       if (r.errors.length) throw new Error(r.errors[0]);
@@ -4164,7 +4456,7 @@ export class CharacterEngine {
         if (this.boneBase.size) this.restoreBase();
         this.boneBase.clear(); this.propClipRel.clear(); this.poleTargets.clear();
         this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear();
-        this.editText = null; this.editClipName = 'Sequence'; this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.holdTick = null;
+        this.editText = null; this.editClipName = 'Sequence'; this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map(); this.holdTick = null;
         this.rigs.setClip({ clip, rootRotationX: 0, best: true });
         this.framesCache = null; a.spanSecCache = null;
         a.gameFramed = true; // every entry is an .x: one floor for the whole run, so height mismatches between clips stay visible
@@ -4242,7 +4534,7 @@ export class CharacterEngine {
   /** Outside edit mode, a clip that carries saved bone edits still needs its overrides applied each frame. */
   private previewActive(): boolean { return !this.editMode && this.clipHasBoneEdits(); }
   private clipHasBoneEdits(): boolean {
-    if (this.boneKeys.size > 0 || this.grips.size > 0) return true;
+    if (this.boneKeys.size > 0 || this.grips.size > 0 || this.boneFreeze.size > 0) return true;
     const name = this.editClipName ?? '';
     for (const s of this.setDeltas) if ((s.match === '*' || name.startsWith(s.match)) && s.keys.size) return true;
     return false;
@@ -4256,6 +4548,7 @@ export class CharacterEngine {
     for (const n of CharacterEngine.ROOT_NODES) if (!this.bodyBones.has(n)) { const o = root.getObjectByName(n); if (o) this.bodyBones.set(n, o as THREE.Bone); } // nor are the body root and root motion
   }
   private captureBoneBase() {
+    this.holdFrozenBones();
     this.boneBase.clear();
     this.poleTargets.clear(); // world-space pole points go stale when the pose re-bases (seek)
     for (const [name, bone] of this.bodyBones) this.boneBase.set(name, { quat: bone.quaternion.clone(), pos: bone.position.clone() });
@@ -4424,6 +4717,7 @@ export class CharacterEngine {
     this.applyPlantLocks(tick);
     this.posePropFollow(); // updates the world matrices itself (start + after posing props)
     if (this.applyGrips(tick)) this.posePropFollow(); // the gripping hand's own prop rides the re-solved hand
+    if (!this.contactDefer && this.applyContacts(tick)) this.posePropFollow();
     this.syncEditRigsToBody();
     if (!this.editActor || this.editActor === this.active) this.updateBoneHighlight(); // the overlay tracks one survivor only
   }
@@ -4489,7 +4783,7 @@ export class CharacterEngine {
     const str = (t: string) => { for (let i = 0; i < t.length; i++) mix(t.charCodeAt(i)); };
     const keys = (m: Map<string, BoneKey[]>) => { for (const [n, ks] of m) { str(n); for (const k of ks) { mix(k.tick); mix(k.rot.x); mix(k.rot.y); mix(k.rot.z); mix(k.rot.w); mix(k.pos.x); mix(k.pos.y); mix(k.pos.z); mix(k.auto ? 1 : 0); mix(k.pole ? 1 : 0); str(k.interp ?? ''); for (const c of Object.values(k.h ?? {})) { str(c.hl); str(c.hr); } } } };
     keys(this.boneKeys); for (const d of this.setDeltas) { str(d.match); keys(d.keys); }
-    str(this.editClipKey ?? ''); mix(this.clipEnd ?? -1); mix(this.freezeAt ?? -1); mix(this.lengthScale);
+    str(this.editClipKey ?? ''); mix(this.clipEnd ?? -1); mix(this.freezeAt ?? -1); for (const [n, t] of this.boneFreeze) { str(n); mix(t); } mix(this.lengthScale);
     return h;
   }
   /** Each keyed limb's hand/foot at every one of its key frames, as an offset from where the clip puts it there. */
@@ -4565,7 +4859,7 @@ export class CharacterEngine {
   }
   /** Every IK-solved limb keyed on every frame, for export only: the .x plays its keys straight, with no solver. */
   private bakedLimbs(): Map<string, BoneKey[]> {
-    const chains = [...this.lockedChains(), ...this.keyedChains(), ...this.gripChains()], acc = new Map<string, BoneKey[]>();
+    const chains = [...this.lockedChains(), ...this.keyedChains(), ...this.gripChains(), ...this.contactChains()], acc = new Map<string, BoneKey[]>();
     // In the game the prop bones hang off Bip01, not the hands, so a weapon only follows an edited hand if its own track is baked too.
     // A follow lane has no game equivalent at all, so a laned prop is always baked to where it is drawn.
     const laned = (p: string) => (this.grips.get(p)?.keys.length ?? 0) > 0;
@@ -4574,9 +4868,18 @@ export class CharacterEngine {
     const bones = [...new Set([...chains.flat(), ...props])];
     const [lo, hi] = this.clipTickRange(), back = this.samplingState(), wasPlaying = this.playing;
     const ticks = [...new Set([lo, ...this.editFramesCached().filter((t) => t > lo && t < hi), hi])];
+    const partner = this.contactChains().length ? this.pairPartnerOf(this.active) : null, partnerDone = partner?.finished ?? false;
     this.playing = false;
     for (const t of ticks) {
-      this.poseAtTick(t);
+      if (partner) { // contacts bake against the partner on the same frame, solved in the same order as playback
+        this.posePartnerAt(partner, this.sceneTimeOfTick(this.active, t));
+        const defer = this.contactDefer; this.contactDefer = true;
+        this.poseAtTick(t);
+        this.contactDefer = defer;
+        const p = this.pair!;
+        this.settlePairContacts(this.actorById(p.holder)!, this.actorById(p.held)!);
+      } else this.poseAtTick(t);
+
       for (const n of bones) {
         const b = this.bodyBones.get(n)!, base = this.boneBase.get(n); if (!base) continue;
         let arr = acc.get(n); if (!arr) { arr = []; acc.set(n, arr); }
@@ -4585,9 +4888,23 @@ export class CharacterEngine {
     }
     for (const p of props) { const arr = acc.get(p); if (arr && arr.every((k) => Math.abs(k.rot.w) > 0.999999 &&k.pos.lengthSq() < 1e-10)) acc.delete(p); } // the weapon never left its clip track
     this.playing = wasPlaying;
+    if (partner) { this.posePartnerAt(partner, this.t); partner.finished = partnerDone; }
     back();
     this.applyBoneOverrides();
     return acc;
+  }
+  /** Pose another survivor at scene time T without touching the playhead or the UI. */
+  private posePartnerAt(b: Actor, T: number) {
+    if (!b.rigs.clip) return;
+    this.withActor(b, () => {
+      const posing = !b.loadingClip && (this.editMode || this.previewActive());
+      if (posing) this.restoreBase();
+      this.applyTick(this.tickOf(b, T));
+      if (!posing) return;
+      const d = this.contactDefer; this.contactDefer = true;
+      this.captureBoneBase(); this.applyBoneOverrides();
+      this.contactDefer = d;
+    });
   }
   /** In edit mode the body is posed directly (clip + overrides), but the clothing/hair rigs each play the clip
    *  on their OWN skeleton and never see the overrides. Mirror the posed body bones onto them by name so a
@@ -4757,7 +5074,7 @@ export class CharacterEngine {
   private pushBoneHistory(before: Map<string, EditSnap>, after: Map<string, EditSnap>) {
     let changed = false;
     for (const [n, b] of before) { const a = after.get(n); if (!a || !this.keysEqual(a.keys, b.keys) || !!a.pending !== !!b.pending) { changed = true; break; } }
-    if (changed) this.pushProp(() => { this.plantAnchors.clear(); this.restoreEdits(before); }, () => { this.plantAnchors.clear(); this.restoreEdits(after); });
+    if (changed) this.pushAnim(() => { this.plantAnchors.clear(); this.restoreEdits(before); }, () => { this.plantAnchors.clear(); this.restoreEdits(after); });
   }
   /** Reset the edits on these bones to the clip pose (one undo entry). */
   resetBones(names: string[]) {
@@ -4808,12 +5125,12 @@ export class CharacterEngine {
   }
   editedBoneNames(): string[] { return [...new Set([...this.boneKeys.keys(), ...this.liveEdits.keys()])]; }
   /** The clip currently loaded/playing carries unsaved edits (bone keys, retime or trim). */
-  hasCurrentEdits(): boolean { return this.boneKeys.size > 0 || this.grips.size > 0 || this.liveEdits.size > 0 || this.lengthScale !== 1 || this.clipEnd != null || this.freezeAt != null; }
+  hasCurrentEdits(): boolean { return this.boneKeys.size > 0 || this.grips.size > 0 || this.liveEdits.size > 0 || this.lengthScale !== 1 || this.clipEnd != null || this.freezeAt != null || this.boneFreeze.size > 0; }
   /** Drop every edit for a clip so it plays vanilla again: its stored project entry, plus the live edits if it's the current clip. */
   forgetClipEdits(clip: { rel?: string; name: string }) {
     const key = clip.rel || clip.name;
     if (this.currentClip && (this.currentClip.rel || this.currentClip.name) === key) {
-      this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear(); this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null;
+      this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear(); this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map();
       this.framesCache = null; this.active.spanSecCache = null; this.holdTick = null;
       if (this.editMode) this.applyBoneOverrides();
       else if (this.boneBase.size) { this.restoreBase(); this.rigs.setTime(this.rigs.time()); } // a preview override is still on the bones and nothing else will re-pose them: put them back on the clean clip pose
@@ -4826,13 +5143,13 @@ export class CharacterEngine {
   /** Fold the current clip's live edits into the project store (so switching clips + bulk bake see them). */
   private syncCurrentToProject() {
     if (!this.editClipKey || !this.currentClip) return;
-    if (this.boneKeys.size || this.grips.size || this.lengthScale !== 1 || this.clipEnd != null || this.freezeAt != null) {
+    if (this.boneKeys.size || this.grips.size || this.lengthScale !== 1 || this.clipEnd != null || this.freezeAt != null || this.boneFreeze.size) {
       const keys = new Map<string, BoneKey[]>(); for (const [n, k] of this.boneKeys) keys.set(n, this.cloneKeys(k));
       const grips = this.cloneGrips(this.grips);
       // this runs on every read of the project too, so only a real change may move the "last edited" stamp
       const prev = this.project.get(this.editClipKey);
-      const same = !!prev && prev.lengthScale === this.lengthScale && prev.clipEnd === this.clipEnd && (prev.freezeAt ?? null) === this.freezeAt && this.sameKeys(prev.keys, keys) && this.sameGrips(prev.grips, grips);
-      this.project.set(this.editClipKey, { clip: this.currentClip, keys, lengthScale: this.lengthScale, clipEnd: this.clipEnd, ...(this.freezeAt != null ? { freezeAt: this.freezeAt } : {}), editedAt: same ? prev.editedAt : Date.now(), ...(grips.size ? { grips } : {}) });
+      const same = !!prev && prev.lengthScale === this.lengthScale && prev.clipEnd === this.clipEnd && (prev.freezeAt ?? null) === this.freezeAt && this.sameFreeze(prev.boneFreeze, this.boneFreeze) && this.sameKeys(prev.keys, keys) && this.sameGrips(prev.grips, grips);
+      this.project.set(this.editClipKey, { clip: this.currentClip, keys, lengthScale: this.lengthScale, clipEnd: this.clipEnd, ...(this.freezeAt != null ? { freezeAt: this.freezeAt } : {}), ...(this.boneFreeze.size ? { boneFreeze: new Map(this.boneFreeze) } : {}), editedAt: same ? prev.editedAt : Date.now(), ...(grips.size ? { grips } : {}) });
     }
     else this.project.delete(this.editClipKey);
   }
@@ -4847,7 +5164,7 @@ export class CharacterEngine {
   /** Every clip that currently carries edits (across the session), for the bulk-export picker. */
   editedClips(): { rel: string; name: string; bones: number; editedAt: number }[] {
     this.syncCurrentToProject();
-    return [...this.project.entries()].filter(([, v]) => v.keys.size > 0 || !!v.grips?.size || v.lengthScale !== 1 || v.clipEnd != null || v.freezeAt != null).map(([rel, v]) => ({ rel, name: v.clip.name, bones: v.keys.size, editedAt: v.editedAt })).sort((a, b) => a.name.localeCompare(b.name));
+    return [...this.project.entries()].filter(([, v]) => v.keys.size > 0 || !!v.grips?.size || v.lengthScale !== 1 || v.clipEnd != null || v.freezeAt != null || !!v.boneFreeze?.size).map(([rel, v]) => ({ rel, name: v.clip.name, bones: v.keys.size, editedAt: v.editedAt })).sort((a, b) => a.name.localeCompare(b.name));
   }
   // --- node-edit transfer: copy a few nodes' edits, paste them onto many other animations ----------
   // Every edit is an app-space DELTA off the clip's own pose, so "hands 3cm forward, rotated 10 deg"
@@ -4936,7 +5253,7 @@ export class CharacterEngine {
   private cloneEntry(e: ProjEntry | null): ProjEntry | null {
     if (!e) return null;
     const keys = new Map<string, BoneKey[]>(); for (const [n, k] of e.keys) keys.set(n, this.cloneKeys(k));
-    return { clip: e.clip, keys, lengthScale: e.lengthScale, clipEnd: e.clipEnd, freezeAt: e.freezeAt, editedAt: e.editedAt, ...(e.grips?.size ? { grips: this.cloneGrips(e.grips) } : {}), ...(e.baked ? { baked: e.baked } : {}) };
+    return { clip: e.clip, keys, lengthScale: e.lengthScale, clipEnd: e.clipEnd, freezeAt: e.freezeAt, ...(e.boneFreeze?.size ? { boneFreeze: new Map(e.boneFreeze) } : {}), editedAt: e.editedAt, ...(e.grips?.size ? { grips: this.cloneGrips(e.grips) } : {}), ...(e.baked ? { baked: e.baked } : {}) };
   }
   /** A clip's .x tick span, read once from its source bytes (no glb conversion). Null when unreadable. */
   private async tickSpanOf(c: Clip): Promise<[number, number] | null> {
@@ -4997,7 +5314,7 @@ export class CharacterEngine {
         wrote++;
       }
       if (wrote) { clips++; bones += wrote; entry.editedAt = Date.now(); }
-      else if (!entry.keys.size && entry.lengthScale === 1 && entry.clipEnd == null && entry.freezeAt == null) this.project.delete(rel);
+      else if (!entry.keys.size && entry.lengthScale === 1 && entry.clipEnd == null && entry.freezeAt == null && !entry.boneFreeze?.size) this.project.delete(rel);
     }
     if (!clips) { for (const [rel, e] of before) { if (e) this.project.set(rel, e); else this.project.delete(rel); } return { clips: 0, bones: 0, skipped, errors }; }
     if (this.editClipKey && before.has(this.editClipKey)) this.rebindCurrentFromProject(boneList);
@@ -5017,6 +5334,7 @@ export class CharacterEngine {
       if (k) this.boneKeys.set(b, this.cloneKeys(k)); else this.boneKeys.delete(b);
     }
     this.lengthScale = e?.lengthScale ?? 1; this.clipEnd = e?.clipEnd ?? null; this.freezeAt = e?.freezeAt ?? null;
+    if (!bones) this.boneFreeze = new Map(e?.boneFreeze ?? []);
     if (!bones) this.grips = e?.grips ? this.cloneGrips(e.grips) : new Map(); // a whole-entry rebind (undo, load) carries the grips; a node paste never touches them
     this.refreshCurrentPose();
   }
@@ -5041,7 +5359,7 @@ export class CharacterEngine {
     const before = new Map<string, ProjEntry | null>();
     for (const c of targets) { const rel = c.rel || c.name; if (this.project.has(rel)) { before.set(rel, this.cloneEntry(this.project.get(rel)!)); this.project.delete(rel); } }
     if (!before.size) return 0;
-    if (this.editClipKey && before.has(this.editClipKey)) { this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear(); this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.refreshCurrentPose(); }
+    if (this.editClipKey && before.has(this.editClipKey)) { this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear(); this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map(); this.refreshCurrentPose(); }
     this.lastBulk = { label: `cleared edits on ${before.size} animation${before.size === 1 ? '' : 's'}`, before };
     this.onBoneEdit?.();
     return before.size;
@@ -5104,7 +5422,7 @@ export class CharacterEngine {
     const rest = sel.filter((s) => !this.isGripLane(s.bone)), mine = sel.filter((s) => this.isGripLane(s.bone)), out: { bone: string; tick: number }[] = [];
     if (!mine.length) return { rest, out };
     const before = this.cloneGrips(this.grips), [lo, hi] = this.clipTickRange();
-    for (const d of [...CharacterEngine.GRIP_DEFS, ...CharacterEngine.FOLLOW_DEFS.map((f) => ({ hand: f.prop, lane: f.lane }))]) {
+    for (const d of [...CharacterEngine.GRIP_DEFS, ...CharacterEngine.CONTACT_DEFS, ...CharacterEngine.FOLLOW_DEFS.map((f) => ({ hand: f.prop, lane: f.lane }))]) {
       const g = this.grips.get(d.hand), ticks = new Set(mine.filter((s) => s.bone === d.lane).map((s) => s.tick)); if (!g || !ticks.size) continue;
       const picked = g.keys.filter((k) => ticks.has(k.tick)); let keep = g.keys.filter((k) => !ticks.has(k.tick));
       if ('delta' in op) {
@@ -5203,7 +5521,131 @@ export class CharacterEngine {
       this.seekTick(cur); this.onBoneEdit?.();
     };
     land(next, after);
-    this.pushProp(() => land(prev, before), () => land(next, after));
+    this.pushAnim(() => land(prev, before), () => land(next, after));
+  }
+  private freezeChildren = false;
+  freezeChildrenOn(): boolean { return this.freezeChildren; }
+  setFreezeChildren(on: boolean) { this.freezeChildren = on; }
+  /** The bones a freeze of these pose nodes holds: a hand, foot, elbow or knee node takes its whole limb. */
+  freezeTargets(nodes: string[], children = this.freezeChildren): string[] {
+    const out = new Set<string>();
+    for (const n of nodes) {
+      const h = this.activeHandles().find((x) => x.bone === n);
+      const own = h && (h.role === 'ik' || h.role === 'pole') && h.chain ? h.chain : [n];
+      for (const b of own) {
+        out.add(b);
+        if (children) this.bodyBones.get(b)?.traverse((o) => { if (this.bodyBones.get(o.name) === o) out.add(o.name); });
+      }
+    }
+    return [...out].filter((b) => this.bodyBones.has(b) && !this.isPropBone(b));
+  }
+  boneFreezeTick(bone: string): number | null { return this.boneFreeze.get(bone) ?? null; }
+  /** The clip frame number a tick sits on, as the dopesheet counts them (first frame = 1). */
+  frameOfTick(tick: number): number {
+    const [lo] = this.clipTickRange(), fc = this.clipFramesUnfiltered().length;
+    const step = fc > 1 ? (this.scaledEnd() - lo) / (fc - 1) : 0;
+    return step > 0 ? Math.round((tick - lo) / step) + 1 : 1;
+  }
+  /** Frozen bones gathered per freeze frame under their top-most frozen bone, named the way the pose nodes are. */
+  freezeGroups(): { label: string; bones: string[]; tick: number }[] {
+    const byTick = new Map<number, Set<string>>();
+    for (const [b, t] of this.boneFreeze) { if (!byTick.has(t)) byTick.set(t, new Set()); byTick.get(t)!.add(b); }
+    const limbs: [string, string[]][] = [['R arm', CharacterEngine.R_ARM], ['L arm', CharacterEngine.L_ARM], ['R leg', CharacterEngine.R_LEG], ['L leg', CharacterEngine.L_LEG]];
+    const named = new Map(this.handleList().map((h) => [h.bone, h.label]));
+    const out: { label: string; bones: string[]; tick: number }[] = [];
+    for (const [tick, set] of [...byTick].sort((a, b) => a[0] - b[0])) {
+      const topOf = (b: string) => { let top = b, o = this.bodyBones.get(b)?.parent ?? null; while (o && this.bodyBones.get(o.name) === o) { if (set.has(o.name)) top = o.name; o = o.parent; } return top; };
+      const groups = new Map<string, string[]>();
+      for (const b of set) { const t = topOf(b); if (!groups.has(t)) groups.set(t, []); groups.get(t)!.push(b); }
+      for (const [top, bones] of groups) {
+        const limb = limbs.find(([, c]) => c[0] === top && c.every((n) => set.has(n)));
+        out.push({ label: limb ? limb[0] : named.get(top) ?? top.replace(/^Bip01_?/, '').replace(/_/g, ' '), bones, tick });
+      }
+    }
+    return out;
+  }
+  /** Hold each bone's own clip motion from `tick` on (null lets it play again), so past it only its keys move it.
+   *  Like the whole-clip freeze, posed keys past the change are re-based to look exactly as posed. */
+  setBonesFrozen(names: string[], tick: number | null) {
+    const [lo] = this.clipTickRange(), se = this.scaledEnd();
+    const next = tick == null ? null : Math.max(lo, Math.min(se, this.snapTick(Math.round(tick))));
+    const bones = [...new Set(names)].filter((n) => this.bodyBones.has(n) && !this.isPropBone(n) && (this.boneFreeze.get(n) ?? null) !== next);
+    if (!bones.length) return;
+    const cur = this.currentTick(), prevMap = new Map(this.boneFreeze), nextMap = new Map(this.boneFreeze);
+    for (const n of bones) { if (next == null) nextMap.delete(n); else nextMap.set(n, next); }
+    const neutral = (k: BoneKey) => Math.abs(k.rot.w) >= 0.9999995 && k.pos.lengthSq() <= 1e-12;
+    const before = this.snapshotEdits(bones);
+    const held = new Map<string, { rot: THREE.Quaternion; pos: THREE.Vector3 }>();
+    if (next != null) for (const n of bones) { const d = this.sampleBoneDelta(n, next); if (d) held.set(n, { rot: d.rot.clone(), pos: d.pos.clone() }); }
+    const posed = new Map<string, BoneKey[]>();
+    for (const n of bones) {
+      const cut = Math.min(prevMap.get(n) ?? se, next ?? se);
+      const m = (this.boneKeys.get(n) ?? []).filter((k) => k.tick > cut && !neutral(k)); if (m.length) posed.set(n, m);
+    }
+    const ticks = [...new Set([...[...posed.values()].flat().map((k) => k.tick), ...(next != null ? [next] : [])])];
+    const bases = () => {
+      const out = new Map<number, Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>>();
+      this.atClipFrames(ticks, (t) => { const m = new Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>(); for (const n of bones) { const b = this.boneBase.get(n); if (b) m.set(n, { quat: b.quat.clone(), pos: b.pos.clone() }); } out.set(t, m); });
+      return out;
+    };
+    const from = bases();
+    this.boneFreeze = nextMap;
+    const to = bases();
+    const rebase = (n: string, t: number, d: { rot: THREE.Quaternion; pos: THREE.Vector3 }) => {
+      const a = from.get(t)?.get(n), b = to.get(t)?.get(n); if (!a || !b) return;
+      d.rot.premultiply(a.quat).premultiply(b.quat.clone().invert());
+      d.pos.add(a.pos).sub(b.pos);
+    };
+    for (const [n, ks] of posed) for (const k of ks) rebase(n, k.tick, k);
+    if (next != null) for (const [n, d] of held) {
+      rebase(n, next, d);
+      const ks = this.boneKeys.get(n) ?? [];
+      if (!ks.some((k) => k.tick > next)) continue;
+      for (const k of ks) if (k.tick > next && neutral(k)) { k.rot.copy(d.rot); k.pos.copy(d.pos); }
+      if (!ks.some((k) => k.tick === next)) this.setKey(n, next, d.rot, d.pos, true, ks.every((k) => k.auto));
+    }
+    const after = this.snapshotEdits(bones);
+    const land = (map: Map<string, number>, snap: Map<string, EditSnap>) => {
+      this.plantAnchors.clear(); this.restoreEdits(snap);
+      this.boneFreeze = new Map(map); this.holdTick = null;
+      this.seekTick(cur); this.onBoneEdit?.();
+    };
+    land(nextMap, after);
+    this.pushAnim(() => land(prevMap, before), () => land(nextMap, after));
+  }
+  private sameFreeze(a: Map<string, number> | undefined, b: Map<string, number>): boolean {
+    if ((a?.size ?? 0) !== b.size) return false;
+    for (const [n, t] of b) if (a?.get(n) !== t) return false;
+    return true;
+  }
+  private rigTimeOfTick(tick: number): number {
+    const [lo] = this.clipTickRange(), se = this.scaledEnd(), dur = this.rigs.duration();
+    const af = se > lo ? Math.max(0, Math.min(1, (Math.min(tick, this.holdFrom()) - lo) / (se - lo))) : 0;
+    return Math.min(af * dur, dur * (1 - 1e-6));
+  }
+  /** Every bone's clean clip pose at `tick`, cached: a freeze reads the same frame on every redraw. */
+  private frozenPoseAt(tick: number): Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }> {
+    const a = this.active, sig = `${this.editClipKey}|${this.lengthScale}|${this.freezeAt}`;
+    if (a.freezePoseSig !== sig || a.freezePoseClip !== this.rigs.clip) { a.freezePoses.clear(); a.freezePoseSig = sig; a.freezePoseClip = this.rigs.clip; }
+    let m = a.freezePoses.get(tick);
+    if (!m) {
+      const sec = this.rigs.time();
+      this.rigs.setTime(this.rigTimeOfTick(tick));
+      m = new Map();
+      for (const [n, b] of this.bodyBones) m.set(n, { quat: b.quaternion.clone(), pos: b.position.clone() });
+      this.rigs.setTime(sec);
+      a.freezePoses.set(tick, m);
+    }
+    return m;
+  }
+  /** Past its freeze frame a frozen bone goes back on the clip pose of that frame, before the base is read. */
+  private holdFrozenBones() {
+    if (!this.boneFreeze.size || !this.rigs.clip) return;
+    const tick = this.currentTick();
+    const due = [...this.boneFreeze].filter(([n, t]) => tick > t && this.bodyBones.has(n));
+    if (!due.length) return;
+    const poses = due.map(([n, t]) => [n, this.frozenPoseAt(t).get(n)] as const); // sampled first: a sample re-times the rig, which would undo holds already placed
+    for (const [n, p] of poses) { if (!p) continue; const b = this.bodyBones.get(n)!; b.quaternion.copy(p.quat); b.position.copy(p.pos); }
   }
   setClipEnd(tick: number | null) {
     if (tick == null) this.clipEnd = null;
@@ -5219,18 +5661,20 @@ export class CharacterEngine {
     this.lengthScale = ns; // set first so snapTick uses the new frame grid
     this.holdTick = null; this.framesCache = null; this.active.spanSecCache = null; // the range changed - re-derive the playhead + frame grid
     if (ratio !== 1) for (const g of this.grips.values()) { for (const k of g.keys) k.tick = this.snapTick(Math.round(lo + (k.tick - lo) * ratio)); const seen = new Set<number>(); g.keys = g.keys.filter((k) => !seen.has(k.tick) && seen.add(k.tick)).sort((a, b) => a.tick - b.tick); }
+    if (ratio !== 1) for (const [n, t] of this.boneFreeze) this.boneFreeze.set(n, this.snapTick(Math.round(lo + (t - lo) * ratio)));
     if (ratio !== 1) { for (const list of this.boneKeys.values()) { for (const k of list) { k.tick = this.snapTick(Math.round(lo + (k.tick - lo) * ratio)); scaleHandleTime(k, ratio); } const seen = new Set<number>(); const dedup = list.filter((k) => !seen.has(k.tick) && seen.add(k.tick)); list.length = 0; list.push(...dedup.sort((a, b) => a.tick - b.tick)); } }
     if (this.editMode) this.applyBoneOverrides();
     this.onBoneEdit?.();
   }
   /** Dopesheet state: clip tick range, frames, current tick, ticks-per-second, auto-key, and a keyframe track per edited bone. */
-  keyframeTimeline(): { range: [number, number]; frames: number[]; frameCount: number; tick: number; tps: number; autoKey: boolean; lengthScale: number; clipEnd: number | null; freezeAt: number | null; scaledEnd: number; tracks: { bone: string; keys: number[]; autoKeys: number[]; grip?: { hand: string; label: string; on: number[] } }[] } {
+  keyframeTimeline(): { range: [number, number]; frames: number[]; frameCount: number; tick: number; tps: number; autoKey: boolean; lengthScale: number; clipEnd: number | null; freezeAt: number | null; boneFreeze: { label: string; bones: string[]; tick: number }[]; scaledEnd: number; tracks: { bone: string; keys: number[]; autoKeys: number[]; grip?: { hand: string; label: string; on: number[]; contact?: boolean } }[] } {
     const tps = this.editText ? this.xInfo().tps : 0;
     // keys = the visible layer (directly-posed bones, shown in the dopesheet); autoKeys = hidden pin keys (still moved/deleted with the frame, never shown)
-    const tracks: { bone: string; keys: number[]; autoKeys: number[]; grip?: { hand: string; label: string; on: number[] } }[] = [...this.boneKeys.entries()].map(([bone, keys]) => ({ bone, keys: keys.filter((k) => !k.auto).map((k) => k.tick), autoKeys: keys.filter((k) => k.auto).map((k) => k.tick) })).filter((t) => t.keys.length || t.autoKeys.length).sort((a, b) => a.bone.localeCompare(b.bone));
+    const tracks: { bone: string; keys: number[]; autoKeys: number[]; grip?: { hand: string; label: string; on: number[]; contact?: boolean } }[] = [...this.boneKeys.entries()].map(([bone, keys]) => ({ bone, keys: keys.filter((k) => !k.auto).map((k) => k.tick), autoKeys: keys.filter((k) => k.auto).map((k) => k.tick) })).filter((t) => t.keys.length || t.autoKeys.length).sort((a, b) => a.bone.localeCompare(b.bone));
     for (const d of CharacterEngine.GRIP_DEFS) { const g = this.grips.get(d.hand); if (g?.keys.length) tracks.unshift({ bone: d.lane, keys: g.keys.map((k) => k.tick), autoKeys: [], grip: { hand: d.hand, label: d.label, on: g.keys.filter((k) => k.w >= 0.5).map((k) => k.tick) } }); }
     for (const d of CharacterEngine.FOLLOW_DEFS) { const g = this.grips.get(d.prop); if (g?.keys.length) tracks.unshift({ bone: d.lane, keys: g.keys.map((k) => k.tick), autoKeys: [], grip: { hand: d.prop, label: d.label, on: g.keys.filter((k) => k.w >= 0.5).map((k) => k.tick) } }); }
-    return { range: this.clipTickRange(), frames: this.clipFrames(), frameCount: this.clipFramesUnfiltered().length, tick: this.currentTick(), tps, autoKey: this.autoKey, lengthScale: this.lengthScale, clipEnd: this.clipEnd, freezeAt: this.freezeAt, scaledEnd: this.scaledEnd(), tracks };
+    for (const d of CharacterEngine.CONTACT_DEFS) { const g = this.grips.get(d.hand); if (g?.keys.length) tracks.unshift({ bone: d.lane, keys: g.keys.map((k) => k.tick), autoKeys: [], grip: { hand: d.hand, label: d.label, on: g.keys.filter((k) => k.w >= 0.5).map((k) => k.tick), contact: true } }); }
+    return { range: this.clipTickRange(), frames: this.clipFrames(), frameCount: this.clipFramesUnfiltered().length, tick: this.currentTick(), tps, autoKey: this.autoKey, lengthScale: this.lengthScale, clipEnd: this.clipEnd, freezeAt: this.freezeAt, boneFreeze: this.freezeGroups(), scaledEnd: this.scaledEnd(), tracks };
   }
   /** Trim (dir<0) or extend (dir>0) the clip end by one frame. */
   nudgeClipEnd(dir: number) {
@@ -5559,9 +6003,10 @@ export class CharacterEngine {
     for (const bone of this.editedBoneNames()) { const kl = this.effectiveKeyList(bone, tick); if (kl.length) perClip.set(bone, kl); }
     for (const [n, ks] of this.bakedLimbs()) perClip.set(n, ks);
     const merged = this.mergedKeysForClip(this.editClipName ?? '', perClip);
-    if (!merged.size && this.lengthScale === 1 && this.clipEnd == null && this.freezeAt == null) return null; // nothing to bake
+    if (!merged.size && this.lengthScale === 1 && this.clipEnd == null && this.freezeAt == null && !this.boneFreeze.size) return null; // nothing to bake
     let baseText = this.lengthScale !== 1 ? scaleSetTicks(this.editText, this.lengthScale, setName).text : this.editText; // retime the vanilla first
     if (this.freezeAt != null) baseText = holdSetFrom(baseText, this.freezeAt, setName).text;
+    if (this.boneFreeze.size) baseText = holdBonesFrom(baseText, this.boneFreeze, setName).text;
     if (this.clipEnd != null) baseText = trimSetEnd(baseText, this.clipEnd, setName).text; // trim/extend BEFORE editing: keys are only inserted inside the set's own range
     const r = this.applyEditsToText(baseText, merged, setName);
     let text = r.text;
@@ -5575,7 +6020,7 @@ export class CharacterEngine {
    *  scene-wide reusable animations, while the live project is deliberately per-survivor; keeping
    *  this path side-effect free lets the export picker expose both without borrowing another
    *  survivor's edit state. */
-  async bakeClipEdit(clip: Clip, data: { lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; baked?: Record<string, SerKey[]> }, saveAs?: string): Promise<{ name: string; text: string; bones: number }> {
+  async bakeClipEdit(clip: Clip, data: { lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; baked?: Record<string, SerKey[]> }, saveAs?: string): Promise<{ name: string; text: string; bones: number }> {
     if (!isEditableClipFormat(clip.format)) throw new Error(`${clip.name}: not an .x, fbx or glb clip`);
     let text0 = await this.sourceXText(clip);
     if (!text0) throw new Error(`${clip.name}: could not read it as an .x clip`);
@@ -5583,6 +6028,7 @@ export class CharacterEngine {
     const lengthScale = data.lengthScale ?? 1;
     if (lengthScale !== 1) text0 = scaleSetTicks(text0, lengthScale, setName).text;
     if (data.freezeAt != null) text0 = holdSetFrom(text0, data.freezeAt, setName).text;
+    if (data.boneFreeze) text0 = holdBonesFrom(text0, Object.entries(data.boneFreeze), setName).text;
     if (data.clipEnd != null) text0 = trimSetEnd(text0, data.clipEnd, setName).text;
     const keys = this.desBones(data.bones as Record<string, SerKey[]>);
     if (data.baked) for (const [n, ks] of this.desBones(data.baked)) keys.set(n, ks);
@@ -5603,8 +6049,8 @@ export class CharacterEngine {
     this.syncCurrentToProject();
     const { prefix = '', suffix = '' } = opts;
     const only = opts.only ? new Set(opts.only) : null;
-    const toBake = new Map<string, { clip: Clip; keys: Map<string, BoneKey[]>; lengthScale: number; clipEnd: number | null; freezeAt?: number | null }>();
-    for (const [rel, entry] of this.project) if (entry.keys.size || entry.lengthScale !== 1 || entry.clipEnd != null || entry.freezeAt != null) toBake.set(rel, entry);
+    const toBake = new Map<string, { clip: Clip; keys: Map<string, BoneKey[]>; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; boneFreeze?: Map<string, number> }>();
+    for (const [rel, entry] of this.project) if (entry.keys.size || entry.lengthScale !== 1 || entry.clipEnd != null || entry.freezeAt != null || !!entry.boneFreeze?.size) toBake.set(rel, entry);
     if (available && this.setDeltas.length) for (const c of available) { const rel = c.rel || c.name; if (!toBake.has(rel) && this.mergedKeysForClip(c.name, new Map()).size) toBake.set(rel, { clip: c, keys: new Map(), lengthScale: 1, clipEnd: null }); } // set-wide-only clips
     if (only) for (const rel of [...toBake.keys()]) if (!only.has(rel)) toBake.delete(rel);
     const files: { rel: string; name: string; text: string; bones: number }[] = [], errors: string[] = [];
@@ -5616,6 +6062,7 @@ export class CharacterEngine {
         const m = /AnimationSet\s+(\S+)\s*\{/.exec(text0), setName = m ? m[1] : null;
         if (entry.lengthScale !== 1) text0 = scaleSetTicks(text0, entry.lengthScale, setName).text; // retime this clip
         if (entry.freezeAt != null) text0 = holdSetFrom(text0, entry.freezeAt, setName).text;
+        if (entry.boneFreeze?.size) text0 = holdBonesFrom(text0, entry.boneFreeze, setName).text;
         if (entry.clipEnd != null) text0 = trimSetEnd(text0, entry.clipEnd, setName).text;
         const baked = rel === this.editClipKey ? live : (entry as ProjEntry).baked, keys = new Map(entry.keys);
         if (baked) for (const [n, ks] of baked) keys.set(n, ks);
@@ -5675,27 +6122,27 @@ export class CharacterEngine {
     this.syncCurrentToProject();
     return {
       version: 1,
-      clips: [...this.project.entries()].map(([rel, v]) => ({ rel, name: v.clip.name, format: v.clip.format, id: v.clip.id, lengthScale: v.lengthScale, clipEnd: v.clipEnd, ...(v.freezeAt != null ? { freezeAt: v.freezeAt } : {}), editedAt: v.editedAt, bones: this.serBones(v.keys), ...(v.baked ? { baked: this.serBones(v.baked) } : {}), ...(v.grips?.size ? { grips: this.serGrips(v.grips) } : {}) })),
+      clips: [...this.project.entries()].map(([rel, v]) => ({ rel, name: v.clip.name, format: v.clip.format, id: v.clip.id, lengthScale: v.lengthScale, clipEnd: v.clipEnd, ...(v.freezeAt != null ? { freezeAt: v.freezeAt } : {}), ...(v.boneFreeze?.size ? { boneFreeze: Object.fromEntries(v.boneFreeze) } : {}), editedAt: v.editedAt, bones: this.serBones(v.keys), ...(v.baked ? { baked: this.serBones(v.baked) } : {}), ...(v.grips?.size ? { grips: this.serGrips(v.grips) } : {}) })),
       setDeltas: this.setDeltas.map((s) => ({ match: s.match, bones: this.serBones(s.keys) })),
       worklist: this.worklistDoc,
     };
   }
   /** The current clip's edit as a saveable "pose" (bone keyframes + retime + trim), or null if empty. */
-  exportClipEdit(evenUnedited = false): { clip: string; rel?: string; format?: string; id?: string; lo: number; hi: number; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; bones: Record<string, SerKey[]>; baked?: Record<string, SerKey[]>; grips?: SerGrip[] } | null {
+  exportClipEdit(evenUnedited = false): { clip: string; rel?: string; format?: string; id?: string; lo: number; hi: number; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; bones: Record<string, SerKey[]>; baked?: Record<string, SerKey[]>; grips?: SerGrip[] } | null {
     const names = this.editedBoneNames();
-    if (!evenUnedited && !names.length && !this.grips.size && this.lengthScale === 1 && this.clipEnd == null && this.freezeAt == null) return null;
+    if (!evenUnedited && !names.length && !this.grips.size && this.lengthScale === 1 && this.clipEnd == null && this.freezeAt == null && !this.boneFreeze.size) return null;
     const tick = this.currentTick(), keys = new Map<string, BoneKey[]>();
     for (const n of names) { const kl = this.effectiveKeyList(n, tick); if (kl.length) keys.set(n, kl); }
     const [lo, hi] = this.origTickRange(); // clip's tick span, so a preview can map playback time back onto the edit keys
     const baked = this.bakedLimbs();
-    return { clip: this.editClipName ?? '', rel: this.currentClip?.rel, format: this.currentClip?.format, id: this.currentClip?.id, lo, hi, lengthScale: this.lengthScale, clipEnd: this.clipEnd, ...(this.freezeAt != null ? { freezeAt: this.freezeAt } : {}), bones: this.serBones(keys), ...(baked.size ? { baked: this.serBones(baked) } : {}), ...(this.grips.size ? { grips: this.serGrips(this.grips) } : {}) };
+    return { clip: this.editClipName ?? '', rel: this.currentClip?.rel, format: this.currentClip?.format, id: this.currentClip?.id, lo, hi, lengthScale: this.lengthScale, clipEnd: this.clipEnd, ...(this.freezeAt != null ? { freezeAt: this.freezeAt } : {}), ...(this.boneFreeze.size ? { boneFreeze: Object.fromEntries(this.boneFreeze) } : {}), bones: this.serBones(keys), ...(baked.size ? { baked: this.serBones(baked) } : {}), ...(this.grips.size ? { grips: this.serGrips(this.grips) } : {}) };
   }
   /** Apply a saved pose onto the current clip, replacing its edits. */
-  applyClipEdit(data: { lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; grips?: SerGrip[] }) {
+  applyClipEdit(data: { lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; grips?: SerGrip[] }) {
     this.boneKeys.clear(); this.liveEdits.clear();
     for (const [n, k] of this.desBones(data.bones as Record<string, SerKey[]>)) this.boneKeys.set(n, k);
     this.grips = this.desGrips(data.grips);
-    this.lengthScale = data.lengthScale ?? 1; this.clipEnd = data.clipEnd ?? null; this.freezeAt = data.freezeAt ?? null;
+    this.lengthScale = data.lengthScale ?? 1; this.clipEnd = data.clipEnd ?? null; this.freezeAt = data.freezeAt ?? null; this.boneFreeze = new Map(Object.entries(data.boneFreeze ?? {}));
     this.refreshCurrentPose();
     this.onBoneEdit?.();
   }
@@ -5708,12 +6155,12 @@ export class CharacterEngine {
     for (const c of data.clips) if (!before.has(c.rel)) before.set(c.rel, null); // so undo drops the ones this load adds
     const prevSet = this.setDeltas, prevWork = this.worklistDoc;
     this.project.clear();
-    for (const c of data.clips) this.project.set(c.rel, { clip: { id: c.id ?? c.rel, name: c.name, format: c.format, rel: c.rel }, keys: this.desBones(c.bones), lengthScale: c.lengthScale ?? 1, clipEnd: c.clipEnd ?? null, ...(c.freezeAt != null ? { freezeAt: c.freezeAt } : {}), editedAt: c.editedAt ?? Date.now(), ...(c.baked ? { baked: this.desBones(c.baked) } : {}), ...(c.grips?.length ? { grips: this.desGrips(c.grips) } : {}) });
+    for (const c of data.clips) this.project.set(c.rel, { clip: { id: c.id ?? c.rel, name: c.name, format: c.format, rel: c.rel }, keys: this.desBones(c.bones), lengthScale: c.lengthScale ?? 1, clipEnd: c.clipEnd ?? null, ...(c.freezeAt != null ? { freezeAt: c.freezeAt } : {}), ...(c.boneFreeze && Object.keys(c.boneFreeze).length ? { boneFreeze: new Map(Object.entries(c.boneFreeze)) } : {}), editedAt: c.editedAt ?? Date.now(), ...(c.baked ? { baked: this.desBones(c.baked) } : {}), ...(c.grips?.length ? { grips: this.desGrips(c.grips) } : {}) });
     this.setDeltas = (data.setDeltas ?? []).map((s) => ({ match: s.match || '*', keys: this.desBones(s.bones) }));
     this.loadWorklist(data.worklist ?? null);
     this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear();
-    this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null;
-    if (this.editClipKey) { const saved = this.project.get(this.editClipKey); if (saved) { this.lengthScale = saved.lengthScale; this.clipEnd = saved.clipEnd; this.freezeAt = saved.freezeAt ?? null; for (const [n, k] of saved.keys) this.boneKeys.set(n, this.cloneKeys(k)); if (saved.grips) this.grips = this.cloneGrips(saved.grips); } }
+    this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map();
+    if (this.editClipKey) { const saved = this.project.get(this.editClipKey); if (saved) { this.lengthScale = saved.lengthScale; this.clipEnd = saved.clipEnd; this.freezeAt = saved.freezeAt ?? null; this.boneFreeze = new Map(saved.boneFreeze ?? []); for (const [n, k] of saved.keys) this.boneKeys.set(n, this.cloneKeys(k)); if (saved.grips) this.grips = this.cloneGrips(saved.grips); } }
     this.refreshCurrentPose();
     this.lastBulk = { label: `loaded a project over ${before.size} animation${before.size === 1 ? '' : 's'}`, before, setDeltas: prevSet, worklist: prevWork };
     this.onBoneEdit?.();
@@ -5912,33 +6359,34 @@ export class CharacterEngine {
   private gripBlend = 3;                     // frames the Grip / Release buttons ease over
   private gripHere = false;                  // adjustments re-key only the playhead frame, instead of the whole hold
   private gripDef(name: string) { return CharacterEngine.GRIP_DEFS.find((d) => d.hand === name || d.lane === name) ?? null; }
-  isGripLane(name: string): boolean { return CharacterEngine.GRIP_DEFS.some((d) => d.lane === name) || CharacterEngine.FOLLOW_DEFS.some((d) => d.lane === name); }
+  isGripLane(name: string): boolean { return CharacterEngine.GRIP_DEFS.some((d) => d.lane === name) || CharacterEngine.FOLLOW_DEFS.some((d) => d.lane === name) || CharacterEngine.CONTACT_DEFS.some((d) => d.lane === name); }
   private static readonly FOLLOW_DEFS: { prop: string; hand: string; lane: string; label: string }[] = CharacterEngine.PROP_HAND.map(([prop, hand]) => ({ prop, hand, lane: `Follow_${prop.replace(/^Bip01_/, '')}`, label: `${prop.replace(/^Bip01_/, '')} follows ${hand.includes('_R_') ? 'R' : 'L'} hand` }));
   private followDef(name: string) { return CharacterEngine.FOLLOW_DEFS.find((d) => d.prop === name || d.lane === name) ?? null; }
   private cloneGrips(m: Map<string, GripTrack>): Map<string, GripTrack> {
     const out = new Map<string, GripTrack>();
-    for (const [h, g] of m) out.set(h, { follow: { ...g.follow }, keys: g.keys.map((k) => ({ tick: k.tick, w: k.w, pos: k.pos.clone(), rot: k.rot.clone(), ...(k.fz ? { fz: true as const } : {}), ...(k.st ? { st: true as const } : {}), ...(k.wp && k.wq ? { wp: k.wp.clone(), wq: k.wq.clone() } : {}) })) });
+    for (const [h, g] of m) out.set(h, { follow: { ...g.follow }, ...(g.target ? { target: g.target } : {}), keys: g.keys.map((k) => ({ tick: k.tick, w: k.w, pos: k.pos.clone(), rot: k.rot.clone(), ...(k.fz ? { fz: true as const } : {}), ...(k.st ? { st: true as const } : {}), ...(k.wp && k.wq ? { wp: k.wp.clone(), wq: k.wq.clone() } : {}) })) });
     return out;
   }
   private sameGrips(a: Map<string, GripTrack> | undefined, b: Map<string, GripTrack> | undefined): boolean {
     const x = a ?? new Map<string, GripTrack>(), y = b ?? new Map<string, GripTrack>();
     if (x.size !== y.size) return false;
     for (const [h, g] of x) {
-      const o = y.get(h); if (!o || o.keys.length !== g.keys.length) return false;
+      const o = y.get(h); if (!o || o.keys.length !== g.keys.length || o.target !== g.target) return false;
       if (o.follow.x !== g.follow.x || o.follow.y !== g.follow.y || o.follow.z !== g.follow.z || o.follow.rot !== g.follow.rot) return false;
       for (let i = 0; i < g.keys.length; i++) { const p = g.keys[i], q = o.keys[i]; if (p.tick !== q.tick || p.w !== q.w || !p.pos.equals(q.pos) || !p.rot.equals(q.rot) || !!p.fz !== !!q.fz || !!p.st !== !!q.st || !!p.wp !== !!q.wp || (p.wp && !p.wp.equals(q.wp!)) || (p.wq && !p.wq.equals(q.wq!))) return false; }
     }
     return true;
   }
   private serGrips(m: Map<string, GripTrack>): SerGrip[] {
-    return [...m].map(([hand, g]) => ({ hand, f: [+g.follow.x, +g.follow.y, +g.follow.z, +g.follow.rot], keys: g.keys.map((k) => ({ t: k.tick, w: k.w, p: [k.pos.x, k.pos.y, k.pos.z], q: [k.rot.w, k.rot.x, k.rot.y, k.rot.z], ...(k.fz ? { fz: 1 as const } : {}), ...(k.st ? { st: 1 as const } : {}), ...(k.wp && k.wq ? { wp: [k.wp.x, k.wp.y, k.wp.z] as [number, number, number], wq: [k.wq.w, k.wq.x, k.wq.y, k.wq.z] as [number, number, number, number] } : {}) })) }));
+    return [...m].map(([hand, g]) => ({ hand, f: [+g.follow.x, +g.follow.y, +g.follow.z, +g.follow.rot], ...(g.target ? { tg: g.target } : {}), keys: g.keys.map((k) => ({ t: k.tick, w: k.w, p: [k.pos.x, k.pos.y, k.pos.z], q: [k.rot.w, k.rot.x, k.rot.y, k.rot.z], ...(k.fz ? { fz: 1 as const } : {}), ...(k.st ? { st: 1 as const } : {}), ...(k.wp && k.wq ? { wp: [k.wp.x, k.wp.y, k.wp.z] as [number, number, number], wq: [k.wq.w, k.wq.x, k.wq.y, k.wq.z] as [number, number, number, number] } : {}) })) }));
   }
   private desGrips(s?: SerGrip[]): Map<string, GripTrack> {
     const m = new Map<string, GripTrack>();
     for (const g of s ?? []) {
-      if ((!this.gripDef(g.hand) && !this.followDef(g.hand)) || !g.keys?.length) continue;
+      const contact = CharacterEngine.CONTACT_DEFS.some((d) => d.hand === g.hand);
+      if ((!this.gripDef(g.hand) && !this.followDef(g.hand) && !(contact && g.tg)) || !g.keys?.length) continue;
       const f = g.f ?? [1, 1, 1, 1];
-      m.set(g.hand, { follow: { x: !!f[0], y: !!f[1], z: !!f[2], rot: !!f[3] }, keys: g.keys.map((k) => ({ tick: k.t, w: k.w, pos: new THREE.Vector3(k.p[0], k.p[1], k.p[2]), rot: new THREE.Quaternion(k.q[1], k.q[2], k.q[3], k.q[0]), ...(k.fz ? { fz: true as const } : {}), ...(k.st ? { st: true as const } : {}), ...(k.wp && k.wq ? { wp: new THREE.Vector3(k.wp[0], k.wp[1], k.wp[2]), wq: new THREE.Quaternion(k.wq[1], k.wq[2], k.wq[3], k.wq[0]) } : {}) })).sort((a, b) => a.tick - b.tick) });
+      m.set(g.hand, { follow: { x: !!f[0], y: !!f[1], z: !!f[2], rot: !!f[3] }, ...(contact ? { target: g.tg } : {}), keys: g.keys.map((k) => ({ tick: k.t, w: k.w, pos: new THREE.Vector3(k.p[0], k.p[1], k.p[2]), rot: new THREE.Quaternion(k.q[1], k.q[2], k.q[3], k.q[0]), ...(k.fz ? { fz: true as const } : {}), ...(k.st ? { st: true as const } : {}), ...(k.wp && k.wq ? { wp: new THREE.Vector3(k.wp[0], k.wp[1], k.wp[2]), wq: new THREE.Quaternion(k.wq[1], k.wq[2], k.wq[3], k.wq[0]) } : {}) })).sort((a, b) => a.tick - b.tick) });
     }
     return m;
   }
@@ -6006,6 +6454,7 @@ export class CharacterEngine {
     if (d && (d.mode === 'ik' || d.mode === 'pole') && d.chain) s.add(d.chain[2]);
     for (const sec of d?.secs ?? []) if ((sec.role === 'ik' || sec.role === 'pole') && sec.chain) s.add(sec.chain[2]);
     if (this.boneModal?.mode === 'rotate') for (const def of CharacterEngine.GRIP_DEFS) if (this.boneModal.bones.some((b) => def.chain.includes(b))) s.add(def.hand);
+    if (this.boneModal?.mode === 'rotate') for (const def of CharacterEngine.CONTACT_DEFS) if (this.boneModal.bones.some((b) => def.chain.includes(b))) s.add(def.end);
     return s;
   }
   /** Mid-drag: keep every gripping hand on its item as the rest of the body moves, instead of catching up on release. */
@@ -6083,7 +6532,7 @@ export class CharacterEngine {
   }
   private pushGripHistory(before: Map<string, GripTrack>) {
     const after = this.cloneGrips(this.grips);
-    if (!this.sameGrips(before, after)) this.pushProp(() => this.restoreGrips(before), () => this.restoreGrips(after));
+    if (!this.sameGrips(before, after)) this.pushAnim(() => this.restoreGrips(before), () => this.restoreGrips(after));
   }
   gripBatch(on: boolean) {
     if (on) { if (!this.gripBatchBefore) this.gripBatchBefore = this.cloneGrips(this.grips); return; }
@@ -6162,7 +6611,7 @@ export class CharacterEngine {
     const after = this.cloneGrips(this.grips), afterKeys = this.snapshotEdits(chain);
     if (this.editMode) this.applyBoneOverrides();
     this.onBoneEdit?.();
-    this.pushProp(() => { this.grips = this.cloneGrips(before); this.restoreEdits(beforeKeys); }, () => { this.grips = this.cloneGrips(after); this.restoreEdits(afterKeys); });
+    this.pushAnim(() => { this.grips = this.cloneGrips(before); this.restoreEdits(beforeKeys); }, () => { this.grips = this.cloneGrips(after); this.restoreEdits(afterKeys); });
     return true;
   }
   removeGrip(hand: string) {
@@ -6266,6 +6715,182 @@ export class CharacterEngine {
     this.dragBefore = null;
   }
 
+  // --- contacts: a hand or foot pinned to a bone of the pair partner, keyed on and off like a grip ---
+  private static readonly CONTACT_DEFS: { hand: string; lane: string; end: string; chain: string[]; label: string }[] = [
+    { hand: 'Contact_L_Hand', lane: 'Contact_L_Hand', end: 'Bip01_L_Hand', chain: CharacterEngine.L_ARM, label: 'L hand contact' },
+    { hand: 'Contact_R_Hand', lane: 'Contact_R_Hand', end: 'Bip01_R_Hand', chain: CharacterEngine.R_ARM, label: 'R hand contact' },
+    { hand: 'Contact_L_Foot', lane: 'Contact_L_Foot', end: 'Bip01_L_Foot', chain: CharacterEngine.L_LEG, label: 'L foot contact' },
+    { hand: 'Contact_R_Foot', lane: 'Contact_R_Foot', end: 'Bip01_R_Foot', chain: CharacterEngine.R_LEG, label: 'R foot contact' },
+  ];
+  private static readonly ALL_FOLLOW: GripFollow = { x: true, y: true, z: true, rot: true };
+  private static readonly CONTACT_SKIP = /^Bip01$|Prop\d|Dummy|Translation_Data|BackPack|^Body|Dress|Skirt|Finger|Nub/i; // helper bones and fingers never anchor a contact
+  private contactDef(name: string) { return CharacterEngine.CONTACT_DEFS.find((d) => d.hand === name || d.end === name || d.lane === name) ?? null; }
+  /** Which contact a pose node belongs to (a hand, elbow, foot or knee), or null. */
+  contactFor(bone: string | null): string | null { return bone ? CharacterEngine.CONTACT_DEFS.find((d) => d.chain.includes(bone))?.hand ?? null : null; }
+  private hasContacts(a: Actor): boolean {
+    for (const d of CharacterEngine.CONTACT_DEFS) { const g = a.grips.get(d.hand); if (g?.target && g.keys.some((k) => k.w > 1e-4)) return true; }
+    return false;
+  }
+  private contactChains(): string[][] {
+    if (!this.pairPartnerOf(this.active)) return [];
+    return CharacterEngine.CONTACT_DEFS.filter((d) => { const g = this.grips.get(d.hand); return !!g?.target && g.keys.some((k) => k.w > 1e-4) && d.chain.every((n) => this.bodyBones.has(n)); }).map((d) => d.chain);
+  }
+  /** Both skeletons' world matrices current, so a contact reads where the partner's bone is drawn now. */
+  private contactReady(b: Actor): boolean {
+    if (!b.rigs.bodyRig()) return false;
+    if (!b.bodyBones.size) this.withActor(b, () => this.buildBoneMap());
+    b.root.updateMatrixWorld(true);
+    this.active.root.updateMatrixWorld(true);
+    return true;
+  }
+  private contactWorld(b: Actor, target: string, pos: THREE.Vector3, rot: THREE.Quaternion): { T: THREE.Vector3; Q: THREE.Quaternion } | null {
+    const tb = b.bodyBones.get(target); if (!tb) return null;
+    const T = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3();
+    tb.matrixWorld.clone().multiply(new THREE.Matrix4().compose(pos, rot, new THREE.Vector3(1, 1, 1))).decompose(T, Q, S);
+    return { T, Q };
+  }
+  /** The limb end's current transform in the partner bone's frame. */
+  private contactRelOf(def: { end: string }, b: Actor, target: string): { pos: THREE.Vector3; rot: THREE.Quaternion } | null {
+    const tb = b.bodyBones.get(target), eb = this.bodyBones.get(def.end); if (!tb || !eb) return null;
+    const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), s = new THREE.Vector3();
+    tb.matrixWorld.clone().invert().multiply(eb.matrixWorld).decompose(pos, rot, s);
+    return { pos, rot };
+  }
+  private applyContacts(tick: number): boolean {
+    if (this.limbSampling || !this.grips.size) return false;
+    const b = this.pairPartnerOf(this.active); if (!b) return false;
+    const user = this.gripsHeldByUser();
+    let any = false, ready = false;
+    for (const def of CharacterEngine.CONTACT_DEFS) {
+      const g = this.grips.get(def.hand); if (!g?.target || user.has(def.end) || !def.chain.every((n) => this.bodyBones.has(n))) continue;
+      const s = this.sampleGrip(g, tick); if (!s || s.w < 1e-4) continue;
+      if (!ready) { if (!this.contactReady(b)) return false; ready = true; }
+      const t = this.contactWorld(b, g.target, s.pos, s.rot); if (!t) continue;
+      this.solveGripArm(def, CharacterEngine.ALL_FOLLOW, t.T, t.Q, Math.min(1, s.w));
+      any = true;
+    }
+    return any;
+  }
+  private contactEndPoint(def: { end: string }): THREE.Vector3 {
+    return def.end.endsWith('_Hand') ? this.palmWorld(def.end) : this.bodyBones.get(def.end)!.getWorldPosition(new THREE.Vector3());
+  }
+  /** Partner bones a contact can hold, nearest segment first from where the limb is now. */
+  private contactCandidates(def: { end: string }, b: Actor): { bone: string; d: number }[] {
+    if (!this.bodyBones.has(def.end) || !this.contactReady(b)) return [];
+    const P = this.contactEndPoint(def), seg = new THREE.Line3(), q = new THREE.Vector3(), out: { bone: string; d: number }[] = [];
+    for (const [name, bone] of b.bodyBones) {
+      if (CharacterEngine.CONTACT_SKIP.test(name) || !(bone as THREE.Bone).isBone) continue;
+      const a = bone.getWorldPosition(new THREE.Vector3());
+      const child = bone.children.find((c) => (c as THREE.Bone).isBone && !CharacterEngine.CONTACT_SKIP.test(c.name));
+      seg.set(a, child ? child.getWorldPosition(new THREE.Vector3()) : a.clone());
+      seg.closestPointToPoint(P, true, q);
+      out.push({ bone: name, d: q.distanceTo(P) });
+    }
+    return out.sort((x, y) => x.d - y.d);
+  }
+  private static boneLabel(name: string): string { return name.replace(/^Bip01_?/, '').replace(/_/g, ' ') || 'root'; }
+  private contactHolding(name: string): boolean {
+    const def = this.contactDef(name), g = def && this.grips.get(def.hand);
+    return !!g?.target && (this.sampleGrip(g, this.snapTick(this.currentTick()))?.w ?? 0) >= 0.5;
+  }
+  contactState(name: string): { label: string; partner: string | null; target: string | null; targetLabel: string | null; options: { bone: string; label: string; cm: number }[]; has: boolean; w: number; holding: boolean; onKey: boolean; keys: number; short: number } | null {
+    const def = this.contactDef(name); if (!def || !this.bodyBones.has(def.end)) return null;
+    const b = this.pairPartnerOf(this.active);
+    const g = this.grips.get(def.hand), tick = this.snapTick(this.currentTick()), s = g ? this.sampleGrip(g, tick) : null;
+    const options = b ? this.contactCandidates(def, b).slice(0, 12).map((o) => ({ bone: o.bone, label: CharacterEngine.boneLabel(o.bone), cm: Math.round(o.d * 100) })) : [];
+    let short = 0; // the limb at full stretch still misses the contact by this much
+    if (b && g?.target && s && s.w >= 0.999 && this.contactReady(b)) {
+      const t = this.contactWorld(b, g.target, s.pos, s.rot);
+      if (t) short = this.bodyBones.get(def.end)!.getWorldPosition(new THREE.Vector3()).distanceTo(t.T);
+    }
+    return { label: def.label, partner: b?.name ?? null, target: g?.target ?? null, targetLabel: g?.target ? CharacterEngine.boneLabel(g.target) : null, options, has: !!g, w: s?.w ?? 0, holding: (s?.w ?? 0) >= 0.5, onKey: !!g?.keys.some((k) => k.tick === tick), keys: g?.keys.length ?? 0, short };
+  }
+  /** Pin the limb to a partner bone from the playhead on, where it is now, easing in over the blend frames.
+   *  A limb holds one partner bone per clip: pinning to another bone moves the whole contact over to it. */
+  contactOn(name: string, target?: string): boolean {
+    const def = this.contactDef(name), b = this.pairPartnerOf(this.active); if (!def || !b || this.contactHolding(def.hand)) return false;
+    this.rigs.bodyRig()?.root.updateMatrixWorld(true);
+    const g0 = this.grips.get(def.hand), tgt = target ?? g0?.target ?? this.contactCandidates(def, b)[0]?.bone; if (!tgt) return false;
+    const cur = this.contactRelOf(def, b, tgt); if (!cur) return false;
+    const before = this.cloneGrips(this.grips), tick = this.snapTick(this.currentTick()), [lo] = this.clipTickRange();
+    let g = g0;
+    if (!g) { g = { follow: { ...CharacterEngine.ALL_FOLLOW }, keys: [], target: tgt }; this.grips.set(def.hand, g); }
+    else if (g.target !== tgt) { g.target = tgt; for (const k of g.keys) { k.pos.copy(cur.pos); k.rot.copy(cur.rot); } }
+    const lead = this.snapTick(tick - this.gripBlend * this.frameStepTicks());
+    if (lead > lo && lead < tick && !g.keys.some((k) => k.tick > lead && k.tick < tick)) this.putGripKey(g, lead, 0, cur.pos, cur.rot);
+    this.putGripKey(g, tick, 1, cur.pos, cur.rot);
+    this.afterGripEdit(before);
+    return true;
+  }
+  /** Let go at the playhead, easing out over the blend frames before it; the limb is keyed where the contact left it. */
+  contactOff(name: string): boolean {
+    const def = this.contactDef(name), g = def && this.grips.get(def.hand); if (!def || !g) return false;
+    const tick = this.snapTick(this.currentTick()), s = this.sampleGrip(g, tick); if (!s || s.w < 0.5) return false;
+    const before = this.cloneGrips(this.grips);
+    const chain = def.chain.filter((n) => this.bodyBones.has(n) && this.boneBase.has(n)), beforeKeys = this.snapshotEdits(chain);
+    const hold = this.gripHold(g, tick), leadKey = hold.length ? g.keys[g.keys.indexOf(hold[0]) - 1] : undefined;
+    const lead = leadKey && leadKey.w < 0.5 ? leadKey.tick : null;
+    const id = () => ({ rot: new THREE.Quaternion(), pos: new THREE.Vector3() });
+    const reach = lead == null ? [] : chain.filter((n) => !(this.boneKeys.get(n) ?? []).some((k) => k.tick >= lead && k.tick <= tick)).map((n) => ({ n, d: this.sampleBoneDelta(n, lead) ?? id() }));
+    if (this.editMode) this.applyBoneOverrides();
+    const held = chain.map((n) => { const bone = this.bodyBones.get(n)!, base = this.boneBase.get(n)!; return { n, rot: base.quat.clone().invert().multiply(bone.quaternion), pos: bone.position.clone().sub(base.pos) }; });
+    const lag = this.snapTick(tick - this.gripBlend * this.frameStepTicks());
+    if (lag < tick && !g.keys.some((k) => k.tick > lag && k.tick < tick)) { const h = this.sampleGrip(g, lag)!; this.putGripKey(g, lag, Math.max(0.5, h.w), s.pos, s.rot); }
+    this.putGripKey(g, tick, 0, s.pos, s.rot);
+    for (const r of reach) this.setKey(r.n, lead!, r.d.rot, r.d.pos, true);
+    for (const h of held) { this.liveEdits.delete(h.n); this.setKey(h.n, tick, h.rot, h.pos, true); }
+    const after = this.cloneGrips(this.grips), afterKeys = this.snapshotEdits(chain);
+    if (this.editMode) this.applyBoneOverrides();
+    this.onBoneEdit?.();
+    this.pushAnim(() => { this.grips = this.cloneGrips(before); this.restoreEdits(beforeKeys); }, () => { this.grips = this.cloneGrips(after); this.restoreEdits(afterKeys); });
+    return true;
+  }
+  /** Move the contact to another partner bone, keeping the limb where it is now on every key. */
+  setContactTarget(name: string, bone: string): boolean {
+    const def = this.contactDef(name), g = def && this.grips.get(def.hand), b = this.pairPartnerOf(this.active);
+    if (!def || !g || !b || g.target === bone || !this.contactReady(b)) return false;
+    this.rigs.bodyRig()?.root.updateMatrixWorld(true);
+    const cur = this.contactRelOf(def, b, bone); if (!cur) return false;
+    const before = this.cloneGrips(this.grips);
+    g.target = bone;
+    for (const k of g.keys) { k.pos.copy(cur.pos); k.rot.copy(cur.rot); }
+    this.afterGripEdit(before);
+    return true;
+  }
+  pairPartnerName(): string | null { return this.pairPartnerOf(this.active)?.name ?? null; }
+  /** The partner's keyframes on the scene ruler, so the active survivor's timing can be lined up against them. */
+  pairPartnerLane(): { id: string; label: string; frames: number[]; start: number; len: number } | null {
+    const b = this.pairPartnerOf(this.active); if (!b || !b.rigs.clip) return null;
+    const s = this.playSpan(b), [lo, hi] = this.withActor(b, () => this.clipTickRange());
+    const ticks = new Set<number>();
+    for (const ks of b.boneKeys.values()) for (const k of ks) if (!k.auto) ticks.add(k.tick);
+    for (const g of b.grips.values()) for (const k of g.keys) ticks.add(k.tick);
+    const toF = (t: number) => (s.start + ((t - lo) / Math.max(1e-6, hi - lo)) * s.len) * this.fps;
+    return { id: b.id, label: b.name, frames: [...ticks].sort((x, y) => x - y).map(toF), start: s.start * this.fps, len: s.len * this.fps };
+  }
+
+  removeContact(name: string) {
+    const def = this.contactDef(name); if (!def || !this.grips.has(def.hand)) return;
+    const before = this.cloneGrips(this.grips);
+    this.grips.delete(def.hand);
+    this.afterGripEdit(before);
+  }
+  /** Re-seat the held spot where the limb is right now: every key of the hold, or the playhead's when gripHere is on. */
+  private reseatContact(def: { hand: string; end: string }): boolean {
+    const g = this.grips.get(def.hand), b = this.pairPartnerOf(this.active); if (!g?.target || !b || !this.contactReady(b)) return false;
+    const cur = this.contactRelOf(def, b, g.target), tick = this.snapTick(this.currentTick()), s = this.sampleGrip(g, tick); if (!cur || !s || s.w < 0.5) return false;
+    const before = this.cloneGrips(this.grips);
+    if (this.gripHere) this.putGripKey(g, tick, g.keys.find((k) => k.tick === tick)?.w ?? Math.max(0.5, s.w), cur.pos, cur.rot);
+    else for (const k of this.gripHold(g, tick)) { k.pos.copy(cur.pos); k.rot.copy(cur.rot); }
+    this.afterGripEdit(before);
+    return true;
+  }
+  /** Contacts whose limb the drag just placed: they take the new spot instead of pulling the limb back. */
+  private draggedContacts(d: { chain?: string[]; secs?: { chain?: string[] }[] }): { hand: string; end: string }[] {
+    const ends = new Set([d.chain?.[2], ...(d.secs ?? []).map((s) => s.chain?.[2])].filter((n): n is string => !!n));
+    return CharacterEngine.CONTACT_DEFS.filter((c) => ends.has(c.end) && this.contactHolding(c.hand));
+  }
+
   // --- dress / skirt bones + mesh --------------------------------------------------------------
   // The base body model carries a skirt-shaped sub-mesh weighted to the dress bones. The game hides it
   // unless a skirt/dress is worn; the studio would otherwise render it always, leaving a phantom surface
@@ -6354,6 +6979,7 @@ export class CharacterEngine {
   private gripGuide: THREE.Line | null = null; // the held item's long axis, drawn while a gripping hand is selected
   private setupOverlay(on: boolean) {
     if (!on) {
+      this.dropPartnerOverlay();
       if (this.gripGuide) { this.scene.remove(this.gripGuide); this.gripGuide.geometry.dispose(); (this.gripGuide.material as THREE.Material).dispose(); this.gripGuide = null; }
       if (this.boneOverlay) { this.scene.remove(this.boneOverlay); this.boneOverlay.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); this.boneOverlay = null; }
       return;
@@ -6363,6 +6989,7 @@ export class CharacterEngine {
       gl.renderOrder = 999; gl.frustumCulled = false; gl.visible = false;
       this.scene.add(gl); this.gripGuide = gl;
     }
+    if (!this.partnerOverlay) this.buildPartnerOverlay();
     if (this.boneOverlay) return;
     const g = new THREE.Group();
     const geo = new THREE.SphereGeometry(0.019, 14, 12);
@@ -6387,10 +7014,11 @@ export class CharacterEngine {
       m.position.copy(wp);
       if (m.userData.flat) m.quaternion.setFromAxisAngle(UP_AXIS, Math.atan2(fwd.x, fwd.z)); // lies on the floor, arrow along the way the survivor faces
       const isPrimary = name === primary, isSel = sel.has(name), isHover = name === this.hoverBone, bs = m.userData.baseScale as number, mat = m.material as THREE.MeshBasicMaterial;
-      mat.color.setHex(isSel ? 0xffcc33 : isHover ? 0x66d9ff : this.grips.has(name) && this.gripHolding(name) ? 0x2ee6c8 : (m.userData.base as number)); // transient select/hover highlight, else the node's role colour; a hand holding the other hand's item reads teal
+      mat.color.setHex(isSel ? 0xffcc33 : isHover ? 0x66d9ff : this.grips.has(name) && this.gripHolding(name) ? 0x2ee6c8 : this.contactHolding(name) ? 0xff9f43 : (m.userData.base as number)); // transient select/hover highlight, else the node's role colour; a hand holding the other hand's item reads teal, a contact orange
       mat.opacity = isSel || isHover ? this.nodeStyle.selectedOpacity : this.nodeStyle.opacity; // rest vs select/hover opacity (both configurable)
       m.scale.setScalar(bs * this.charScale * this.nodeStyle.scale * (isPrimary ? 1.5 : isSel ? 1.3 : isHover ? 1.3 : 1)); // every selected node glows; the primary (drag anchor) is the biggest
     }
+    this.updatePartnerOverlay();
     const gl = this.gripGuide; if (!gl) return;
     const hand = this.gripHandFor(primary ?? null), def = hand ? this.gripDef(hand) : null, ax = def && this.grips.has(def.hand) ? this.gripAxisWorld(def) : null;
     gl.visible = !!ax;
@@ -6420,7 +7048,59 @@ export class CharacterEngine {
   }
   setHoverFromPointer(e: { clientX: number; clientY: number } | null) {
     const n = e ? this.handleFromHit(e)?.bone ?? null : null;
-    if (n !== this.hoverBone) { this.hoverBone = n; this.updateBoneHighlight(); this.renderer.domElement.style.cursor = this.editMode && n ? 'grab' : ''; }
+    const pn = e && !n ? this.partnerHandleFromHit(e)?.bone ?? null : null;
+    if (n !== this.hoverBone || pn !== this.partnerHover) { this.hoverBone = n; this.partnerHover = pn; this.updateBoneHighlight(); this.renderer.domElement.style.cursor = this.editMode && n ? 'grab' : this.editMode && pn ? 'pointer' : ''; }
+  }
+  // --- the pair partner's nodes: faint, and a press on one switches pose editing to the partner and grabs that node ---
+  private dropPartnerOverlay() {
+    const g = this.partnerOverlay; if (!g) return;
+    this.scene.remove(g);
+    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+    this.partnerOverlay = null; this.partnerOverlayOf = null; this.partnerHover = null;
+  }
+  private buildPartnerOverlay() {
+    this.dropPartnerOverlay();
+    const b = this.editMode ? this.pairPartnerOf(this.active) : null; if (!b || !b.editText || b.animal || !b.visible) return;
+    const hs = this.withActor(b, () => { if (!this.bodyBones.size) this.buildBoneMap(); return this.activeHandles().filter((h) => h.bone !== 'Translation_Data' && this.bodyBones.has(h.bone)); });
+    const g = new THREE.Group(), geo = new THREE.SphereGeometry(0.019, 10, 8);
+    for (const h of hs) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xaab3c5, depthTest: false, transparent: true, opacity: 0.38 }));
+      m.renderOrder = 999; m.frustumCulled = false;
+      m.userData = { bone: h.bone, role: h.role, chain: h.chain, baseScale: /Finger/.test(h.bone) ? 0.3 : h.role === 'pole' ? 0.5 : 0.75 };
+      g.add(m);
+    }
+    this.scene.add(g); this.partnerOverlay = g; this.partnerOverlayOf = b;
+    this.updatePartnerOverlay();
+  }
+  private updatePartnerOverlay() {
+    const g = this.partnerOverlay, b = this.partnerOverlayOf; if (!g || !b) return;
+    const wp = new THREE.Vector3();
+    this.withActor(b, () => {
+      for (const m of g.children as THREE.Mesh[]) {
+        const name = m.userData.bone as string, bone = this.bodyBones.get(name); if (!bone) continue;
+        if (m.userData.role === 'aim') wp.copy(this.aimHandlePos(bone)); else bone.getWorldPosition(wp);
+        m.position.copy(wp);
+        const hover = name === this.partnerHover, mat = m.material as THREE.MeshBasicMaterial;
+        mat.color.setHex(hover ? 0x66d9ff : 0xaab3c5); mat.opacity = hover ? 0.85 : 0.38;
+        m.scale.setScalar((m.userData.baseScale as number) * this.charScale * this.nodeStyle.scale * (hover ? 1.3 : 1));
+      }
+    });
+  }
+  private partnerHandleFromHit(e: { clientX: number; clientY: number }): { bone: string } | null {
+    const g = this.partnerOverlay; if (!g) return null;
+    this.setRayClient(e.clientX, e.clientY);
+    const hit = this.raycaster.intersectObjects(g.children, false)[0];
+    return hit ? { bone: hit.object.userData.bone as string } : null;
+  }
+  /** Switch pose editing to the partner and start dragging the node that was pressed, in one press. */
+  private grabPartnerHandle(bone: string, e: { clientX: number; clientY: number; shiftKey: boolean }): boolean {
+    const b = this.partnerOverlayOf; if (!b) return false;
+    this.applySelection([{ kind: 'actor', actor: b }]);
+    if (this.active !== b || !this.editMode) return true; // a load holds the switch: selecting is all this press does
+    this.selectBone(bone);
+    const h = this.activeHandles().find((x) => x.bone === bone);
+    if (h && this.bodyBones.has(bone)) { this.startDrag(h, e); this.renderer.domElement.style.cursor = 'grabbing'; }
+    return true;
   }
 
   // --- grab + drag posing: aim a bone's child-direction at a world target, drift-free per frame ---
@@ -6830,6 +7510,7 @@ export class CharacterEngine {
       const rot = base.quat.clone().invert().multiply(bone.quaternion), pos = bone.position.clone().sub(base.pos);
       this.writeEdit(name, rot, pos, pinBones.has(name), knee !== undefined && d.chain!.includes(name) ? knee : undefined); // driven bone -> visible key; pinned limbs -> hidden layer
     }
+    for (const c of this.draggedContacts(d)) this.reseatContact(c);
     this.drag = null; // clear BEFORE re-posing (deltas are already measured): otherwise posePropFollow skips the just-grabbed prop and it is left at its raw root-relative main-loop pose instead of the hand-follow pose (the "hops on release, fixes on scrub" bug)
     this.applyBoneOverrides();
     this.onBoneEdit?.();

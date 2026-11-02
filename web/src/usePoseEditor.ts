@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { nativeBridge } from './platform/native-fs';
 import type { CharacterEngine, SerGrip } from './render/character-engine';
 
-export type PoseData = { clip: string; rel?: string; format?: string; id?: string; lo?: number; hi?: number; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; grips?: SerGrip[]; saved?: number; thumb?: string }; // a saved animation-edit (rel/format/id + lo/hi let the poses browser auto-play the edited clip)
+export type PoseData = { clip: string; rel?: string; format?: string; id?: string; lo?: number; hi?: number; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; grips?: SerGrip[]; saved?: number; thumb?: string }; // a saved animation-edit (rel/format/id + lo/hi let the poses browser auto-play the edited clip)
 
 type UsePoseEditorArgs = {
   engineRef: React.RefObject<CharacterEngine | null>;
