@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
 import { SLOTS, BAG_REPLACEMENT, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
-import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem } from './render/character-engine';
+import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem, type PhysicsSummary } from './render/character-engine';
 import { SequencePanel, SEQ_STORE, sigOf, type SeqEntry } from './SequencePanel';
 import { parseCrowdFile, layoutCrowd, pickPoses, pickPosesFor, pickOutfit, rng, seedOf, DEFAULT_LAYOUT, type CrowdLayout, type CrowdEntry, type CrowdSlot, type PoseChoice, type Garment } from './crowd/crowd';
 import { PosePickerModal } from './crowd/PosePicker';
@@ -382,6 +382,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [equipOpen, setEquipOpen] = useState(false);
   const [sceneOpen, setSceneOpen] = useState(false); // the scene/lighting menu over the display view
   const [camOpen, setCamOpen] = useState(false);
+  const [physicsOn, setPhysicsOn] = useState(false);
+  const [physics, setPhysics] = useState<PhysicsSummary | null>(null);
   const [camViews, setCamViews] = useState<SavedView[]>([]);
   const [focusPicking, setFocusPicking] = useState(false);
   const [camTick, setCamTick] = useState(0); // the camera moved: drives the autosave, well behind the per-frame store
@@ -925,6 +927,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       clearTimeout(camTimer.current); camTimer.current = window.setTimeout(() => setCamTick((t) => t + 1), 400);
     };
     eng.onViewfinder = setViewfinder; // studio letterbox rect (CSS px)
+    eng.onPhysics = (s) => { setPhysics(s); setBoneTick((t) => t + 1); };
     eng.onHistory = (u, r) => { setCanUndo(u); setCanRedo(r); setSceneTick((t) => t + 1); }; // every tile/prop commit, undo and redo passes here
     eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) setDrawerOpen(false); else setInspectorOpen(true); setSceneOpen(false); setEquipOpen(false); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
     eng.onActors = (list, id) => { setActors(list); setActiveId(id); };
@@ -2797,6 +2800,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: `1px solid ${editState.active ? 'var(--accent)' : 'var(--line)'}`, background: editState.active ? 'var(--accent)' : 'var(--panel)', color: editState.active ? '#fff' : 'var(--text)' }}>Pose</button>
             )}
             {!isMobile && (
+              <button title="Centre of mass, spin and supports" aria-label="Physics view" aria-pressed={physicsOn}
+                onClick={() => { const n = !physicsOn; setPhysicsOn(n); engineRef.current?.setPhysicsView(n); }}
+                style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: `1px solid ${physicsOn ? 'var(--accent)' : 'var(--line)'}`, background: physicsOn ? 'var(--accent)' : 'var(--panel)', color: physicsOn ? '#fff' : 'var(--text)' }}>Physics</button>
+            )}
+            {!isMobile && (
               <button title="Survivors in the scene" aria-label="Model panel"
                 onClick={() => { setModelOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); }}
                 style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: modelOpen ? 'var(--accent)' : 'var(--panel)', color: modelOpen ? '#fff' : 'var(--text)' }}>
@@ -3114,6 +3122,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             return (
               <Dopesheet
                 engine={eng}
+                physics={physicsOn ? physics : null}
                 events={gwJob && gwCurrent && gwMarkers.length ? {
                   label: 'Events',
                   items: gwCurrentEvents.map((e) => ({ label: eventLabel(e, gwMarkers, gwItems), title: `${eventLabel(e, gwMarkers, gwItems)} at ${Math.round(e.timePc * 100)}% of the clip`, timePc: e.timePc })),

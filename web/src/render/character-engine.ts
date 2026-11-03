@@ -19,9 +19,15 @@ import { orbitToAngles, anglesToOrbit, aimFrom, fovForLens, lensForFov, fovHoriz
 import { pack as packBody, unpack as unpackBody, isDefault as isDefaultBody, type BodyRig } from '../body/plz-body';
 import type { Worklist, WorklistItem, WorklistStatus } from '../anim-worklist';
 import type { KeyCurve, Interp, EaseDir, HandleType, FKey } from '../anim-edit/fcurve';
+import { analyse, type Analysis, type FrameKind, type PhysFrame } from '../physics/analysis';
+import { massOf, type Pose } from '../physics/body-model';
+import type { V3 as PhysV3 } from '../physics/vec';
+import { PhysicsOverlay } from './physics-overlay';
 import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, copyCurve, curvesEqual, scaleHandleTime, legacySceneCurve, setChannelValue, moveHandle, setHandleType, setInterp, setEasing, BONE_CHANNELS, SCENE_CHANNELS, CAM_CHANNELS, type Chan, type CamVals } from '../anim-edit/keycurves';
 
 export interface Ctx { resolver: unknown; converter: unknown; }
+/** The active survivor's support intervals on its clip's tick timeline. */
+export type PhysicsSummary = { mass: number; intervals: { kind: FrameKind; from: number; to: number; accErr: number; lDrift: number }[] };
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 const normDeg = (d: number) => { const r = (((d + 180) % 360) + 360) % 360 - 180; return r === -180 ? 180 : r; };
 const ROOT_MOTION_COLOR = 0xb6ff3b;
@@ -449,6 +455,12 @@ export class CharacterEngine {
   private rightSide = new WeakMap<THREE.Object3D, number>(); // per body rig: which local X sign its right shoulder sits on
   private static readonly TILES_PER_UNIT = 1.5;     // the game's model-to-world scale, as PLZGrappleIK and PLZGrappleEdit use it
   private pathLines = new Map<string, THREE.Line>(); // viewport preview of each actor's key path
+  private physicsOn = false;
+  private physics: { actor: Actor; sig: string; ticks: number[]; res: Analysis; overlay: PhysicsOverlay } | null = null;
+  private physicsTried = '';
+  private physicsDue = 0;
+  private editGen = 0;
+  onPhysics?: (s: PhysicsSummary | null) => void;
   private showPaths = true;
   private shadowOn = true;
   onViewfinder?: (rect: { left: number; top: number; width: number; height: number } | null) => void;
@@ -531,6 +543,7 @@ export class CharacterEngine {
       this.updateStickyProps(); // sticky props follow their bone/prop target after the pose is updated
       if (this.outline.length) this.updateOutline(); // keep the selection rim glued to the (posed) prop
       if (this.editMode) this.updateBoneHighlight(); // keep the hover/selected markers glued to the (posed) bones
+      if (this.physicsOn) this.tickPhysics();
       this.drawFrame();
       if (this.onShot) this.emitShot();
     };
@@ -1116,6 +1129,18 @@ export class CharacterEngine {
     this.raycaster.far = Infinity;
     return hit ? hit.point.y : 0;
   }
+  /** The highest surface under a world point that `a` itself does not carry, from just above it. */
+  private surfaceUnder(a: Actor, p: THREE.Vector3, above: number): number | null {
+    this.raycaster.set(new THREE.Vector3(p.x, p.y + above, p.z), DOWN_AXIS);
+    this.raycaster.far = above * 4;
+    const targets: THREE.Object3D[] = [];
+    for (const o of this.props) if (!(o.attach && o.attach.kind !== 'prop' && o.attach.actorId === a.id)) targets.push(o.obj);
+    targets.push(this.tileGroup);
+    if (this.floorMesh) targets.push(this.floorMesh);
+    const hit = this.raycaster.intersectObjects(targets, true)[0];
+    this.raycaster.far = Infinity;
+    return hit ? hit.point.y : null;
+  }
   /** The one place scene state is resolved. Called from the live loop and from renderFrame(), so an
    *  exported frame re-follows and re-sticks exactly like the live one. */
   private solveScene() { this.updateSceneTransforms(); this.updatePropKeys(); this.updateStickyProps(); this.updateCameraKeys(); }
@@ -1553,6 +1578,7 @@ export class CharacterEngine {
     const labelsOn = this.nameLabels; this.nameLabels = false; // names would widen the measured silhouette
     for (const a of this.actors) if (a.label) a.label.visible = false;
     this.grid.visible = false; for (const a of this.actors) if (a.shadow) a.shadow.visible = false;
+    const physV = this.physics?.overlay.group.visible ?? false; if (this.physics) this.physics.overlay.group.visible = false;
     if (this.floorMesh) this.floorMesh.visible = false;
     const aspect = cam.aspect || 1, fovV = cam.fov * Math.PI / 180;
     const right = new THREE.Vector3(), up = new THREE.Vector3(), tmp = new THREE.Vector3();
@@ -1595,6 +1621,7 @@ export class CharacterEngine {
     for (const a of hidOthers) a.root.visible = true;
     this.nameLabels = labelsOn;
     this.grid.visible = gV; for (const a of this.actors) if (a.shadow) a.shadow.visible = sV; if (this.floorMesh) this.floorMesh.visible = fV;
+    if (this.physics) this.physics.overlay.group.visible = physV;
     this.drawFrame();
   }
 
@@ -1610,6 +1637,7 @@ export class CharacterEngine {
   beginExport(w: number, h: number): () => void {
     const prev = { vw: this.vw, vh: this.vh, rect: this.viewRect, aspect: this.perspCam.aspect, pr: this.renderer.getPixelRatio(), playing: this.playing, turntable: this.turntable, t: this.t, spin: this.spin };
     this.paused = true;
+    const physV = this.physics?.overlay.group.visible ?? false; if (this.physics) this.physics.overlay.group.visible = false;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
     this.vw = w; this.vh = h; this.viewRect = null;
@@ -1625,6 +1653,7 @@ export class CharacterEngine {
       this.playing = prev.playing; this.turntable = prev.turntable;
       this.t = prev.t; this.spin = prev.spin;
       this.paused = false; this.exportQuality = 'frames';
+      if (this.physics) this.physics.overlay.group.visible = physV;
       this.poseAllActors(); this.solveScene();
       this.fit();
     };
@@ -1834,7 +1863,7 @@ export class CharacterEngine {
     for (let i = stack.length - 1; i >= 0; i--) if (this.inScope(stack[i])) return stack.splice(i, 1)[0];
     return null;
   }
-  private emitHistory() { this.onHistory?.(this.canUndo(), this.canRedo()); }
+  private emitHistory() { this.editGen++; this.onHistory?.(this.canUndo(), this.canRedo()); }
   canUndo() { return this.undoStack.some((e) => this.inScope(e)); }
   canRedo() { return this.redoStack.some((e) => this.inScope(e)); }
   undo() { const a = this.takeLast(this.undoStack); if (!a) return; this.clearEraseHighlight(); if (a.kind === 'cells') { for (const [k, s] of a.before) this.applyCellSnapshot(k, s); } else a.undo(); this.redoStack.push(a); this.emitHistory(); }
@@ -3924,6 +3953,7 @@ export class CharacterEngine {
     }
     for (const l of this.pathLines.values()) { this.scene.remove(l); l.geometry.dispose(); }
     this.pathLines.clear();
+    this.dropPhysics();
     this.orbit.dispose();
     this.lensBlur?.dispose();
     this.renderer.dispose();
@@ -5171,6 +5201,90 @@ export class CharacterEngine {
     back();
     if (this.editMode || this.previewActive()) this.applyBoneOverrides();
     return out;
+  }
+  physicsViewOn() { return this.physicsOn; }
+  /** Show the active survivor's centre of mass, momentum and supports over its clip, re-read after each edit. */
+  setPhysicsView(on: boolean) {
+    this.physicsOn = on; this.physicsTried = ''; this.physicsDue = 0;
+    if (on) this.runPhysics(); else { this.dropPhysics(); this.onPhysics?.(null); }
+  }
+  physicsSummary(): PhysicsSummary | null {
+    const p = this.physics; if (!p || p.actor !== this.active) return null;
+    const t = p.ticks, last = t.length - 1;
+    return { mass: p.res.mass, intervals: p.res.intervals.map((iv) => ({ kind: iv.kind, from: t[iv.from], to: t[Math.min(last, iv.to + 1)], accErr: iv.accErr, lDrift: iv.lDrift })) };
+  }
+  private physicsSig(a: Actor) { return [a.id, a.currentClip?.id ?? '', a.editClipKey ?? '', a.lengthScale, a.clipEnd ?? '', this.editGen, massOf(a.bodyShape).toFixed(2)].join('|'); }
+  private dropPhysics() { if (!this.physics) return; this.scene.remove(this.physics.overlay.group); this.physics.overlay.dispose(); this.physics = null; }
+  private tickPhysics() {
+    const a = this.active, p = this.physics;
+    if (p) { p.overlay.group.matrix.copy(p.actor.root.matrixWorld); p.overlay.group.matrixWorldNeedsUpdate = true; }
+    const sig = this.physicsSig(a);
+    if (p && p.actor === a && p.sig === sig) { p.overlay.setFrame(this.physicsFrameIndex(p.ticks)); return; }
+    if (sig === this.physicsTried || this.drag || this.boneModal || a.loadingClip) return;
+    const now = performance.now();
+    if (!this.physicsDue) { this.physicsDue = now + 250; return; }
+    if (now < this.physicsDue) return;
+    this.physicsDue = 0;
+    this.runPhysics();
+  }
+  private physicsFrameIndex(ticks: number[]): number {
+    const tick = this.currentTick();
+    let lo = 0, hi = ticks.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (ticks[m] <= tick) lo = m; else hi = m; }
+    return Math.abs(ticks[hi] - tick) < Math.abs(ticks[lo] - tick) ? hi : lo;
+  }
+  private runPhysics() {
+    const a = this.active;
+    this.physicsTried = this.physicsSig(a);
+    const smp = this.samplePhysics();
+    const reach = 0.25 * (a.charScale || 1), at = new THREE.Vector3();
+    const res = smp && analyse(smp.frames, { mass: massOf(a.bodyShape), groundAt: (p) => this.surfaceUnder(a, at.set(p[0], p[1], p[2]), reach) });
+    this.dropPhysics();
+    if (!smp || !res) { this.onPhysics?.(null); return; }
+    a.root.updateMatrixWorld(true);
+    const inv = a.root.matrixWorld.clone().invert();
+    const toLocal = (v: PhysV3) => new THREE.Vector3(v[0], v[1], v[2]).applyMatrix4(inv);
+    const overlay = new PhysicsOverlay(res, toLocal, toLocal([0, smp.frames[0].floorY, 0]).y);
+    overlay.group.matrixAutoUpdate = false;
+    overlay.group.matrix.copy(a.root.matrixWorld);
+    this.scene.add(overlay.group);
+    this.physics = { actor: a, sig: this.physicsTried, ticks: smp.ticks, res, overlay };
+    overlay.setFrame(this.physicsFrameIndex(smp.ticks));
+    this.onPhysics?.(this.physicsSummary());
+  }
+  /** Every bone's unshaped world transform on each frame of the open clip, edits and solved limbs included. */
+  private samplePhysics(): { frames: PhysFrame[]; ticks: number[] } | null {
+    const a = this.active, body = this.rigs.bodyRig();
+    if (!this.rigs.clip || a.animal || !body) return null;
+    if (!this.bodyBones.size) this.buildBoneMap();
+    const [lo, hi] = this.clipTickRange(), tps = this.editText ? this.xInfo().tps : 4800;
+    const step = this.frameStepTicks() > 0 ? this.frameStepTicks() : tps / 30;
+    const ticks: number[] = [];
+    const push = (t: number) => { const r = Math.round(t); if (r <= hi && (!ticks.length || r > ticks[ticks.length - 1])) ticks.push(r); };
+    for (const t of this.clipFramesUnfiltered()) if (t >= lo) push(t);
+    if (ticks.length < 2) { ticks.length = 0; for (let t = lo; t <= hi + 1e-6; t += step) push(t); }
+    else for (let t = ticks[ticks.length - 1] + step; t <= hi + 1e-6; t += step) push(t);
+    if (ticks.length < 2 || ticks.length > 3000) return null;
+    const floorY = this.floorYUnder(a), back = this.samplingState(), wasPlaying = this.playing;
+    const frames: PhysFrame[] = [], p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    let td0: PhysV3 | null = null;
+    this.playing = false;
+    try {
+      for (const tick of ticks) {
+        this.poseAtTick(tick);
+        body.root.updateMatrixWorld(true);
+        const pose: Pose = {};
+        for (const [n, b] of this.bodyBones) { b.matrixWorld.decompose(p, q, s); pose[n] = { p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w] }; }
+        const td = pose.Translation_Data?.p ?? null; // the skeleton stays put while this node carries the clip's travel
+        if (td && !td0) td0 = td;
+        frames.push({ t: (tick - lo) / tps, floorY, pose, ...(td && td0 ? { shift: [td[0] - td0[0], td[1] - td0[1], td[2] - td0[2]] as PhysV3 } : {}) });
+      }
+    } finally {
+      this.playing = wasPlaying;
+      back();
+      if (this.editMode || this.previewActive()) this.applyBoneOverrides();
+    }
+    return { frames, ticks };
   }
   /** Key the open clip's first frame to `pose`, fading back to the clip's own motion over `blendFrames`. One undo step. */
   matchStartPose(pose: Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>, blendFrames: number): number {

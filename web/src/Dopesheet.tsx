@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { CharacterEngine, LaneKind, SceneKeyRef } from './render/character-engine';
+import type { CharacterEngine, LaneKind, SceneKeyRef, PhysicsSummary } from './render/character-engine';
+import { KIND_COLOR } from './render/physics-overlay';
 import type { Interp } from './anim-edit/fcurve';
 import { GraphEditor } from './GraphEditor';
 
@@ -102,9 +103,11 @@ type DopesheetProps = {
   isMobile?: boolean;                                           // wrap the toolbar + drop the growing spacers on a narrow screen
   onClose?: () => void;                                         // present when the sheet is open outside pose editing
   events?: EventLane | null;
+  physics?: PhysicsSummary | null;                              // support intervals drawn under the ruler while the physics view is on
 };
+const PHYS_LABEL = { air: 'airborne', weak: 'weak support', strong: 'support' } as const;
 
-export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbingRef, playheadRef, trackGeomRef, onToast, playing, onTogglePlay, onReplay, loop, onToggleLoop, speed, onSpeed, isMobile, onClose, events = null }: DopesheetProps) {
+export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbingRef, playheadRef, trackGeomRef, onToast, playing, onTogglePlay, onReplay, loop, onToggleLoop, speed, onSpeed, isMobile, onClose, events = null, physics = null }: DopesheetProps) {
   const [evOpen, setEvOpen] = useState(true);
   const [evSel, setEvSel] = useState<number | null>(null);
   const [evDrag, setEvDrag] = useState<{ i: number; tp: number; moved: boolean } | null>(null);
@@ -629,6 +632,9 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               onPointerCancel={() => { endDragRef.current = false; }} onLostPointerCapture={() => { endDragRef.current = false; }}>
               <div style={{ position: 'absolute', left: '50%', top: 3, width: 8, height: 8, marginLeft: -4, transform: 'rotate(45deg)', background: '#ffb034', border: '1px solid rgba(0,0,0,.5)', pointerEvents: 'none' }} />
             </div>
+            {physics?.intervals.map((iv, i) => (
+              <div key={'ph' + i} aria-label={PHYS_LABEL[iv.kind]} style={{ position: 'absolute', left: `${xOfTick(iv.from)}px`, width: `${Math.max(1, xOfTick(iv.to) - xOfTick(iv.from))}px`, top: HEAD - 4, height: 3, background: `#${KIND_COLOR[iv.kind].toString(16).padStart(6, '0')}`, opacity: 0.9, pointerEvents: 'none', zIndex: 2 }} />
+            ))}
             <div ref={playheadRef} style={{ position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, background: 'var(--accent)', pointerEvents: 'none', zIndex: 3 }}>
               <div style={{ position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)', width: 0, height: 0, borderLeft: '4px solid transparent', borderRight: '4px solid transparent', borderTop: '5px solid var(--accent)' }} />
             </div>
