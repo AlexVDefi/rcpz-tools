@@ -27,3 +27,8 @@ web/cloud/worker/.mcp.json
 # Junction to the live PZ install (vanilla Lua/anims used at runtime). It is the
 # whole game folder, never ours to commit.
 ZomboidLua/
+
+# AutoPose training poses are extracted from the game clips: never ours to commit.
+tools/autopose/data/
+web/src/autopose/weights/
+web/src/autopose/mlp.probe.json

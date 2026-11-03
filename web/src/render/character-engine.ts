@@ -24,6 +24,8 @@ import { massOf, segmentsOf, unitOf, type Pose, type SegmentId } from '../physic
 import { touchup, type Touchup } from '../physics/touchup';
 import { simulatePair, type PairSimResult, type SimGrip } from '../physics/pair-sim';
 import { qConj as qConjP, qMul as qMulP, qRotate as qRotateP, type Q4 } from '../physics/vec';
+import type { AutoPoseModel } from '../autopose/mlp';
+import { canonOf, predict, type Canon, type P3 } from '../autopose/apply';
 import type { V3 as PhysV3 } from '../physics/vec';
 import { PhysicsOverlay } from './physics-overlay';
 import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, copyCurve, curvesEqual, scaleHandleTime, legacySceneCurve, setChannelValue, moveHandle, setHandleType, setInterp, setEasing, BONE_CHANNELS, SCENE_CHANNELS, CAM_CHANNELS, type Chan, type CamVals } from '../anim-edit/keycurves';
@@ -31,6 +33,8 @@ import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, c
 export interface Ctx { resolver: unknown; converter: unknown; }
 /** The active survivor's support intervals on its clip's tick timeline. */
 export type PhysicsSummary = { mass: number; intervals: { kind: FrameKind; from: number; to: number; accErr: number; lDrift: number }[] };
+/** An AutoPose drag: every joint where it was at the grab, the frame the nets work in, and each limb's bone lengths. */
+type AutoDrag = { start: Record<string, P3>; canon: Canon; end: string; lens: Map<string, [number, number]>; endQ: Map<string, THREE.Quaternion> };
 /** hold: how hard the root keeps its keyed place; muscle: how hard the joints keep their keyed bend; mass null = from the body type. */
 export type PairActorPhys = { hold: number; muscle: number; mass: number | null };
 /** moved: the furthest any body part ends up from its keys, in metres, holder then held. */
@@ -504,7 +508,7 @@ export class CharacterEngine {
   private hoverBone: string | null = null;         // handle under the cursor (highlighted)
   private boneOverlay: THREE.Group | null = null;  // the curated IK/pose handle markers
   private nodeStyle: { scale: number; opacity: number; selectedOpacity: number; colors: Record<string, number> } = { scale: 1, opacity: 0.5, selectedOpacity: 1, colors: { ik: 0x5b8cff, pole: 0xff3db1, aim: 0x33cc99, move: 0xcc66ff, free: 0xffb034 } }; // user-tunable pose-node size/opacity/colour
-  private drag: { mode: 'ik' | 'pole' | 'aim' | 'move' | 'free' | 'grip'; grip?: string; grab: string; affected: string[]; chain?: string[]; l1: number; l2: number; twistDir?: number; handTarget?: THREE.Vector3; endQuat?: THREE.Quaternion; planePt?: THREE.Vector3; offset?: THREE.Vector3; pins?: { chain: string[]; target: THREE.Vector3; pole: THREE.Vector3; l1: number; l2: number; footQuat: THREE.Quaternion; root?: THREE.Vector3 }[]; headHold?: THREE.Quaternion; lastX?: number; lastY?: number; axisLock?: THREE.Vector3; ikAxis0?: THREE.Vector3; downX?: number; downY?: number; moved?: boolean; p0?: THREE.Vector3; secs?: SecDrag[]; anchor?: THREE.Vector3; twist?: string; twisted?: boolean } | null = null; // moved: the grab actually dragged (only then commit a keyframe); axisLock: constrain the target to a world axis (G X/Y/Z); p0/secs: the grab's node position at down + the co-selected nodes that move with it; anchor: the driver's own grab point when a co-selected ancestor took the drag; twist: the node actually clicked (scroll-rotate + gizmo)
+  private drag: { mode: 'ik' | 'pole' | 'aim' | 'move' | 'free' | 'grip'; grip?: string; grab: string; affected: string[]; chain?: string[]; l1: number; l2: number; twistDir?: number; handTarget?: THREE.Vector3; endQuat?: THREE.Quaternion; planePt?: THREE.Vector3; offset?: THREE.Vector3; pins?: { chain: string[]; target: THREE.Vector3; pole: THREE.Vector3; l1: number; l2: number; footQuat: THREE.Quaternion; root?: THREE.Vector3 }[]; headHold?: THREE.Quaternion; lastX?: number; lastY?: number; axisLock?: THREE.Vector3; ikAxis0?: THREE.Vector3; downX?: number; downY?: number; moved?: boolean; p0?: THREE.Vector3; secs?: SecDrag[]; anchor?: THREE.Vector3; twist?: string; twisted?: boolean; auto?: AutoDrag } | null = null; // moved: the grab actually dragged (only then commit a keyframe); axisLock: constrain the target to a world axis (G X/Y/Z); p0/secs: the grab's node position at down + the co-selected nodes that move with it; anchor: the driver's own grab point when a co-selected ancestor took the drag; twist: the node actually clicked (scroll-rotate + gizmo)
   private twistAxis: 'view' | 'x' | 'y' | 'z' = 'view'; // scroll-to-rotate axis while a bone is grabbed (R cycles it)
   onTwist?: (info: { x: number; y: number; axis: 'view' | 'x' | 'y' | 'z'; dir: { x: number; y: number }; tilt: number } | null) => void; // grabbed-bone rotate gizmo: screen center + projected axle dir + how edge-on the ring is
   private dragBefore: Map<string, EditSnap> | null = null; // affected bones' edits at grab, for undo
@@ -7615,6 +7619,56 @@ export class CharacterEngine {
     const child = this.firstBoneChild(bone);
     return child ? J.add(child.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5) : J;
   }
+  private autoPoseOn = false;
+  private autoModel: AutoPoseModel | null = null;
+  private autoLoad: Promise<void> | null = null;
+  private autoMissing = false;
+  autoPoseState(): { on: boolean; ready: boolean; missing: boolean } { return { on: this.autoPoseOn, ready: !!this.autoModel, missing: this.autoMissing }; }
+  /** While on, dragging a hand or foot poses the rest of the body to follow, from nets trained on PZ clips. */
+  async setAutoPose(on: boolean) {
+    this.autoPoseOn = on && !this.autoMissing;
+    if (!this.autoPoseOn || this.autoModel) return;
+    this.autoLoad ??= import('../autopose/weights').then(async (m) => {
+      if (!m.autoPoseAvailable()) { this.autoMissing = true; return; }
+      this.autoModel = await m.loadAutoPose();
+    }).catch(() => { this.autoMissing = true; });
+    await this.autoLoad;
+    if (this.autoMissing) this.autoPoseOn = false;
+  }
+  private static readonly AUTO_SPINE: [string, string][] = [['Bip01_Spine', 'Bip01_Spine1'], ['Bip01_Spine1', 'Bip01_Neck'], ['Bip01_Neck', 'Bip01_Head'], ['Bip01_L_Clavicle', 'Bip01_L_UpperArm'], ['Bip01_R_Clavicle', 'Bip01_R_UpperArm']];
+  private static readonly AUTO_LIMBS = [CharacterEngine.L_ARM, CharacterEngine.R_ARM, CharacterEngine.L_LEG, CharacterEngine.R_LEG];
+  private startAutoDrag(d: NonNullable<CharacterEngine['drag']>, end: string) {
+    const model = this.autoModel!, start: Record<string, P3> = {};
+    const at = (n: string) => { const b = this.bodyBones.get(n); if (b) { const p = b.getWorldPosition(new THREE.Vector3()); start[n] = [p.x, p.y, p.z]; } };
+    for (const n of model.joints) at(n);
+    const canon = canonOf(start); if (!canon) return;
+    const limbs = CharacterEngine.AUTO_LIMBS.filter((c) => c.every((n) => this.bodyBones.has(n)));
+    const lens = new Map<string, [number, number]>(), endQ = new Map<string, THREE.Quaternion>();
+    for (const c of limbs) {
+      const [R, M, E] = c.map((n) => this.bodyBones.get(n)!.getWorldPosition(new THREE.Vector3()));
+      lens.set(c[2], [R.distanceTo(M), M.distanceTo(E)]);
+      endQ.set(c[2], this.bodyBones.get(c[2])!.getWorldQuaternion(new THREE.Quaternion()));
+    }
+    d.auto = { start, canon, end, lens, endQ };
+    d.affected = [...new Set([...d.affected, ...CharacterEngine.AUTO_SPINE.map(([b]) => b).filter((b) => this.bodyBones.has(b)), ...limbs.flat()])];
+  }
+  /** The nets place every joint from the six main points (the dragged one at `target`); the rig then follows them exactly,
+   *  aiming the spine and clavicles and IK-ing each limb to its hand or foot with the bend toward the predicted elbow or knee. */
+  private solveAutoPose(a: AutoDrag, target: THREE.Vector3) {
+    const model = this.autoModel; if (!model) return;
+    const pins = { ...a.start, [a.end]: [target.x, target.y, target.z] as P3 };
+    const pred = predict(model, model.levels[0], a.canon, pins); if (!pred) return;
+    const v = (p: P3) => new THREE.Vector3(p[0], p[1], p[2]);
+    for (const [bone, child] of CharacterEngine.AUTO_SPINE) { const b = this.bodyBones.get(bone), p = pred[child]; if (b && p) this.aimBoneChildAt(b, v(p)); }
+    for (const c of CharacterEngine.AUTO_LIMBS) {
+      const len = a.lens.get(c[2]), goal = pins[c[2]], mid = pred[c[1]]; if (!len || !goal || !mid) continue;
+      const R = this.bodyBones.get(c[0])!.getWorldPosition(new THREE.Vector3()), T = v(goal), axis = T.clone().sub(R).normalize();
+      const pole = v(mid).sub(R); pole.addScaledVector(axis, -pole.dot(axis));
+      this.solveIk(c, T, pole.lengthSq() > 1e-10 ? pole.normalize() : this.characterForward(), len[0], len[1]);
+      const end = this.bodyBones.get(c[2])!, q = a.endQ.get(c[2]);
+      if (c[2] !== a.end && q && end.parent) { end.quaternion.copy(end.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); end.updateMatrixWorld(true); }
+    }
+  }
   private aimBoneChildAt(bone: THREE.Bone, target: THREE.Vector3) {
     bone.updateWorldMatrix(true, false);
     const J = bone.getWorldPosition(new THREE.Vector3());
@@ -7662,7 +7716,8 @@ export class CharacterEngine {
       P0 = handle.role === 'pole' ? M : E;
       const C0 = this.cursorOnPlane(e, P0);
       this.drag = { mode: handle.role, grab: handle.bone, affected: [...chain], chain, l1: R.distanceTo(M), l2: M.distanceTo(E), handTarget: handle.role === 'pole' ? E.clone() : undefined, endQuat: handle.role === 'pole' ? end.getWorldQuaternion(new THREE.Quaternion()) : undefined, planePt: P0.clone(), offset: C0 ? P0.clone().sub(C0) : new THREE.Vector3() };
-      if (handle.role === 'ik') { this.poleTargets.set(chain[2], this.computePoleDir(chain, R, E, M)); this.drag.ikAxis0 = E.clone().sub(R).normalize(); } // lock the bend direction + the grab-time limb axis, so the bend can be carried (parallel-transported) with the limb instead of wandering
+      if (handle.role === 'ik') { this.poleTargets.set(chain[2], this.computePoleDir(chain, R, E, M)); this.drag.ikAxis0 = E.clone().sub(R).normalize(); }
+      if (handle.role === 'ik' && this.autoPoseOn && this.autoModel) this.startAutoDrag(this.drag, chain[2]); // lock the bend direction + the grab-time limb axis, so the bend can be carried (parallel-transported) with the limb instead of wandering
     } else if (handle.role === 'move' && bone) {
       P0 = bone.getWorldPosition(new THREE.Vector3());
       const C0 = this.cursorOnPlane(e, P0);
@@ -7913,7 +7968,7 @@ export class CharacterEngine {
       const R = this.bodyBones.get(d.chain![0])!.getWorldPosition(new THREE.Vector3());
       const axis1 = target.clone().sub(R); const pole = pole0.clone();
       if (d.ikAxis0 && axis1.lengthSq() > 1e-9) pole.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(d.ikAxis0, axis1.normalize()));
-      this.solveIk(d.chain!, target, pole, d.l1, d.l2);
+      if (d.auto) this.solveAutoPose(d.auto, target); else this.solveIk(d.chain!, target, pole, d.l1, d.l2);
     } else { // pole: swing the elbow/knee toward the cursor, keeping the hand/foot planted in position AND orientation
       const R = this.bodyBones.get(d.chain![0])!.getWorldPosition(new THREE.Vector3());
       const poleDir = this.computePoleDir(d.chain!, R, d.handTarget!, target); // aim the bend toward the cursor
