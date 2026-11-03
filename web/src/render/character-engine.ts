@@ -20,8 +20,10 @@ import { pack as packBody, unpack as unpackBody, isDefault as isDefaultBody, typ
 import type { Worklist, WorklistItem, WorklistStatus } from '../anim-worklist';
 import type { KeyCurve, Interp, EaseDir, HandleType, FKey } from '../anim-edit/fcurve';
 import { analyse, END_LABELS, type Analysis, type AnalyseOpts, type EndId, type FrameKind, type FulcrumOverride, type PhysFrame } from '../physics/analysis';
-import { massOf, type Pose } from '../physics/body-model';
+import { massOf, segmentsOf, unitOf, type Pose, type SegmentId } from '../physics/body-model';
 import { touchup, type Touchup } from '../physics/touchup';
+import { simulatePair, type PairSimResult, type SimGrip } from '../physics/pair-sim';
+import { qConj as qConjP, qMul as qMulP, qRotate as qRotateP, type Q4 } from '../physics/vec';
 import type { V3 as PhysV3 } from '../physics/vec';
 import { PhysicsOverlay } from './physics-overlay';
 import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, copyCurve, curvesEqual, scaleHandleTime, legacySceneCurve, setChannelValue, moveHandle, setHandleType, setInterp, setEasing, BONE_CHANNELS, SCENE_CHANNELS, CAM_CHANNELS, type Chan, type CamVals } from '../anim-edit/keycurves';
@@ -29,6 +31,10 @@ import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, c
 export interface Ctx { resolver: unknown; converter: unknown; }
 /** The active survivor's support intervals on its clip's tick timeline. */
 export type PhysicsSummary = { mass: number; intervals: { kind: FrameKind; from: number; to: number; accErr: number; lDrift: number }[] };
+/** hold: how hard the root keeps its keyed place; muscle: how hard the joints keep their keyed bend; mass null = from the body type. */
+export type PairActorPhys = { hold: number; muscle: number; mass: number | null };
+/** moved: the furthest any body part ends up from its keys, in metres, holder then held. */
+export type PairPhysicsInfo = { holder: PairActorPhys & { mass: number }; held: PairActorPhys & { mass: number }; friction: number; ran: boolean; stale: boolean; moved: [number, number] | null; contacts: number };
 /** What the Physics section of the pose editor shows. Frames are clip frame numbers, metres and degrees. */
 export type PhysicsPanel = {
   mass: number; massTyped: boolean; blend: number; spin: boolean; preview: boolean;
@@ -467,6 +473,8 @@ export class CharacterEngine {
   private physFix = { blend: 3, spin: true, preview: true };
   private physMass = new Map<string, number>(); // actor id -> kg the user typed over the body-type estimate
   private physClip = new Map<string, { overrides: FulcrumOverride[]; skip: number[] }>(); // per survivor and clip, this session only
+  private pairPhysCfg: { holder: PairActorPhys; held: PairActorPhys; friction: number } = { holder: { hold: 0.9, muscle: 0.8, mass: null }, held: { hold: 0.1, muscle: 0.8, mass: null }, friction: 0.8 };
+  private pairPhys: { sig: string; actors: [Actor, Actor]; ticks: [number[], number[]]; times: number[]; poses: [Pose[], Pose[]]; grips: SimGrip[]; sim: PairSimResult; ghost: THREE.LineSegments } | null = null;
   private physicsTried = '';
   private physicsDue = 0;
   private editGen = 0;
@@ -554,6 +562,7 @@ export class CharacterEngine {
       if (this.outline.length) this.updateOutline(); // keep the selection rim glued to the (posed) prop
       if (this.editMode) this.updateBoneHighlight(); // keep the hover/selected markers glued to the (posed) bones
       if (this.physicsOn) this.tickPhysics();
+      if (this.pairPhys) this.tickPairGhost();
       this.drawFrame();
       if (this.onShot) this.emitShot();
     };
@@ -3964,6 +3973,7 @@ export class CharacterEngine {
     for (const l of this.pathLines.values()) { this.scene.remove(l); l.geometry.dispose(); }
     this.pathLines.clear();
     this.dropPhysics();
+    this.clearPairPhysics();
     this.orbit.dispose();
     this.lensBlur?.dispose();
     this.renderer.dispose();
@@ -5314,6 +5324,183 @@ export class CharacterEngine {
     this.pushBoneHistory(before, this.snapshotEdits(['Bip01']));
     return plan.length;
   }
+  pairPhysics(): PairPhysicsInfo | null {
+    const p = this.pair; if (!p) return null;
+    const r = this.pairPhys, c = this.pairPhysCfg;
+    const fresh = !!r && r.sig === this.pairPhysSig();
+    return {
+      holder: { ...c.holder, mass: c.holder.mass ?? massOf(this.actorById(p.holder)?.bodyShape ?? null) },
+      held: { ...c.held, mass: c.held.mass ?? massOf(this.actorById(p.held)?.bodyShape ?? null) },
+      friction: c.friction, ran: fresh, stale: !!r && !fresh,
+      moved: fresh ? r!.sim.drift.map((d) => Math.max(...d)) as [number, number] : null,
+      contacts: fresh ? r!.grips.filter((g) => g.w.some((w) => w > 0.02)).length : 0,
+    };
+  }
+  setPairPhysics(o: { holder?: Partial<PairActorPhys>; held?: Partial<PairActorPhys>; friction?: number }) {
+    const c = this.pairPhysCfg, clamp = (v: number) => Math.max(0, Math.min(1, v));
+    const merge = (a: PairActorPhys, b?: Partial<PairActorPhys>): PairActorPhys => (b ? { hold: clamp(b.hold ?? a.hold), muscle: clamp(b.muscle ?? a.muscle), mass: b.mass === undefined ? a.mass : b.mass == null || !Number.isFinite(b.mass) ? null : Math.max(10, Math.min(300, b.mass)) } : a);
+    this.pairPhysCfg = { holder: merge(c.holder, o.holder), held: merge(c.held, o.held), friction: o.friction == null ? c.friction : Math.max(0, Math.min(2, o.friction)) };
+    if (this.pairPhys) this.simulatePairPhysics();
+  }
+  /** Run both survivors through the pair sim and show the result as a ghost. Nothing is keyed yet. */
+  simulatePairPhysics(): boolean {
+    this.clearPairPhysics();
+    const smp = this.samplePair(); if (!smp) return false;
+    const c = this.pairPhysCfg, [h, d] = smp.actors;
+    const sim = simulatePair([
+      { poses: smp.poses[0], mass: c.holder.mass ?? massOf(h.bodyShape), hold: c.holder.hold, muscle: c.holder.muscle },
+      { poses: smp.poses[1], mass: c.held.mass ?? massOf(d.bodyShape), hold: c.held.hold, muscle: c.held.muscle },
+    ], smp.grips, { times: smp.times, friction: c.friction });
+    if (!sim) return false;
+    const ghost = this.buildPairGhost(smp.poses, sim);
+    this.scene.add(ghost);
+    this.pairPhys = { sig: this.pairPhysSig(), ...smp, sim, ghost };
+    this.tickPairGhost();
+    return true;
+  }
+  clearPairPhysics() {
+    const r = this.pairPhys; if (!r) return;
+    this.scene.remove(r.ghost); r.ghost.geometry.dispose(); (r.ghost.material as THREE.Material).dispose();
+    this.pairPhys = null;
+  }
+  /** Key the simulated reaction into both clips: the pelvis shift on Bip01, each segment's turn on its bone. One undo step. */
+  applyPairPhysics(): number {
+    const r = this.pairPhys; if (!r || r.sig !== this.pairPhysSig()) return 0;
+    const names = ['Bip01', ...CharacterEngine.PAIR_BAKE.map(([n]) => n)];
+    const before = r.actors.map((a) => this.withActor(a, () => this.snapshotEdits(names.filter((n) => a.bodyBones.has(n)))));
+    let total = 0;
+    r.actors.forEach((a, ai) => this.withActor(a, () => { if (this.editClipKey) total += this.bakePairActor(r, ai); }));
+    if (!total) return 0;
+    const after = r.actors.map((a) => this.withActor(a, () => this.snapshotEdits(names.filter((n) => a.bodyBones.has(n)))));
+    const land = (snaps: Map<string, EditSnap>[]) => { r.actors.forEach((a, ai) => this.withActor(a, () => this.restoreEdits(snaps[ai]))); this.poseAllActors(); this.solveScene(); };
+    this.pushProp(() => land(before), () => land(after), null);
+    this.clearPairPhysics();
+    this.poseAllActors(); this.solveScene();
+    this.onBoneEdit?.();
+    return total;
+  }
+  private static readonly PAIR_BAKE: [string, SegmentId][] = [
+    ['Bip01_Pelvis', 'lowerTrunk'], ['Bip01_Spine', 'midTrunk'], ['Bip01_Spine1', 'upperTrunk'], ['Bip01_Head', 'head'],
+    ['Bip01_L_UpperArm', 'lUpperArm'], ['Bip01_L_Forearm', 'lForearm'], ['Bip01_L_Hand', 'lHand'],
+    ['Bip01_R_UpperArm', 'rUpperArm'], ['Bip01_R_Forearm', 'rForearm'], ['Bip01_R_Hand', 'rHand'],
+    ['Bip01_L_Thigh', 'lThigh'], ['Bip01_L_Calf', 'lShank'], ['Bip01_L_Foot', 'lFoot'],
+    ['Bip01_R_Thigh', 'rThigh'], ['Bip01_R_Calf', 'rShank'], ['Bip01_R_Foot', 'rFoot'],
+  ];
+  private bakePairActor(r: NonNullable<CharacterEngine['pairPhys']>, ai: number): number {
+    const sim = r.sim.frames[ai], auth = r.sim.authored[ai], ticks = r.ticks[ai], n = ticks.length;
+    const moved = r.sim.drift[ai].map((d) => d > 1e-3);
+    const keyed = new Set<number>(); moved.forEach((m, k) => { if (m) for (const j of [k - 1, k, k + 1]) if (j >= 0 && j < n) keyed.add(j); });
+    if (!keyed.size) return 0;
+    const bip = this.bodyBones.get('Bip01'), pel = this.bodyBones.get('Bip01_Pelvis'), body = this.rigs.bodyRig();
+    if (!bip?.parent || !pel || !body) return 0;
+    const bones = CharacterEngine.PAIR_BAKE.filter(([b]) => this.bodyBones.has(b));
+    const plan = new Map<string, { tick: number; rot: THREE.Quaternion; pos: THREE.Vector3 }[]>();
+    const back = this.samplingState(), wasPlaying = this.playing, defer = this.contactDefer;
+    const tq = (q: Q4) => new THREE.Quaternion(q[0], q[1], q[2], q[3]), tv = (v: PhysV3) => new THREE.Vector3(v[0], v[1], v[2]);
+    this.playing = false; this.contactDefer = true;
+    try {
+      for (const k of [...keyed].sort((x, y) => x - y)) {
+        this.poseAtTick(ticks[k]);
+        body.root.updateMatrixWorld(true);
+        const S = sim[k], A = auth[k].lowerTrunk, dq = tq(S.lowerTrunk.q).multiply(tq(A.q).invert());
+        const pelvis = new THREE.Vector3().setFromMatrixPosition(pel.matrixWorld);
+        const moveBy = pelvis.clone().sub(tv(A.x)).applyQuaternion(dq).add(tv(S.lowerTrunk.x)).sub(pelvis);
+        const bw = new THREE.Vector3().setFromMatrixPosition(bip.matrixWorld).add(moveBy);
+        bip.parent.updateWorldMatrix(true, false);
+        bip.position.copy(bip.parent.worldToLocal(bw)); bip.updateMatrixWorld(true);
+        const put = (name: string) => { const base = this.boneBase.get(name), b = this.bodyBones.get(name)!; if (!base) return; let l = plan.get(name); if (!l) plan.set(name, l = []); l.push({ tick: ticks[k], rot: base.quat.clone().invert().multiply(b.quaternion), pos: b.position.clone().sub(base.pos) }); };
+        put('Bip01');
+        for (const [name, seg] of bones) {
+          const b = this.bodyBones.get(name)!, s = S[seg]; if (!s || !b.parent) continue;
+          b.parent.updateWorldMatrix(true, false);
+          b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(tq(s.q)));
+          b.updateMatrixWorld(true);
+          put(name);
+        }
+      }
+    } finally { this.playing = wasPlaying; this.contactDefer = defer; back(); }
+    const lo = Math.min(...keyed), hi = Math.max(...keyed);
+    for (const [name, keys] of plan) {
+      const ours = new Set(keys.map((k) => this.snapTick(k.tick)));
+      const kept = (this.boneKeys.get(name) ?? []).filter((k) => k.tick < ticks[lo] || k.tick > ticks[hi] || ours.has(k.tick));
+      if (kept.length) this.boneKeys.set(name, kept); else this.boneKeys.delete(name);
+      this.liveEdits.delete(name);
+      for (const k of keys) {
+        this.setKey(name, k.tick, k.rot, k.pos, true, true);
+        const key = this.boneKeys.get(name)?.find((x) => x.tick === this.snapTick(k.tick));
+        if (key) key.interp = 'linear';
+      }
+    }
+    if (this.editMode || this.previewActive()) { this.captureBoneBase(); this.applyBoneOverrides(); }
+    return keyed.size;
+  }
+  private pairPhysSig() { const p = this.pair; return p ? [p.holder, p.held, p.right, p.fwd, p.yaw, this.editGen, JSON.stringify(this.pairPhysCfg)].join('|') : ''; }
+  /** Both survivors on the holder's frames, the held one on the same fraction of its own clip, as drawn but before
+   *  contacts pull the limbs: the contacts are what the sim joins. */
+  private samplePair(): { actors: [Actor, Actor]; ticks: [number[], number[]]; times: number[]; poses: [Pose[], Pose[]]; grips: SimGrip[] } | null {
+    const p = this.pair, h = p && this.actorById(p.holder), d = p && this.actorById(p.held);
+    if (!h || !d || !h.rigs.clip || !d.rigs.clip || h.animal || d.animal) return null;
+    for (const a of [h, d]) if (!a.bodyBones.size) this.withActor(a, () => this.buildBoneMap());
+    const gh = this.withActor(h, () => this.sampleTicks()), rd = this.withActor(d, () => this.clipTickRange());
+    if (!gh) return null;
+    const ticksH = gh.ticks, span = gh.hi - gh.lo || 1;
+    const ticksD = ticksH.map((t) => rd[0] + ((t - gh.lo) / span) * (rd[1] - rd[0]));
+    const actors: [Actor, Actor] = [h, d], ticks: [number[], number[]] = [ticksH, ticksD];
+    const backs = actors.map((a) => this.withActor(a, () => this.samplingState())), wasPlaying = this.playing, defer = this.contactDefer, done = actors.map((a) => a.finished);
+    const poses: [Pose[], Pose[]] = [[], []], grips = new Map<string, SimGrip>();
+    const ENDS: Record<string, SimGrip['end']> = { Bip01_L_Hand: 'lHand', Bip01_R_Hand: 'rHand', Bip01_L_Foot: 'lFoot', Bip01_R_Foot: 'rFoot' };
+    const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
+    this.playing = false; this.contactDefer = true;
+    try {
+      ticksH.forEach((_, k) => {
+        actors.forEach((a, ai) => this.withActor(a, () => this.poseAtTick(ticks[ai][k])));
+        for (const a of actors) a.root.updateMatrixWorld(true);
+        actors.forEach((a, ai) => {
+          const pose: Pose = {};
+          for (const [n, b] of a.bodyBones) { b.matrixWorld.decompose(wp, wq, ws); pose[n] = { p: [wp.x, wp.y, wp.z], q: [wq.x, wq.y, wq.z, wq.w] }; }
+          poses[ai].push(pose);
+          for (const def of CharacterEngine.CONTACT_DEFS) {
+            const g = a.grips.get(def.hand), end = ENDS[def.end]; if (!g?.target || !end) continue;
+            const key = `${ai}|${def.hand}`;
+            let gr = grips.get(key);
+            if (!gr) grips.set(key, gr = { actor: ai as 0 | 1, end, partnerBone: g.target, at: Array(k).fill(null), w: Array(k).fill(0) });
+            const s = this.sampleGrip(g, ticks[ai][k]), cw = s ? this.contactWorld(actors[1 - ai], g.target, s.pos, s.rot) : null;
+            gr.at.push(cw ? [cw.T.x, cw.T.y, cw.T.z] : null); gr.w.push(s && cw ? s.w : 0);
+          }
+        });
+      });
+    } finally {
+      this.playing = wasPlaying; this.contactDefer = defer;
+      actors.forEach((a, ai) => { this.withActor(a, backs[ai]); a.finished = done[ai]; });
+      this.poseAllActors(); this.solveScene();
+    }
+    return { actors, ticks, times: ticksH.map((t) => (t - gh.lo) / gh.tps), poses, grips: [...grips.values()] };
+  }
+  private buildPairGhost(poses: [Pose[], Pose[]], sim: PairSimResult): THREE.LineSegments {
+    const unit = unitOf(poses[0][0]) ?? 1;
+    const per = poses[0].map((_, k) => poses.flatMap((ps, ai) => segmentsOf(ps[k], unit, 1).flatMap((s) => {
+      const a = sim.authored[ai][k][s.id], m = sim.frames[ai][k][s.id]; if (!a || !m) return [];
+      const dq: Q4 = qMulP(m.q, qConjP(a.q));
+      return [s.a, s.b].map((pt) => { const r = qRotateP(dq, [pt[0] - a.x[0], pt[1] - a.x[1], pt[2] - a.x[2]]); return new THREE.Vector3(m.x[0] + r[0], m.x[1] + r[1], m.x[2] + r[2]); });
+    })));
+    const most = Math.max(2, ...per.map((x) => x.length));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(most * 3), 3));
+    const line = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x5be0ff, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 }));
+    line.renderOrder = 998; line.frustumCulled = false;
+    line.userData.frames = per;
+    return line;
+  }
+  private tickPairGhost() {
+    const r = this.pairPhys; if (!r) return;
+    const [h] = r.actors, tick = this.withActor(h, () => this.currentTick()), t = r.ticks[0];
+    let k = 0; for (let i = 1; i < t.length; i++) if (Math.abs(t[i] - tick) < Math.abs(t[k] - tick)) k = i;
+    const pts = (r.ghost.userData.frames as THREE.Vector3[][])[k], attr = r.ghost.geometry.getAttribute('position') as THREE.BufferAttribute;
+    pts.forEach((v, i) => attr.setXYZ(i, v.x, v.y, v.z));
+    r.ghost.geometry.setDrawRange(0, pts.length);
+    attr.needsUpdate = true;
+    r.ghost.visible = r.sig === this.pairPhysSig();
+  }
   private physClipOf(a: Actor) {
     const k = `${a.id}|${a.editClipKey ?? a.currentClip?.id ?? ''}`;
     let c = this.physClip.get(k); if (!c) { c = { overrides: [], skip: [] }; this.physClip.set(k, c); }
@@ -5362,10 +5549,8 @@ export class CharacterEngine {
     this.onPhysics?.(this.physicsSummary());
   }
   /** Every bone's unshaped world transform on each frame of the open clip, edits and solved limbs included. */
-  private samplePhysics(): { frames: PhysFrame[]; ticks: number[] } | null {
-    const a = this.active, body = this.rigs.bodyRig();
-    if (!this.rigs.clip || a.animal || !body) return null;
-    if (!this.bodyBones.size) this.buildBoneMap();
+  /** The open clip's frame ticks, extended through a trim past its end, at 30 fps when it has no frame grid. */
+  private sampleTicks(): { ticks: number[]; lo: number; hi: number; tps: number } | null {
     const [lo, hi] = this.clipTickRange(), tps = this.editText ? this.xInfo().tps : 4800;
     const step = this.frameStepTicks() > 0 ? this.frameStepTicks() : tps / 30;
     const ticks: number[] = [];
@@ -5373,7 +5558,14 @@ export class CharacterEngine {
     for (const t of this.clipFramesUnfiltered()) if (t >= lo) push(t);
     if (ticks.length < 2) { ticks.length = 0; for (let t = lo; t <= hi + 1e-6; t += step) push(t); }
     else for (let t = ticks[ticks.length - 1] + step; t <= hi + 1e-6; t += step) push(t);
-    if (ticks.length < 2 || ticks.length > 3000) return null;
+    return ticks.length < 2 || ticks.length > 3000 ? null : { ticks, lo, hi, tps };
+  }
+  private samplePhysics(): { frames: PhysFrame[]; ticks: number[] } | null {
+    const a = this.active, body = this.rigs.bodyRig();
+    if (!this.rigs.clip || a.animal || !body) return null;
+    if (!this.bodyBones.size) this.buildBoneMap();
+    const grid = this.sampleTicks(); if (!grid) return null;
+    const { ticks, lo, tps } = grid;
     const floorY = this.floorYUnder(a), back = this.samplingState(), wasPlaying = this.playing;
     const frames: PhysFrame[] = [], p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     let td0: PhysV3 | null = null;

@@ -79,7 +79,50 @@ export function PairSection({ eng, a, actors, bump, onExport }: Props) {
         <button className="secondary" onClick={() => { eng.matchHeldLength(); bump(); }} title="Match the holder's length" style={{ ...btn(), marginTop: 5 }}>match held length</button>
       </>)}
       <div style={note}>Drag the held survivor to place it</div>
-
+      <PairPhysics eng={eng} bump={bump} />
     </>)}
   </>);
+}
+
+function Slider({ label, title, value, onChange }: { label: string; title: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }} title={title}>
+      <span style={{ ...lbl, width: 58 }}>{label}</span>
+      <input type="range" min={0} max={100} value={Math.round(value * 100)} onChange={(e) => onChange(Number(e.target.value) / 100)} style={{ flex: 1, minWidth: 0, accentColor: '#5b8cff' }} />
+      <span style={{ fontSize: 10, color: 'var(--muted)', width: 26, textAlign: 'right' }}>{Math.round(value * 100)}</span>
+    </div>
+  );
+}
+
+function PairPhysics({ eng, bump }: { eng: CharacterEngine; bump: () => void }) {
+  const st = eng.pairPhysics(), p = eng.pairState();
+  if (!st || !p) return null;
+  const run = (fn: () => void) => { fn(); bump(); };
+  const who = (role: 'holder' | 'held', name: string) => {
+    const s = st[role];
+    return (
+      <div style={{ marginTop: 8 }}>
+        <div style={{ fontSize: 11, color: 'var(--text)' }}>{name}</div>
+        <NumRow label="Weight" title="Lighter gets yanked further" value={Math.round(s.mass)} step={1} unit="kg" onChange={(v) => run(() => eng.setPairPhysics({ [role]: { mass: v } }))} />
+        <Slider label="Hold ground" title="How hard it keeps to where it was keyed" value={s.hold} onChange={(v) => run(() => eng.setPairPhysics({ [role]: { hold: v } }))} />
+        <Slider label="Muscle" title="How hard the joints keep their keyed bend" value={s.muscle} onChange={(v) => run(() => eng.setPairPhysics({ [role]: { muscle: v } }))} />
+      </div>
+    );
+  };
+  return (
+    <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 8 }}>
+      <div style={{ ...lbl, color: 'var(--text)' }}>Physics</div>
+      {who('holder', p.holderName)}
+      {who('held', p.heldName)}
+      <Slider label="Friction" title="How well the feet grip the floor" value={st.friction / 1.5} onChange={(v) => run(() => eng.setPairPhysics({ friction: v * 1.5 }))} />
+      <div style={{ display: 'flex', gap: 5, marginTop: 8 }}>
+        <button className="secondary" onClick={() => run(() => eng.simulatePairPhysics())} title="Show the reaction as a ghost" style={{ ...btn(!st.ran), flex: 1 }}>Simulate</button>
+        <button className="secondary" disabled={!st.ran} onClick={() => run(() => eng.applyPairPhysics())} title="Key the reaction into both clips" style={{ ...btn(st.ran), flex: 1, opacity: st.ran ? 1 : 0.5 }}>Apply</button>
+        {(st.ran || st.stale) && <button className="secondary" onClick={() => run(() => eng.clearPairPhysics())} title="Hide the ghost" style={btn()}>clear</button>}
+      </div>
+      {st.ran && st.moved && <div style={note}>{st.contacts ? `Moves ${p.holderName} up to ${(st.moved[0] * 100).toFixed(0)} cm, ${p.heldName} up to ${(st.moved[1] * 100).toFixed(0)} cm` : 'No hand or foot holds onto the other, so nothing reacts'}</div>}
+      {st.stale && <div style={warn}>Changed since: simulate again</div>}
+      <div style={note}>To pull, key the holder further away than its arm reaches</div>
+    </div>
+  );
 }
