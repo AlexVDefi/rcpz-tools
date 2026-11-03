@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
+import { PhysicsSection } from './physics/PhysicsSection';
 
 type PoseEditorPanelProps = {
   pose: PoseEditor;
@@ -129,6 +130,11 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
         </div>
       ) : (
         <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 8 }}>Click a joint or bone to select it.</div>
+      )}
+      {eng && (
+        <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 8 }}>
+          <PhysicsSection eng={eng} open={!collapsed.physics} head={secHead('physics', 'Physics')} bump={bump} />
+        </div>
       )}
       {eng && (
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 8 }}>

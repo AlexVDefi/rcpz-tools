@@ -19,8 +19,9 @@ import { orbitToAngles, anglesToOrbit, aimFrom, fovForLens, lensForFov, fovHoriz
 import { pack as packBody, unpack as unpackBody, isDefault as isDefaultBody, type BodyRig } from '../body/plz-body';
 import type { Worklist, WorklistItem, WorklistStatus } from '../anim-worklist';
 import type { KeyCurve, Interp, EaseDir, HandleType, FKey } from '../anim-edit/fcurve';
-import { analyse, type Analysis, type FrameKind, type PhysFrame } from '../physics/analysis';
+import { analyse, END_LABELS, type Analysis, type AnalyseOpts, type EndId, type FrameKind, type FulcrumOverride, type PhysFrame } from '../physics/analysis';
 import { massOf, type Pose } from '../physics/body-model';
+import { touchup, type Touchup } from '../physics/touchup';
 import type { V3 as PhysV3 } from '../physics/vec';
 import { PhysicsOverlay } from './physics-overlay';
 import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, copyCurve, curvesEqual, scaleHandleTime, legacySceneCurve, setChannelValue, moveHandle, setHandleType, setInterp, setEasing, BONE_CHANNELS, SCENE_CHANNELS, CAM_CHANNELS, type Chan, type CamVals } from '../anim-edit/keycurves';
@@ -28,6 +29,12 @@ import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, c
 export interface Ctx { resolver: unknown; converter: unknown; }
 /** The active survivor's support intervals on its clip's tick timeline. */
 export type PhysicsSummary = { mass: number; intervals: { kind: FrameKind; from: number; to: number; accErr: number; lDrift: number }[] };
+/** What the Physics section of the pose editor shows. Frames are clip frame numbers, metres and degrees. */
+export type PhysicsPanel = {
+  mass: number; massTyped: boolean; blend: number; spin: boolean; preview: boolean;
+  supports: { id: EndId; label: string; on: boolean; forced: boolean }[];
+  flights: { from: number; to: number; at: number; skip: boolean; move: number; turn: number; apex: number; before: number; after: number }[];
+};
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 const normDeg = (d: number) => { const r = (((d + 180) % 360) + 360) % 360 - 180; return r === -180 ? 180 : r; };
 const ROOT_MOTION_COLOR = 0xb6ff3b;
@@ -456,7 +463,10 @@ export class CharacterEngine {
   private static readonly TILES_PER_UNIT = 1.5;     // the game's model-to-world scale, as PLZGrappleIK and PLZGrappleEdit use it
   private pathLines = new Map<string, THREE.Line>(); // viewport preview of each actor's key path
   private physicsOn = false;
-  private physics: { actor: Actor; sig: string; ticks: number[]; res: Analysis; overlay: PhysicsOverlay } | null = null;
+  private physics: { actor: Actor; sig: string; ticks: number[]; frames: PhysFrame[]; res: Analysis; fix: Touchup | null; overlay: PhysicsOverlay } | null = null;
+  private physFix = { blend: 3, spin: true, preview: true };
+  private physMass = new Map<string, number>(); // actor id -> kg the user typed over the body-type estimate
+  private physClip = new Map<string, { overrides: FulcrumOverride[]; skip: number[] }>(); // per survivor and clip, this session only
   private physicsTried = '';
   private physicsDue = 0;
   private editGen = 0;
@@ -5213,7 +5223,104 @@ export class CharacterEngine {
     const t = p.ticks, last = t.length - 1;
     return { mass: p.res.mass, intervals: p.res.intervals.map((iv) => ({ kind: iv.kind, from: t[iv.from], to: t[Math.min(last, iv.to + 1)], accErr: iv.accErr, lDrift: iv.lDrift })) };
   }
-  private physicsSig(a: Actor) { return [a.id, a.currentClip?.id ?? '', a.editClipKey ?? '', a.lengthScale, a.clipEnd ?? '', this.editGen, massOf(a.bodyShape).toFixed(2)].join('|'); }
+  physicsPanel(): PhysicsPanel | null {
+    const p = this.physics; if (!p || p.actor !== this.active) return null;
+    const i = this.physicsFrameIndex(p.ticks), clip = this.physClipOf(this.active), frame = (k: number) => this.frameOfTick(p.ticks[k]);
+    const fl = new Map((p.fix?.flights ?? []).map((f) => [f.from, f]));
+    return {
+      mass: p.res.mass, massTyped: this.physMass.has(this.active.id), ...this.physFix,
+      supports: p.res.frames[i].ends.map((e) => ({ id: e.id, label: END_LABELS[e.id], on: e.fulcrum, forced: e.forced })),
+      flights: p.res.intervals.filter((iv) => iv.kind === 'air').map((iv) => {
+        const f = fl.get(iv.from);
+        return { from: frame(iv.from), to: frame(iv.to), at: p.ticks[iv.from], skip: clip.skip.includes(iv.from), move: f?.maxMove ?? 0, turn: f?.maxTurn ?? 0, apex: f?.apexShift ?? 0, before: iv.accErr, after: f?.accErrAfter ?? iv.accErr };
+      }),
+    };
+  }
+  /** Weight in kg for the active survivor, or null to go back to the estimate from its body type. */
+  setPhysicsMass(kg: number | null) {
+    if (kg == null || !Number.isFinite(kg)) this.physMass.delete(this.active.id); else this.physMass.set(this.active.id, Math.max(10, Math.min(300, kg)));
+    this.rerunPhysics();
+  }
+  setPhysicsFix(o: Partial<{ blend: number; spin: boolean; preview: boolean }>) {
+    this.physFix = { ...this.physFix, ...o, blend: Math.max(0, Math.min(15, Math.round(o.blend ?? this.physFix.blend))) };
+    this.rerunPhysics();
+  }
+  /** Leave one airborne stretch (by its first tick) out of the fix, or put it back. */
+  setFlightSkip(tick: number, skip: boolean) {
+    const p = this.physics; if (!p) return;
+    const i = p.ticks.indexOf(tick); if (i < 0) return;
+    const c = this.physClipOf(this.active);
+    c.skip = c.skip.filter((x) => x !== i).concat(skip ? [i] : []);
+    this.rerunPhysics();
+  }
+  /** Flip whether a hand or foot carries the body over the stretch around the playhead; again to go back to automatic. */
+  toggleSupport(end: EndId) {
+    const p = this.physics; if (!p) return;
+    const i = this.physicsFrameIndex(p.ticks), at = (k: number) => p.res.frames[k].ends.find((e) => e.id === end);
+    const here = at(i); if (!here) return;
+    let a = i, b = i;
+    while (a > 0 && at(a - 1)?.fulcrum === here.fulcrum && at(a - 1)?.forced === here.forced) a--;
+    while (b < p.ticks.length - 1 && at(b + 1)?.fulcrum === here.fulcrum && at(b + 1)?.forced === here.forced) b++;
+    const c = this.physClipOf(this.active);
+    c.overrides = c.overrides.filter((o) => o.end !== end || o.to < a || o.from > b);
+    if (!here.forced) c.overrides.push({ end, from: a, to: b, on: !here.fulcrum });
+    c.skip = [];
+    this.rerunPhysics();
+  }
+  /** Key the previewed fix into the body root on every corrected frame. One undo step. */
+  applyPhysicsFix(): number {
+    const p = this.physics, bip = this.bodyBones.get('Bip01');
+    if (!p || p.actor !== this.active || !p.fix || !this.editClipKey || !bip?.parent) return 0;
+    const n = p.ticks.length, want = new Set<number>();
+    p.fix.fixes.forEach((f, i) => { if (f) for (const k of [i - 1, i, i + 1]) if (k >= 0 && k < n) want.add(k); });
+    if (!want.size) return 0;
+    const frames = [...want].sort((x, y) => x - y);
+    const before = this.snapshotEdits(['Bip01']), back = this.samplingState(), wasPlaying = this.playing, body = this.rigs.bodyRig()!;
+    const plan: { tick: number; rot: THREE.Quaternion; pos: THREE.Vector3 }[] = [];
+    const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3(), m = new THREE.Matrix4();
+    this.playing = false;
+    try {
+      for (const i of frames) {
+        this.poseAtTick(p.ticks[i]);
+        body.root.updateMatrixWorld(true);
+        const base = this.boneBase.get('Bip01'); if (!base) continue;
+        bip.matrixWorld.decompose(wp, wq, ws);
+        const f = p.fix.fixes[i];
+        if (f) {
+          const pv = new THREE.Vector3(...f.pivot), r = new THREE.Quaternion(f.rot[0], f.rot[1], f.rot[2], f.rot[3]);
+          wp.sub(pv).applyQuaternion(r).add(pv).add(new THREE.Vector3(...f.move));
+          wq.premultiply(r);
+        }
+        m.compose(wp, wq, ws).premultiply(bip.parent.matrixWorld.clone().invert());
+        const lp = new THREE.Vector3(), lq = new THREE.Quaternion(), ls = new THREE.Vector3();
+        m.decompose(lp, lq, ls);
+        plan.push({ tick: p.ticks[i], rot: base.quat.clone().invert().multiply(lq), pos: lp.sub(base.pos) });
+      }
+    } finally {
+      this.playing = wasPlaying;
+      back();
+    }
+    const lo = plan[0].tick, hi = plan[plan.length - 1].tick, ours = new Set(plan.map((x) => this.snapTick(x.tick)));
+    const kept = (this.boneKeys.get('Bip01') ?? []).filter((k) => k.tick < lo || k.tick > hi || ours.has(k.tick));
+    if (kept.length) this.boneKeys.set('Bip01', kept); else this.boneKeys.delete('Bip01');
+    this.liveEdits.delete('Bip01');
+    for (const k of plan) {
+      this.setKey('Bip01', k.tick, k.rot, k.pos, true, true);
+      const key = this.boneKeys.get('Bip01')?.find((x) => x.tick === this.snapTick(k.tick));
+      if (key) key.interp = 'linear';
+    }
+    if (this.editMode || this.previewActive()) { this.captureBoneBase(); this.applyBoneOverrides(); }
+    this.onBoneEdit?.();
+    this.pushBoneHistory(before, this.snapshotEdits(['Bip01']));
+    return plan.length;
+  }
+  private physClipOf(a: Actor) {
+    const k = `${a.id}|${a.editClipKey ?? a.currentClip?.id ?? ''}`;
+    let c = this.physClip.get(k); if (!c) { c = { overrides: [], skip: [] }; this.physClip.set(k, c); }
+    return c;
+  }
+  private rerunPhysics() { if (this.physicsOn) { this.physicsTried = ''; this.runPhysics(); } }
+  private physicsSig(a: Actor) { return [a.id, a.currentClip?.id ?? '', a.editClipKey ?? '', a.lengthScale, a.clipEnd ?? '', this.editGen, massOf(a.bodyShape).toFixed(2), this.physMass.get(a.id) ?? '', JSON.stringify(this.physClipOf(a)), JSON.stringify(this.physFix)].join('|'); }
   private dropPhysics() { if (!this.physics) return; this.scene.remove(this.physics.overlay.group); this.physics.overlay.dispose(); this.physics = null; }
   private tickPhysics() {
     const a = this.active, p = this.physics;
@@ -5237,18 +5344,20 @@ export class CharacterEngine {
     const a = this.active;
     this.physicsTried = this.physicsSig(a);
     const smp = this.samplePhysics();
-    const reach = 0.25 * (a.charScale || 1), at = new THREE.Vector3();
-    const res = smp && analyse(smp.frames, { mass: massOf(a.bodyShape), groundAt: (p) => this.surfaceUnder(a, at.set(p[0], p[1], p[2]), reach) });
+    const reach = 0.25 * (a.charScale || 1), at = new THREE.Vector3(), clip = this.physClipOf(a);
+    const aopts: AnalyseOpts = { mass: this.physMass.get(a.id) ?? massOf(a.bodyShape), overrides: clip.overrides, groundAt: (p) => this.surfaceUnder(a, at.set(p[0], p[1], p[2]), reach) };
+    const res = smp && analyse(smp.frames, aopts);
     this.dropPhysics();
     if (!smp || !res) { this.onPhysics?.(null); return; }
+    const fix = touchup(smp.frames, res, aopts, { blend: this.physFix.blend, spin: this.physFix.spin, skip: clip.skip });
     a.root.updateMatrixWorld(true);
     const inv = a.root.matrixWorld.clone().invert();
     const toLocal = (v: PhysV3) => new THREE.Vector3(v[0], v[1], v[2]).applyMatrix4(inv);
-    const overlay = new PhysicsOverlay(res, toLocal, toLocal([0, smp.frames[0].floorY, 0]).y);
+    const overlay = new PhysicsOverlay(res, toLocal, toLocal([0, smp.frames[0].floorY, 0]).y, this.physFix.preview ? fix : null);
     overlay.group.matrixAutoUpdate = false;
     overlay.group.matrix.copy(a.root.matrixWorld);
     this.scene.add(overlay.group);
-    this.physics = { actor: a, sig: this.physicsTried, ticks: smp.ticks, res, overlay };
+    this.physics = { actor: a, sig: this.physicsTried, ticks: smp.ticks, frames: smp.frames, res, fix: fix.flights.length ? fix : null, overlay };
     overlay.setFrame(this.physicsFrameIndex(smp.ticks));
     this.onPhysics?.(this.physicsSummary());
   }

@@ -1,9 +1,18 @@
 import * as THREE from 'three';
 import type { Analysis, FrameKind } from '../physics/analysis';
+import type { Touchup } from '../physics/touchup';
 import { m3MulV, dot, len, norm, type V3 } from '../physics/vec';
 
 export const KIND_COLOR: Record<FrameKind, number> = { air: 0xff9a3c, weak: 0xffd23f, strong: 0x4fd17a };
-const L_COLOR = 0x8fb3ff, FORCED_COLOR = 0xffffff;
+const L_COLOR = 0x8fb3ff, FORCED_COLOR = 0xffffff, GHOST_OK = 0x4fd17a, GHOST_BAD = 0xff4d4d;
+export const GHOST_BAD_MOVE = 0.05, GHOST_BAD_TURN = 10;
+const GHOST_BONES: [string, string][] = [
+  ['Bip01_Pelvis', 'Bip01_Spine'], ['Bip01_Spine', 'Bip01_Spine1'], ['Bip01_Spine1', 'Bip01_Neck'], ['Bip01_Neck', 'Bip01_Head'],
+  ...(['L', 'R'] as const).flatMap((s): [string, string][] => [
+    ['Bip01_Neck', `Bip01_${s}_UpperArm`], [`Bip01_${s}_UpperArm`, `Bip01_${s}_Forearm`], [`Bip01_${s}_Forearm`, `Bip01_${s}_Hand`], [`Bip01_${s}_Hand`, `Bip01_${s}_Finger1`],
+    ['Bip01_Pelvis', `Bip01_${s}_Thigh`], [`Bip01_${s}_Thigh`, `Bip01_${s}_Calf`], [`Bip01_${s}_Calf`, `Bip01_${s}_Foot`],
+  ]),
+];
 
 const flat = (color: number, opacity = 0.9) => new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, opacity, side: THREE.DoubleSide });
 const lineMat = (opts: THREE.LineBasicMaterialParameters) => new THREE.LineBasicMaterial({ depthTest: false, depthWrite: false, transparent: true, ...opts });
@@ -22,7 +31,9 @@ export class PhysicsOverlay {
   private feet: THREE.Mesh[] = [];
   private size: number;
 
-  constructor(private res: Analysis, toLocal: (p: V3) => THREE.Vector3, private floorLocalY: number) {
+  private ghost: { line: THREE.LineSegments; segs: (THREE.Vector3[] | null)[]; bad: boolean[] } | null = null;
+
+  constructor(private res: Analysis, toLocal: (p: V3) => THREE.Vector3, private floorLocalY: number, fix?: Touchup | null) {
     this.size = res.unit;
     this.com = res.frames.map((f) => toLocal(f.com));
     this.ends = res.frames.map((f) => f.ends.map((e) => ({ p: toLocal(e.p), on: e.fulcrum, forced: e.forced })));
@@ -44,7 +55,30 @@ export class PhysicsOverlay {
     this.ring = this.add(new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), flat(L_COLOR, 0.55)));
     const footGeo = new THREE.RingGeometry(0.025 * this.size, 0.04 * this.size, 24).rotateX(-Math.PI / 2);
     for (let i = 0; i < 4; i++) this.feet.push(this.add(new THREE.Mesh(footGeo, flat(KIND_COLOR.strong))));
+    if (fix && fix.flights.length) this.buildGhost(fix, toLocal);
     this.setFrame(0);
+  }
+
+  private buildGhost(fix: Touchup, toLocal: (p: V3) => THREE.Vector3) {
+    const mpw = this.res.metresPerWorld;
+    const segs = fix.frames.map((f, i) => {
+      if (!fix.fixes[i]) return null;
+      const out: THREE.Vector3[] = [];
+      for (const [a, b] of GHOST_BONES) { const pa = f.pose[a], pb = f.pose[b]; if (pa && pb) out.push(toLocal(pa.p), toLocal(pb.p)); }
+      return out;
+    });
+    const bad = fix.fixes.map((x) => !!x && (len(x.move) * mpw > GHOST_BAD_MOVE || 2 * Math.acos(Math.min(1, Math.abs(x.rot[3]))) * 180 / Math.PI > GHOST_BAD_TURN));
+    const most = Math.max(0, ...segs.map((s) => s?.length ?? 0));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Math.max(2, most) * 3), 3));
+    const line = this.add(new THREE.LineSegments(geo, lineMat({ color: GHOST_OK, opacity: 0.85 })));
+    this.ghost = { line, segs, bad };
+    const path = fix.after.frames.map((f, i) => (fix.fixes[i] || fix.fixes[i - 1] || fix.fixes[i + 1] ? toLocal(f.com) : null));
+    for (let i = 0; i < path.length; i++) {
+      if (!path[i] || (i && path[i - 1])) continue;
+      let j = i; while (j + 1 < path.length && path[j + 1]) j++;
+      this.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(path.slice(i, j + 1) as THREE.Vector3[]), lineMat({ color: 0xffffff, opacity: 0.8 })));
+    }
   }
 
   private add<T extends THREE.Object3D>(o: T): T { o.renderOrder = 998; o.frustumCulled = false; this.group.add(o); return o; }
@@ -64,11 +98,25 @@ export class PhysicsOverlay {
     this.arrow.position.copy(c);
     this.arrow.setDirection(dir);
     this.arrow.setLength(Math.max(1e-4, 0.45 * this.size * Math.tanh(Lm / 25)), 0.05 * this.size, 0.03 * this.size);
-    this.arrow.visible = Lm > 0.5;
+    // Supports change the momentum freely, so it only means something in the air, where it must hold.
+    const air = f.kind === 'air';
+    this.arrow.visible = air && Lm > 0.5;
+    this.ring.visible = air;
     const gyr = Math.sqrt(Math.max(0, dot(axis, m3MulV(f.inertia, axis))) / this.res.mass) / this.res.metresPerWorld;
     this.ring.position.copy(c);
     this.ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
     this.ring.scale.setScalar(Math.max(1e-4, gyr * this.dirToLocal([1, 0, 0]).length()));
+
+    if (this.ghost) {
+      const s = this.ghost.segs[i], attr = this.ghost.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+      this.ghost.line.visible = !!s;
+      if (s) {
+        s.forEach((v, k) => attr.setXYZ(k, v.x, v.y, v.z));
+        this.ghost.line.geometry.setDrawRange(0, s.length);
+        attr.needsUpdate = true;
+        (this.ghost.line.material as THREE.LineBasicMaterial).color.setHex(this.ghost.bad[i] ? GHOST_BAD : GHOST_OK);
+      }
+    }
 
     const ends = this.ends[i];
     this.feet.forEach((m, k) => {

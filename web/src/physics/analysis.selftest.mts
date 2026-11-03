@@ -1,31 +1,13 @@
 // Run: node web/src/physics/analysis.selftest.mts
 import { blank } from '../body/plz-body.ts';
-import { DEFAULT_MASS_KG, SEGMENTS, massOf, unitOf, type Pose } from './body-model.ts';
-import { analyse, type PhysFrame } from './analysis.ts';
-import { add, len, qAxisAngle, qConj, qMul, qRotate, scale, sub, type Q4, type V3 } from './vec.ts';
+import { DEFAULT_MASS_KG, SEGMENTS, massOf, unitOf } from './body-model.ts';
+import { analyse } from './analysis.ts';
+import { add, len, qAxisAngle, qConj, qMul, qRotate, scale, sub, type V3 } from './vec.ts';
+import { U, clip, pose } from './test-body.mts';
 
 let fails = 0;
 const ok = (what: string, pass: boolean, detail = '') => { if (!pass) fails++; console.log(`${pass ? 'ok  ' : 'FAIL'}  ${what}${pass ? '' : `  ${detail}`}`); };
 const near = (what: string, want: number, got: number, tol: number) => ok(what, Math.abs(want - got) <= tol, `want ${want} got ${got}`);
-
-const STAND: Record<string, V3> = {
-  Bip01_Pelvis: [0, 0.525, 0], Bip01_Spine: [0, 0.6, 0], Bip01_Spine1: [0, 0.75, 0], Bip01_Neck: [0, 0.814, 0], Bip01_Head: [0, 0.848, 0],
-};
-for (const [s, x] of [['L', 1], ['R', -1]] as const) {
-  Object.assign(STAND, {
-    [`Bip01_${s}_Thigh`]: [0.09 * x, 0.525, 0], [`Bip01_${s}_Calf`]: [0.09 * x, 0.287, 0], [`Bip01_${s}_Foot`]: [0.09 * x, 0.08, 0],
-    [`Bip01_${s}_UpperArm`]: [0.18 * x, 0.78, 0], [`Bip01_${s}_Forearm`]: [0.18 * x, 0.53, 0], [`Bip01_${s}_Hand`]: [0.18 * x, 0.31, 0], [`Bip01_${s}_Finger1`]: [0.18 * x, 0.26, 0],
-  });
-}
-const H = Math.SQRT1_2;
-const BASE_Q: Record<string, Q4> = { Bip01_L_Foot: [H, -H, 0, 0], Bip01_R_Foot: [H, -H, 0, 0], Bip01_Head: [0, 0, H, H] }; // foot +X to the sole, -Z to the toes; head +X up
-const U = 2;
-const pose = (move: (p: V3) => V3 = (p) => p, rot: Q4 = [0, 0, 0, 1]): Pose => {
-  const out: Pose = {};
-  for (const [n, p] of Object.entries(STAND)) out[n] = { p: move(scale(p, U)), q: qMul(rot, BASE_Q[n] ?? [0, 0, 0, 1]) };
-  return out;
-};
-const clip = (n: number, at: (t: number) => Pose, fps = 30, shift?: (t: number) => V3): PhysFrame[] => Array.from({ length: n }, (_, i) => ({ t: i / fps, floorY: 0, pose: at(i / fps), ...(shift ? { shift: shift(i / fps) } : {}) }));
 
 near('mass shares add to one', 1, SEGMENTS.reduce((a, s) => a + s.mass, 0), 1e-9);
 near('default body weighs the default', DEFAULT_MASS_KG, massOf(blank()), 1e-9);

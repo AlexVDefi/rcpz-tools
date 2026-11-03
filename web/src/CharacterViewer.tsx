@@ -927,7 +927,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       clearTimeout(camTimer.current); camTimer.current = window.setTimeout(() => setCamTick((t) => t + 1), 400);
     };
     eng.onViewfinder = setViewfinder; // studio letterbox rect (CSS px)
-    eng.onPhysics = (s) => { setPhysics(s); setBoneTick((t) => t + 1); };
+    eng.onPhysics = (s) => { setPhysics(s); setPhysicsOn(eng.physicsViewOn()); setBoneTick((t) => t + 1); };
     eng.onHistory = (u, r) => { setCanUndo(u); setCanRedo(r); setSceneTick((t) => t + 1); }; // every tile/prop commit, undo and redo passes here
     eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) setDrawerOpen(false); else setInspectorOpen(true); setSceneOpen(false); setEquipOpen(false); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
     eng.onActors = (list, id) => { setActors(list); setActiveId(id); };
