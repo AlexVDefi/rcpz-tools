@@ -1,8 +1,12 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
 import { PhysicsSection } from './physics/PhysicsSection';
+
+const AUTO_POSE_KEY = 'pz-auto-pose';
+const autoPoseRemembered = () => { try { return localStorage.getItem(AUTO_POSE_KEY) === '1'; } catch { return false; } };
+const rememberAutoPose = (on: boolean) => { try { localStorage.setItem(AUTO_POSE_KEY, on ? '1' : '0'); } catch { /* a per-viewer convenience only */ } };
 
 type PoseEditorPanelProps = {
   pose: PoseEditor;
@@ -23,6 +27,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
   const eng = engine;
   const [panelCollapsed, setPanelCollapsed] = useState(false); // chevron collapses the panel to just its header
   const [helpOpen, setHelpOpen] = useState(false);
+  useEffect(() => { if (eng && autoPoseRemembered() && !eng.autoPoseState().on) void eng.setAutoPose(true).then(bump); }, [eng]);
   const { collapsed, setCollapsed, posePresets, setPosesOpen, requestSave, requestSaveAs, commitSave, saveAsMode, setSaveAsMode, saveOpen, setSaveOpen, saveName, setSaveName, dirty } = pose;
   const primary = selectedBones.length ? selectedBones[selectedBones.length - 1] : null;
   const cur = primary && eng ? eng.boneEditOf(primary) : null;
@@ -65,8 +70,8 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
           <IconToggle active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Show prop nodes"><IcoSword /></IconToggle>
           <IconToggle active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title={eng.propPivotCentreOn() ? 'R turns held item around its center' : 'R turns held item around its prop node'}><IcoPivot /></IconToggle>
           <IconToggle active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger nodes"><IcoHand /></IconToggle>
-          <button className="secondary" aria-pressed={eng.autoPoseState().on} disabled={eng.autoPoseState().missing} onClick={() => { void eng.setAutoPose(!eng.autoPoseState().on).then(bump); bump(); }}
-            title={eng.autoPoseState().missing ? 'Not trained on this machine: run tools/autopose/train_torch.py' : eng.autoPoseState().on && !eng.autoPoseState().ready ? 'Loading' : 'Drag a hand or foot and the body follows'}
+          <button className="secondary" aria-pressed={eng.autoPoseState().on} disabled={eng.autoPoseState().missing} onClick={() => { const on = !eng.autoPoseState().on; rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }}
+            title={eng.autoPoseState().missing ? 'Not trained on this machine: run tools/autopose/train_pairs.py' : eng.autoPoseState().on && !eng.autoPoseState().ready ? 'Loading' : 'Drag a hand or foot and the body follows'}
             style={{ height: 22, padding: '0 7px', fontSize: 10.5, borderRadius: 6, border: `1px solid ${eng.autoPoseState().on ? 'var(--accent)' : 'var(--line)'}`, background: eng.autoPoseState().on ? 'var(--accent)' : 'var(--panel)', color: eng.autoPoseState().on ? '#fff' : 'var(--text)' }}>Auto pose</button>
           <span style={{ flex: 1 }} />
           <IconAction onClick={onExport} title="Save & export animations"><IcoDownload /></IconAction>
