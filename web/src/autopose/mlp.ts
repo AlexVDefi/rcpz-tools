@@ -1,8 +1,8 @@
 export type Activation = 'selu' | 'silu';
 export type Level = { inputs: string[]; layers: [number, number][]; weights: Float32Array; activation: Activation };
 /** masked: one net that takes any subset of the joints (positions zeroed, plus a given/not-given flag each) and returns them all. */
-export type AutoPoseModel = { joints: string[]; levels: Level[]; masked: boolean };
-export type Manifest = { joints: string[]; activation?: Activation; masked?: boolean; levels: Record<string, { inputs: string[]; layers: [number, number][]; file: string; mean_cm: number }> };
+export type AutoPoseModel = { joints: string[]; levels: Level[]; masked: boolean; pairs: boolean };
+export type Manifest = { joints: string[]; activation?: Activation; masked?: boolean; pairs?: boolean; levels: Record<string, { inputs: string[]; layers: [number, number][]; file: string; mean_cm: number }> };
 
 const ALPHA = 1.6732632423543772, SCALE = 1.0507009873554805;
 
@@ -26,7 +26,7 @@ export function forward(level: Level, x: ArrayLike<number>): Float64Array {
 export async function loadModel(manifest: Manifest, fetchBin: (file: string) => Promise<ArrayBuffer>): Promise<AutoPoseModel> {
   const activation = manifest.activation ?? 'selu';
   const levels = await Promise.all(Object.values(manifest.levels).map(async (l) => ({ inputs: l.inputs, layers: l.layers, activation, weights: new Float32Array(await fetchBin(l.file)) })));
-  return { joints: manifest.joints, levels, masked: !!manifest.masked };
+  return { joints: manifest.joints, levels, masked: !!manifest.masked, pairs: !!manifest.pairs };
 }
 
 /** The deepest level whose every input is pinned, or null when not even the first one is. */

@@ -20,7 +20,8 @@ import { pack as packBody, unpack as unpackBody, isDefault as isDefaultBody, typ
 import type { Worklist, WorklistItem, WorklistStatus } from '../anim-worklist';
 import type { KeyCurve, Interp, EaseDir, HandleType, FKey } from '../anim-edit/fcurve';
 import { analyse, END_LABELS, type Analysis, type AnalyseOpts, type EndId, type FrameKind, type FulcrumOverride, type PhysFrame } from '../physics/analysis';
-import { massOf, segmentsOf, unitOf, type Pose, type SegmentId } from '../physics/body-model';
+import { massOf, segmentCom, segmentsOf, unitOf, type Pose, type SegmentId } from '../physics/body-model';
+import { supportFix, type P2 } from '../physics/balance';
 import { touchup, type Touchup } from '../physics/touchup';
 import { simulatePair, type PairSimResult, type SimGrip } from '../physics/pair-sim';
 import { qConj as qConjP, qMul as qMulP, qRotate as qRotateP, type Q4 } from '../physics/vec';
@@ -34,7 +35,7 @@ export interface Ctx { resolver: unknown; converter: unknown; }
 /** The active survivor's support intervals on its clip's tick timeline. */
 export type PhysicsSummary = { mass: number; intervals: { kind: FrameKind; from: number; to: number; accErr: number; lDrift: number }[] };
 /** An AutoPose drag: every joint where it was at the grab, the frame the nets work in, and each limb's bone lengths. */
-type AutoDrag = { start: Record<string, P3>; canon: Canon; end: string; lens: Map<string, [number, number]>; endQ: Map<string, THREE.Quaternion>; pins: Set<string>; base: Record<string, P3>; bip0: THREE.Vector3; pel0: THREE.Quaternion };
+type AutoDrag = { start: Record<string, P3>; canon: Canon; end: string; lens: Map<string, [number, number]>; endQ: Map<string, THREE.Quaternion>; pins: Set<string>; rest: Map<string, { p: THREE.Vector3; q: THREE.Quaternion }>; base: Record<string, P3>; bip0: THREE.Vector3; pel0: THREE.Quaternion; pole0: THREE.Vector3 | null; axis0: THREE.Vector3 | null; goals?: Record<string, THREE.Vector3>; head0: THREE.Quaternion | null };
 /** hold: how hard the root keeps its keyed place; muscle: how hard the joints keep their keyed bend; mass null = from the body type. */
 export type PairActorPhys = { hold: number; muscle: number; mass: number | null };
 /** moved: the furthest any body part ends up from its keys, in metres, holder then held. */
@@ -7658,26 +7659,69 @@ export class CharacterEngine {
       lens.set(c[2], [R.distanceTo(M), M.distanceTo(E)]);
       endQ.set(c[2], this.bodyBones.get(c[2])!.getWorldQuaternion(new THREE.Quaternion()));
     }
-    d.auto = { start, canon, end, lens, endQ, pins, base: predictMasked(model, canon, given), bip0: bip.getWorldPosition(new THREE.Vector3()), pel0: pel.getWorldQuaternion(new THREE.Quaternion()) };
-    d.affected = [...new Set([...d.affected, 'Bip01', 'Bip01_Pelvis', ...CharacterEngine.AUTO_SPINE.map(([b]) => b).filter((b) => this.bodyBones.has(b)), ...limbs.flat()])];
+    d.affected = [...new Set([...d.affected, 'Bip01', 'Bip01_Pelvis', 'Bip01_Head', ...CharacterEngine.AUTO_SPINE.map(([b]) => b).filter((b) => this.bodyBones.has(b)), ...limbs.flat()])];
+    const rest = new Map(d.affected.filter((n) => this.bodyBones.has(n)).map((n) => { const b = this.bodyBones.get(n)!; return [n, { p: b.position.clone(), q: b.quaternion.clone() }] as const; }));
+    d.auto = { start, canon, end, lens, endQ, pins, rest, base: predictMasked(model, canon, given, start), bip0: bip.getWorldPosition(new THREE.Vector3()), pel0: pel.getWorldQuaternion(new THREE.Quaternion()), pole0: this.poleTargets.get(end)?.clone() ?? null, axis0: d.ikAxis0?.clone() ?? null, head0: this.bodyBones.get('Bip01_Head')?.getWorldQuaternion(new THREE.Quaternion()) ?? null };
   }
   /** The net fills in every joint the drag leaves free (the dragged end and the planted feet are given). Only the change
-   *  from its guess at the grab is applied, so nothing jumps; the rig then follows exactly: hips moved and turned, spine and
-   *  clavicles aimed, each limb IK'd to its hand or foot with the bend toward the predicted elbow or knee. */
+   *  from its guess at the grab is applied, so nothing jumps; the rig then follows exactly. The hips are then moved until
+   *  the centre of mass sits over the planted feet and the dragged hand can reach, re-solving each time from the grab pose. */
   private solveAutoPose(a: AutoDrag, target: THREE.Vector3) {
     const model = this.autoModel; if (!model) return;
     const given: Record<string, P3> = {};
     for (const n of a.pins) if (a.start[n]) given[n] = a.start[n];
     given[a.end] = [target.x, target.y, target.z];
-    const pred = predictMasked(model, a.canon, given);
+    const pred = predictMasked(model, a.canon, given, a.start);
     const v = (p: P3) => new THREE.Vector3(p[0], p[1], p[2]);
     const goal = (n: string): THREE.Vector3 | null => {
       if (given[n]) return v(given[n]);
       const s = a.start[n], p = pred[n], b = a.base[n];
       return s && p && b ? new THREE.Vector3(s[0] + p[0] - b[0], s[1] + p[1] - b[1], s[2] + p[2] - b[2]) : null;
     };
+    a.goals = Object.fromEntries(model.joints.map((n) => [n, goal(n)]).filter((x): x is [string, THREE.Vector3] => !!x[1]));
+    const shift = new THREE.Vector3();
+    for (let pass = 0; pass < 5; pass++) {
+      for (const [n, r] of a.rest) { const b = this.bodyBones.get(n)!; b.position.copy(r.p); b.quaternion.copy(r.q); }
+      this.rigs.bodyRig()?.root.updateMatrixWorld(true);
+      this.poseAutoOnce(a, given, goal, target, shift);
+      if (pass === 4) break;
+      const fix = this.autoBalanceFix(a, target);
+      if (fix.lengthSq() < 1e-10) break;
+      shift.add(fix);
+    }
+  }
+  /** How far the hips should still move: over the planted feet's support, and toward a hand that cannot reach its target. */
+  private autoBalanceFix(a: AutoDrag, target: THREE.Vector3): THREE.Vector3 {
+    const u = a.canon.unit, pose: Pose = {}, p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    for (const [n, b] of this.bodyBones) { b.matrixWorld.decompose(p, q, s); pose[n] = { p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w] }; }
+    const segs = segmentsOf(pose, u, 1);
+    let cx = 0, cz = 0;
+    for (const sg of segs) { const c = segmentCom(sg); cx += c[0] * sg.mass; cz += c[2] * sg.mass; }
+    const support: P2[] = [], lifted: P2[] = [];
+    for (const [foot, id] of [['Bip01_L_Foot', 'lFoot'], ['Bip01_R_Foot', 'rFoot']] as const) {
+      const sg = segs.find((x) => x.id === id); if (!sg) continue;
+      (foot === a.end ? lifted : support).push([sg.a[0], sg.a[2]], [sg.b[0], sg.b[2]]);
+    }
+    // A dragged foot still carries weight until it leaves the floor, so the shift onto the other foot grows with the lift.
+    let lift = 0;
+    if (lifted.length) { const s0 = a.start[a.end]; lift = Math.min(1, Math.max(target.y - s0[1], 0.5 * Math.hypot(target.x - s0[0], target.z - s0[2])) / (0.08 * u)); }
+    const both = supportFix([cx, cz], [...support, ...lifted], 0.02 * u), one = supportFix([cx, cz], support, 0.02 * u);
+    const dx = lifted.length ? both[0] + (one[0] - both[0]) * lift : one[0], dz = lifted.length ? both[1] + (one[1] - both[1]) * lift : one[1];
+    const fix = new THREE.Vector3(dx, 0, dz).multiplyScalar(1.4); // the planted legs stay put, so the hips must travel further than the whole-body centre
+    if (a.end.includes('Hand')) {
+      const arm = a.end.includes('_L_') ? CharacterEngine.L_ARM : CharacterEngine.R_ARM, len = a.lens.get(a.end);
+      if (len) {
+        const sh = this.bodyBones.get(arm[0])!.getWorldPosition(new THREE.Vector3()), d = target.clone().sub(sh), over = d.length() - (len[0] + len[1]) * 0.98;
+        if (over > 0) { const step = d.normalize().multiplyScalar(over); step.y = Math.min(0, step.y); fix.add(step); } // straight legs cannot lift the hips, so an overhead reach just straightens the arm
+      }
+    }
+    return fix;
+  }
+  private poseAutoOnce(a: AutoDrag, given: Record<string, P3>, rawGoal: (n: string) => THREE.Vector3 | null, target: THREE.Vector3, shift: THREE.Vector3) {
+    const v = (p: P3) => new THREE.Vector3(p[0], p[1], p[2]);
+    const goal = (n: string) => (given[n] ? rawGoal(n) : rawGoal(n)?.add(shift) ?? null); // the free body travels with the hips, so nothing aims at where they used to be
     const bip = this.bodyBones.get('Bip01')!, pel = this.bodyBones.get('Bip01_Pelvis')!;
-    const P0 = v(a.start.Bip01_Pelvis), P1 = goal('Bip01_Pelvis') ?? P0;
+    const P0 = v(a.start.Bip01_Pelvis), P1 = goal('Bip01_Pelvis') ?? P0.clone().add(shift);
     if (bip.parent) { bip.parent.updateWorldMatrix(true, false); bip.position.copy(bip.parent.worldToLocal(a.bip0.clone().add(P1.clone().sub(P0)))); bip.updateMatrixWorld(true); }
     const frame = (side: THREE.Vector3, up: THREE.Vector3) => { const x = side.clone().normalize(), y = up.clone().addScaledVector(x, -up.dot(x)).normalize(); return new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)); };
     const sideOf = (f: (n: string) => THREE.Vector3 | null) => { const l = f('Bip01_L_Thigh'), r = f('Bip01_R_Thigh'), s = f('Bip01_Spine'), p = f('Bip01_Pelvis'); return l && r && s && p ? frame(r.sub(l), s.sub(p)) : null; };
@@ -7687,7 +7731,13 @@ export class CharacterEngine {
       pel.quaternion.copy(pel.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn.multiply(a.pel0)));
       pel.updateMatrixWorld(true);
     }
-    // A standing leg is nearly straight, so any lift or tilt of the hips would leave a planted foot out of reach: drop them just enough.
+    for (const [bone, child] of CharacterEngine.AUTO_SPINE) { const b = this.bodyBones.get(bone), p = goal(child); if (b && p) this.aimBoneChildAt(b, p); }
+    const head = this.bodyBones.get('Bip01_Head');
+    if (head?.parent && a.head0) { // eyes stay near level: the head mostly keeps its own facing instead of riding the neck
+      const want = head.getWorldQuaternion(new THREE.Quaternion()).slerp(a.head0, 0.7);
+      head.quaternion.copy(head.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want)); head.updateMatrixWorld(true);
+    }
+    // Measured after the spine is aimed: PZ hangs the thighs off Bip01_Spine, so bending it swings the hip sockets.
     let drop = new THREE.Vector3();
     for (const c of [CharacterEngine.L_LEG, CharacterEngine.R_LEG]) {
       const len = a.lens.get(c[2]), foot = given[c[2]]; if (!len || !foot || c[2] === a.end) continue;
@@ -7695,11 +7745,11 @@ export class CharacterEngine {
       if (over > 0) drop = drop.addScaledVector(d.normalize(), -over);
     }
     if (drop.lengthSq() > 0 && bip.parent) { const w = bip.getWorldPosition(new THREE.Vector3()).add(drop); bip.position.copy(bip.parent.worldToLocal(w)); bip.updateMatrixWorld(true); }
-    for (const [bone, child] of CharacterEngine.AUTO_SPINE) { const b = this.bodyBones.get(bone), p = goal(child); if (b && p) this.aimBoneChildAt(b, p); }
     for (const c of CharacterEngine.AUTO_LIMBS) {
-      const len = a.lens.get(c[2]), T = goal(c[2]), mid = goal(c[1]); if (!len || !T || !mid) continue;
+      const len = a.lens.get(c[2]), T = c[2] === a.end ? target.clone() : goal(c[2]), mid = goal(c[1]); if (!len || !T || !mid) continue;
       const R = this.bodyBones.get(c[0])!.getWorldPosition(new THREE.Vector3()), axis = T.clone().sub(R).normalize();
-      const pole = mid.sub(R); pole.addScaledVector(axis, -pole.dot(axis));
+      let pole = mid.sub(R); pole.addScaledVector(axis, -pole.dot(axis));
+      if (c[2] === a.end && a.pole0 && a.axis0) pole = a.pole0.clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(a.axis0, axis)); // the dragged limb carries its own bend, as a plain IK drag does
       this.solveIk(c, T, pole.lengthSq() > 1e-10 ? pole.normalize() : this.characterForward(), len[0], len[1]);
       const end = this.bodyBones.get(c[2])!, q = a.endQ.get(c[2]);
       if (a.pins.has(c[2]) && c[2] !== a.end && q && end.parent) { end.quaternion.copy(end.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); end.updateMatrixWorld(true); }

@@ -12,16 +12,20 @@ const manifest: Manifest = JSON.parse(fs.readFileSync(new URL('autopose.json', d
 const model = await loadModel(manifest, async (f) => { const b = fs.readFileSync(new URL(f, dir)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); });
 const probe: Record<string, { in: number[][]; out: number[][] }> = JSON.parse(fs.readFileSync(new URL('./mlp.probe.json', import.meta.url), 'utf8'));
 
+const pr = probe.pairs ?? probe.masked;
 ok('the model is the masked kind', model.masked && model.levels.length === 1);
 let worst = 0;
-probe.masked.in.forEach((x, s) => { const y = forward(model.levels[0], x); probe.masked.out[s].forEach((v, i) => { worst = Math.max(worst, Math.abs(v - y[i])); }); });
+pr.in.forEach((x, s) => { const y = forward(model.levels[0], x); pr.out[s].forEach((v, i) => { worst = Math.max(worst, Math.abs(v - y[i])); }); });
 ok('the forward pass matches torch', worst <= 1e-4, `off by ${worst}`);
 
-const J = model.joints.length, x0 = probe.masked.in[0], given: Record<string, P3> = {};
+const J = model.joints.length, lead = model.pairs ? J * 3 : 0, x0 = pr.in[0], given: Record<string, P3> = {}, from: Record<string, P3> = {};
 const stand: Record<string, P3> = { Bip01_Pelvis: [0.3, 0.525, -0.2], Bip01_L_Thigh: [0.39, 0.525, -0.2], Bip01_R_Thigh: [0.21, 0.525, -0.2], Bip01_L_Calf: [0.39, 0.287, -0.2], Bip01_R_Calf: [0.21, 0.287, -0.2], Bip01_L_Foot: [0.39, 0.08, -0.2], Bip01_R_Foot: [0.21, 0.08, -0.2] };
 const c = canonOf(stand)!;
-model.joints.forEach((name, i) => { if (x0[J * 3 + i] > 0.5) given[name] = fromCanon(c, [x0[i * 3], x0[i * 3 + 1], x0[i * 3 + 2]]); });
-const pred = predictMasked(model, c, given), want = probe.masked.out[0];
+model.joints.forEach((name, i) => {
+  if (model.pairs) from[name] = fromCanon(c, [x0[i * 3], x0[i * 3 + 1], x0[i * 3 + 2]]);
+  if (x0[lead + J * 3 + i] > 0.5) given[name] = fromCanon(c, [x0[lead + i * 3], x0[lead + i * 3 + 1], x0[lead + i * 3 + 2]]);
+});
+const pred = predictMasked(model, c, given, from), want = pr.out[0];
 const off = Math.max(...model.joints.map((n, i) => { const g = toCanon(c, pred[n]); return Math.hypot(g[0] - want[i * 3], g[1] - want[i * 3 + 1], g[2] - want[i * 3 + 2]); }));
 ok('predictMasked works through the canonical frame', off < 1e-4, `${off}`);
 const back = fromCanon(c, toCanon(c, [1.1, 0.7, 0.4]));
