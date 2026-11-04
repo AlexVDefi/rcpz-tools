@@ -66,7 +66,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
           <IconToggle active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title={eng.propPivotCentreOn() ? 'R turns held item around its center' : 'R turns held item around its prop node'}><IcoPivot /></IconToggle>
           <IconToggle active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger nodes"><IcoHand /></IconToggle>
           <button className="secondary" aria-pressed={eng.autoPoseState().on} disabled={eng.autoPoseState().missing} onClick={() => { void eng.setAutoPose(!eng.autoPoseState().on).then(bump); bump(); }}
-            title={eng.autoPoseState().missing ? 'Not trained on this machine: run tools/autopose/train.py' : eng.autoPoseState().on && !eng.autoPoseState().ready ? 'Loading' : 'Drag a hand or foot and the body follows'}
+            title={eng.autoPoseState().missing ? 'Not trained on this machine: run tools/autopose/train_torch.py' : eng.autoPoseState().on && !eng.autoPoseState().ready ? 'Loading' : 'Drag a hand or foot and the body follows'}
             style={{ height: 22, padding: '0 7px', fontSize: 10.5, borderRadius: 6, border: `1px solid ${eng.autoPoseState().on ? 'var(--accent)' : 'var(--line)'}`, background: eng.autoPoseState().on ? 'var(--accent)' : 'var(--panel)', color: eng.autoPoseState().on ? '#fff' : 'var(--text)' }}>Auto pose</button>
           <span style={{ flex: 1 }} />
           <IconAction onClick={onExport} title="Save & export animations"><IcoDownload /></IconAction>

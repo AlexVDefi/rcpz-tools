@@ -32,3 +32,5 @@ ZomboidLua/
 tools/autopose/data/
 web/src/autopose/weights/
 web/src/autopose/mlp.probe.json
+tools/autopose/.venv/
+tools/autopose/__pycache__/

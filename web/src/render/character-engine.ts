@@ -25,7 +25,7 @@ import { touchup, type Touchup } from '../physics/touchup';
 import { simulatePair, type PairSimResult, type SimGrip } from '../physics/pair-sim';
 import { qConj as qConjP, qMul as qMulP, qRotate as qRotateP, type Q4 } from '../physics/vec';
 import type { AutoPoseModel } from '../autopose/mlp';
-import { canonOf, predict, type Canon, type P3 } from '../autopose/apply';
+import { canonOf, predictMasked, type Canon, type P3 } from '../autopose/apply';
 import type { V3 as PhysV3 } from '../physics/vec';
 import { PhysicsOverlay } from './physics-overlay';
 import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, copyCurve, curvesEqual, scaleHandleTime, legacySceneCurve, setChannelValue, moveHandle, setHandleType, setInterp, setEasing, BONE_CHANNELS, SCENE_CHANNELS, CAM_CHANNELS, type Chan, type CamVals } from '../anim-edit/keycurves';
@@ -34,7 +34,7 @@ export interface Ctx { resolver: unknown; converter: unknown; }
 /** The active survivor's support intervals on its clip's tick timeline. */
 export type PhysicsSummary = { mass: number; intervals: { kind: FrameKind; from: number; to: number; accErr: number; lDrift: number }[] };
 /** An AutoPose drag: every joint where it was at the grab, the frame the nets work in, and each limb's bone lengths. */
-type AutoDrag = { start: Record<string, P3>; canon: Canon; end: string; lens: Map<string, [number, number]>; endQ: Map<string, THREE.Quaternion> };
+type AutoDrag = { start: Record<string, P3>; canon: Canon; end: string; lens: Map<string, [number, number]>; endQ: Map<string, THREE.Quaternion>; pins: Set<string>; base: Record<string, P3>; bip0: THREE.Vector3; pel0: THREE.Quaternion };
 /** hold: how hard the root keeps its keyed place; muscle: how hard the joints keep their keyed bend; mass null = from the body type. */
 export type PairActorPhys = { hold: number; muscle: number; mass: number | null };
 /** moved: the furthest any body part ends up from its keys, in metres, holder then held. */
@@ -7630,7 +7630,8 @@ export class CharacterEngine {
     if (!this.autoPoseOn || this.autoModel) return;
     this.autoLoad ??= import('../autopose/weights').then(async (m) => {
       if (!m.autoPoseAvailable()) { this.autoMissing = true; return; }
-      this.autoModel = await m.loadAutoPose();
+      const model = await m.loadAutoPose();
+      if (model.masked) this.autoModel = model; else this.autoMissing = true;
     }).catch(() => { this.autoMissing = true; });
     await this.autoLoad;
     if (this.autoMissing) this.autoPoseOn = false;
@@ -7638,10 +7639,18 @@ export class CharacterEngine {
   private static readonly AUTO_SPINE: [string, string][] = [['Bip01_Spine', 'Bip01_Spine1'], ['Bip01_Spine1', 'Bip01_Neck'], ['Bip01_Neck', 'Bip01_Head'], ['Bip01_L_Clavicle', 'Bip01_L_UpperArm'], ['Bip01_R_Clavicle', 'Bip01_R_UpperArm']];
   private static readonly AUTO_LIMBS = [CharacterEngine.L_ARM, CharacterEngine.R_ARM, CharacterEngine.L_LEG, CharacterEngine.R_LEG];
   private startAutoDrag(d: NonNullable<CharacterEngine['drag']>, end: string) {
-    const model = this.autoModel!, start: Record<string, P3> = {};
-    const at = (n: string) => { const b = this.bodyBones.get(n); if (b) { const p = b.getWorldPosition(new THREE.Vector3()); start[n] = [p.x, p.y, p.z]; } };
-    for (const n of model.joints) at(n);
-    const canon = canonOf(start); if (!canon) return;
+    const model = this.autoModel!, start: Record<string, P3> = {}, v = new THREE.Vector3();
+    for (const n of model.joints) { const b = this.bodyBones.get(n); if (b) { b.getWorldPosition(v); start[n] = [v.x, v.y, v.z]; } }
+    for (const s of ['L', 'R']) { // PZ bodies have no toe bone: the dataset's toe sits on the sole, out along the foot's -Z
+      const f = this.bodyBones.get(`Bip01_${s}_Foot`); if (!f) continue;
+      const unit = canonOf(start)?.unit ?? 1, p = new THREE.Vector3(0.072 * unit, 0, -0.11 * unit).applyQuaternion(f.getWorldQuaternion(new THREE.Quaternion())).add(f.getWorldPosition(new THREE.Vector3()));
+      start[`${s}_Toe`] = [p.x, p.y, p.z];
+    }
+    const canon = canonOf(start), pel = this.bodyBones.get('Bip01_Pelvis'), bip = this.bodyBones.get('Bip01');
+    if (!canon || !pel || !bip) return;
+    const pins = new Set([end]);
+    for (const [foot, toe] of [['Bip01_L_Foot', 'L_Toe'], ['Bip01_R_Foot', 'R_Toe']]) if (foot !== end) { pins.add(foot); pins.add(toe); }
+    const given = Object.fromEntries([...pins].filter((n) => start[n]).map((n) => [n, start[n]]));
     const limbs = CharacterEngine.AUTO_LIMBS.filter((c) => c.every((n) => this.bodyBones.has(n)));
     const lens = new Map<string, [number, number]>(), endQ = new Map<string, THREE.Quaternion>();
     for (const c of limbs) {
@@ -7649,24 +7658,51 @@ export class CharacterEngine {
       lens.set(c[2], [R.distanceTo(M), M.distanceTo(E)]);
       endQ.set(c[2], this.bodyBones.get(c[2])!.getWorldQuaternion(new THREE.Quaternion()));
     }
-    d.auto = { start, canon, end, lens, endQ };
-    d.affected = [...new Set([...d.affected, ...CharacterEngine.AUTO_SPINE.map(([b]) => b).filter((b) => this.bodyBones.has(b)), ...limbs.flat()])];
+    d.auto = { start, canon, end, lens, endQ, pins, base: predictMasked(model, canon, given), bip0: bip.getWorldPosition(new THREE.Vector3()), pel0: pel.getWorldQuaternion(new THREE.Quaternion()) };
+    d.affected = [...new Set([...d.affected, 'Bip01', 'Bip01_Pelvis', ...CharacterEngine.AUTO_SPINE.map(([b]) => b).filter((b) => this.bodyBones.has(b)), ...limbs.flat()])];
   }
-  /** The nets place every joint from the six main points (the dragged one at `target`); the rig then follows them exactly,
-   *  aiming the spine and clavicles and IK-ing each limb to its hand or foot with the bend toward the predicted elbow or knee. */
+  /** The net fills in every joint the drag leaves free (the dragged end and the planted feet are given). Only the change
+   *  from its guess at the grab is applied, so nothing jumps; the rig then follows exactly: hips moved and turned, spine and
+   *  clavicles aimed, each limb IK'd to its hand or foot with the bend toward the predicted elbow or knee. */
   private solveAutoPose(a: AutoDrag, target: THREE.Vector3) {
     const model = this.autoModel; if (!model) return;
-    const pins = { ...a.start, [a.end]: [target.x, target.y, target.z] as P3 };
-    const pred = predict(model, model.levels[0], a.canon, pins); if (!pred) return;
+    const given: Record<string, P3> = {};
+    for (const n of a.pins) if (a.start[n]) given[n] = a.start[n];
+    given[a.end] = [target.x, target.y, target.z];
+    const pred = predictMasked(model, a.canon, given);
     const v = (p: P3) => new THREE.Vector3(p[0], p[1], p[2]);
-    for (const [bone, child] of CharacterEngine.AUTO_SPINE) { const b = this.bodyBones.get(bone), p = pred[child]; if (b && p) this.aimBoneChildAt(b, v(p)); }
+    const goal = (n: string): THREE.Vector3 | null => {
+      if (given[n]) return v(given[n]);
+      const s = a.start[n], p = pred[n], b = a.base[n];
+      return s && p && b ? new THREE.Vector3(s[0] + p[0] - b[0], s[1] + p[1] - b[1], s[2] + p[2] - b[2]) : null;
+    };
+    const bip = this.bodyBones.get('Bip01')!, pel = this.bodyBones.get('Bip01_Pelvis')!;
+    const P0 = v(a.start.Bip01_Pelvis), P1 = goal('Bip01_Pelvis') ?? P0;
+    if (bip.parent) { bip.parent.updateWorldMatrix(true, false); bip.position.copy(bip.parent.worldToLocal(a.bip0.clone().add(P1.clone().sub(P0)))); bip.updateMatrixWorld(true); }
+    const frame = (side: THREE.Vector3, up: THREE.Vector3) => { const x = side.clone().normalize(), y = up.clone().addScaledVector(x, -up.dot(x)).normalize(); return new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)); };
+    const sideOf = (f: (n: string) => THREE.Vector3 | null) => { const l = f('Bip01_L_Thigh'), r = f('Bip01_R_Thigh'), s = f('Bip01_Spine'), p = f('Bip01_Pelvis'); return l && r && s && p ? frame(r.sub(l), s.sub(p)) : null; };
+    const F0 = sideOf((n) => (a.start[n] ? v(a.start[n]) : null)), F1 = sideOf(goal);
+    if (F0 && F1 && pel.parent) {
+      const turn = new THREE.Quaternion().setFromRotationMatrix(F1.multiply(F0.transpose()));
+      pel.quaternion.copy(pel.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn.multiply(a.pel0)));
+      pel.updateMatrixWorld(true);
+    }
+    // A standing leg is nearly straight, so any lift or tilt of the hips would leave a planted foot out of reach: drop them just enough.
+    let drop = new THREE.Vector3();
+    for (const c of [CharacterEngine.L_LEG, CharacterEngine.R_LEG]) {
+      const len = a.lens.get(c[2]), foot = given[c[2]]; if (!len || !foot || c[2] === a.end) continue;
+      const hip = this.bodyBones.get(c[0])!.getWorldPosition(new THREE.Vector3()).add(drop), d = hip.clone().sub(v(foot)), over = d.length() - (len[0] + len[1]) * 0.995;
+      if (over > 0) drop = drop.addScaledVector(d.normalize(), -over);
+    }
+    if (drop.lengthSq() > 0 && bip.parent) { const w = bip.getWorldPosition(new THREE.Vector3()).add(drop); bip.position.copy(bip.parent.worldToLocal(w)); bip.updateMatrixWorld(true); }
+    for (const [bone, child] of CharacterEngine.AUTO_SPINE) { const b = this.bodyBones.get(bone), p = goal(child); if (b && p) this.aimBoneChildAt(b, p); }
     for (const c of CharacterEngine.AUTO_LIMBS) {
-      const len = a.lens.get(c[2]), goal = pins[c[2]], mid = pred[c[1]]; if (!len || !goal || !mid) continue;
-      const R = this.bodyBones.get(c[0])!.getWorldPosition(new THREE.Vector3()), T = v(goal), axis = T.clone().sub(R).normalize();
-      const pole = v(mid).sub(R); pole.addScaledVector(axis, -pole.dot(axis));
+      const len = a.lens.get(c[2]), T = goal(c[2]), mid = goal(c[1]); if (!len || !T || !mid) continue;
+      const R = this.bodyBones.get(c[0])!.getWorldPosition(new THREE.Vector3()), axis = T.clone().sub(R).normalize();
+      const pole = mid.sub(R); pole.addScaledVector(axis, -pole.dot(axis));
       this.solveIk(c, T, pole.lengthSq() > 1e-10 ? pole.normalize() : this.characterForward(), len[0], len[1]);
       const end = this.bodyBones.get(c[2])!, q = a.endQ.get(c[2]);
-      if (c[2] !== a.end && q && end.parent) { end.quaternion.copy(end.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); end.updateMatrixWorld(true); }
+      if (a.pins.has(c[2]) && c[2] !== a.end && q && end.parent) { end.quaternion.copy(end.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); end.updateMatrixWorld(true); }
     }
   }
   private aimBoneChildAt(bone: THREE.Bone, target: THREE.Vector3) {

@@ -25,6 +25,15 @@ export function fromCanon(c: Canon, p: P3): P3 {
   return [c.o[0] + x * c.unit, c.o[1] + p[1] * c.unit, c.o[2] + z * c.unit];
 }
 
+/** Every joint, in world space, from whichever joints `given` holds (a masked model). */
+export function predictMasked(model: AutoPoseModel, c: Canon, given: Record<string, P3>): Record<string, P3> {
+  const n = model.joints.length, x = new Array<number>(n * 4).fill(0);
+  model.joints.forEach((name, i) => { const p = given[name]; if (!p) return; const q = toCanon(c, p); x[i * 3] = q[0]; x[i * 3 + 1] = q[1]; x[i * 3 + 2] = q[2]; x[n * 3 + i] = 1; });
+  const y = forward(model.levels[0], x), out: Record<string, P3> = {};
+  model.joints.forEach((name, i) => { out[name] = fromCanon(c, [y[i * 3], y[i * 3 + 1], y[i * 3 + 2]]); });
+  return out;
+}
+
 /** Every joint the model knows, predicted in world space from the level's inputs taken from `j`. */
 export function predict(model: AutoPoseModel, level: Level, c: Canon, j: Record<string, P3>): Record<string, P3> | null {
   const x: number[] = [];
