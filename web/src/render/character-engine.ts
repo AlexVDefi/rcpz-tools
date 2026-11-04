@@ -7674,11 +7674,13 @@ export class CharacterEngine {
     if (!hip || !foot || !lt || !rt) return target;
     const H = new THREE.Vector3(...hip), F0 = new THREE.Vector3(...foot);
     const right = new THREE.Vector3(rt[0] - lt[0], 0, rt[2] - lt[2]).normalize(), fwd = new THREE.Vector3(0, 1, 0).cross(right).normalize();
-    const df = target.clone().sub(F0).dot(fwd), lift = target.y - F0.y;
-    if (df < -Math.max(0.05 * a.canon.unit, 0.5 * lift)) return target; // only a clear pull backwards is a back kick; a tilted camera plane adds a little either way
-    const r = H.distanceTo(F0) * 0.92, below = H.y - target.y;
-    const arc = Math.sqrt(Math.max(0, r * r - below * below)) - Math.max(0, F0.clone().sub(H).dot(fwd));
-    return arc > df ? target.clone().addScaledVector(fwd, arc - df) : target;
+    const df = target.clone().sub(F0).dot(fwd), lift = target.y - F0.y, len = a.lens.get(a.end);
+    if (!len || lift <= 0 || df < -Math.max(0.05 * a.canon.unit, 0.5 * lift)) return target; // only a clear pull backwards is a back kick; a tilted camera plane adds a little either way
+    // The arc is the whole leg's, measured from the hip: an already bent leg must not shrink it to a curl under the body.
+    const r = (len[0] + len[1]) * 0.95, below = H.y - target.y;
+    const circle = Math.sqrt(Math.max(0, r * r - below * below)), reach = below > 0 ? circle : Math.max(circle, 0.45 * r), ahead = target.clone().sub(H).dot(fwd);
+    const t = Math.min(1, lift / (0.15 * a.canon.unit)); // ease the swing in over the first lift, so grabbing a planted foot does not jump it forward
+    return ahead < reach ? target.clone().addScaledVector(fwd, (reach - ahead) * t) : target;
   }
   private solveAutoPose(a: AutoDrag, dragged: THREE.Vector3) {
     const model = this.autoModel; if (!model) return;
