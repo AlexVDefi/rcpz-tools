@@ -7666,8 +7666,23 @@ export class CharacterEngine {
   /** The net fills in every joint the drag leaves free (the dragged end and the planted feet are given). Only the change
    *  from its guess at the grab is applied, so nothing jumps; the rig then follows exactly. The hips are then moved until
    *  the centre of mass sits over the planted feet and the dragged hand can reach, re-solving each time from the grab pose. */
-  private solveAutoPose(a: AutoDrag, target: THREE.Vector3) {
+  /** A raised foot swings forward on the leg's arc around the hip, so lifting it from any view reads as a kick or knee raise.
+   *  Forward the drag already gives is kept, and a foot pulled back is left alone. */
+  private footArc(a: AutoDrag, target: THREE.Vector3): THREE.Vector3 {
+    if (!a.end.endsWith('_Foot')) return target;
+    const s = a.end.includes('_L_') ? 'L' : 'R', hip = a.start[`Bip01_${s}_Thigh`], foot = a.start[a.end], lt = a.start.Bip01_L_Thigh, rt = a.start.Bip01_R_Thigh;
+    if (!hip || !foot || !lt || !rt) return target;
+    const H = new THREE.Vector3(...hip), F0 = new THREE.Vector3(...foot);
+    const right = new THREE.Vector3(rt[0] - lt[0], 0, rt[2] - lt[2]).normalize(), fwd = new THREE.Vector3(0, 1, 0).cross(right).normalize();
+    const df = target.clone().sub(F0).dot(fwd), lift = target.y - F0.y;
+    if (df < -Math.max(0.05 * a.canon.unit, 0.5 * lift)) return target; // only a clear pull backwards is a back kick; a tilted camera plane adds a little either way
+    const r = H.distanceTo(F0) * 0.92, below = H.y - target.y;
+    const arc = Math.sqrt(Math.max(0, r * r - below * below)) - Math.max(0, F0.clone().sub(H).dot(fwd));
+    return arc > df ? target.clone().addScaledVector(fwd, arc - df) : target;
+  }
+  private solveAutoPose(a: AutoDrag, dragged: THREE.Vector3) {
     const model = this.autoModel; if (!model) return;
+    const target = this.footArc(a, dragged);
     const given: Record<string, P3> = {};
     for (const n of a.pins) if (a.start[n]) given[n] = a.start[n];
     given[a.end] = [target.x, target.y, target.z];
