@@ -1,0 +1,179 @@
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+
+export type PanelId = 'equip' | 'scene' | 'camera' | 'pose' | 'physics' | 'model' | 'prop';
+export type FloatPos = { x: number; y: number };
+
+export type PanelLayout = {
+  isMobile: boolean;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+  floating: Partial<Record<PanelId, FloatPos>>;
+  order: PanelId[];
+  detach: (id: PanelId, width: number) => void;
+  dock: (id: PanelId) => void;
+  move: (id: PanelId, pos: FloatPos) => void;
+  focus: (id: PanelId) => void;
+};
+
+const FLOAT_KEY = 'pz-panels-floating';
+const loadFloating = (): Partial<Record<PanelId, FloatPos>> => { try { return JSON.parse(localStorage.getItem(FLOAT_KEY) || '{}'); } catch { return {}; } };
+const saveFloating = (f: Partial<Record<PanelId, FloatPos>>) => { try { localStorage.setItem(FLOAT_KEY, JSON.stringify(f)); } catch { /* a per-viewer convenience only */ } };
+
+export const PanelLayoutContext = createContext<PanelLayout | null>(null);
+
+/** One docked slot under the toolbar column and above the timeline; any panel can be torn off into a window that remembers where it was left. */
+export function usePanelLayout(viewport: RefObject<HTMLElement | null>, toolbar: RefObject<HTMLElement | null>, bottomBarH: number, isMobile: boolean): PanelLayout {
+  const [size, setSize] = useState({ width: 0, height: 0, top: 54 });
+  const [floating, setFloating] = useState(loadFloating);
+  const [order, setOrder] = useState<PanelId[]>([]);
+  useLayoutEffect(() => {
+    const v = viewport.current, t = toolbar.current; if (!v) return;
+    const measure = () => {
+      const vr = v.getBoundingClientRect(), tr = t?.getBoundingClientRect();
+      setSize({ width: vr.width, height: vr.height, top: tr ? Math.round(tr.bottom - vr.top + 8) : 54 });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(v); if (t) ro.observe(t);
+    return () => ro.disconnect();
+  }, [viewport, toolbar]);
+  const update = useCallback((fn: (f: Partial<Record<PanelId, FloatPos>>) => Partial<Record<PanelId, FloatPos>>) => setFloating((f) => { const n = fn(f); saveFloating(n); return n; }), []);
+  const focus = useCallback((id: PanelId) => setOrder((o) => (o[o.length - 1] === id ? o : [...o.filter((x) => x !== id), id])), []);
+  return {
+    isMobile, top: size.top, bottom: bottomBarH + 24, width: size.width, height: size.height, floating: isMobile ? {} : floating, order,
+    detach: (id) => { update((f) => ({ ...f, [id]: f[id] ?? { x: 12, y: size.top } })); focus(id); }, // the character stands mid-view, so a torn-off window starts at the left edge
+    dock: (id) => update((f) => { const n = { ...f }; delete n[id]; return n; }),
+    move: (id, pos) => update((f) => ({ ...f, [id]: pos })),
+    focus,
+  };
+}
+
+export function useIsFloating(id: PanelId): boolean {
+  const L = useContext(PanelLayoutContext);
+  return !!L?.floating[id];
+}
+
+type PanelProps = { id: PanelId; title: ReactNode; sub?: ReactNode; width?: number; actions?: ReactNode; footer?: ReactNode; onClose: () => void; children: ReactNode; tour?: string };
+
+export function Panel({ id, title, sub, width = 320, actions, footer, onClose, children, tour }: PanelProps) {
+  const L = useContext(PanelLayoutContext);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  if (!L) return null;
+  const w = L.isMobile ? Math.min(340, L.width - 12) : width;
+  const fl = L.floating[id];
+  const clampX = (x: number) => Math.min(Math.max(8, x), Math.max(8, L.width - w - 8));
+  const clampY = (y: number) => Math.min(Math.max(8, y), Math.max(8, L.height - L.bottom - 80));
+  const place: CSSProperties = fl
+    ? { left: clampX(fl.x), top: clampY(fl.y), maxHeight: Math.max(120, L.height - clampY(fl.y) - L.bottom), zIndex: 20 + Math.max(0, L.order.indexOf(id)) }
+    : { right: L.isMobile ? 6 : 12, top: L.top, maxHeight: Math.max(120, L.height - L.top - L.bottom), zIndex: 10 };
+  const onDown = (e: React.PointerEvent) => {
+    if (!fl || e.button !== 0 || (e.target as HTMLElement).closest('button,input,select')) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    drag.current = { dx: e.clientX - clampX(fl.x), dy: e.clientY - clampY(fl.y) };
+  };
+  const onMove = (e: React.PointerEvent) => { const d = drag.current; if (d) L.move(id, { x: clampX(e.clientX - d.dx), y: clampY(e.clientY - d.dy) }); };
+  const onUp = () => { drag.current = null; };
+  return (
+    <section data-tour={tour} aria-label={typeof title === 'string' ? title : undefined} onPointerDownCapture={() => fl && L.focus(id)}
+      style={{ position: 'absolute', ...place, width: w, display: 'flex', flexDirection: 'column', background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: fl ? '0 18px 40px -12px rgba(0,0,0,.8)' : '0 12px 34px -14px rgba(0,0,0,.7)', overflow: 'hidden' }}>
+      <header onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onLostPointerCapture={onUp}
+        style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 8px 8px 12px', borderBottom: '1px solid var(--line)', cursor: fl ? 'move' : 'default', userSelect: 'none', flexShrink: 0 }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 7 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap' }}>{title}</span>
+          {sub && <span style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</span>}
+        </div>
+        {actions}
+        {!L.isMobile && (
+          <IconBtn small title={fl ? 'Dock' : 'Detach into a window'} onClick={() => (fl ? L.dock(id) : L.detach(id, w))}>
+            {fl ? <IcoDock /> : <IcoDetach />}
+          </IconBtn>
+        )}
+        <IconBtn small title="Close" onClick={onClose}><IcoClose /></IconBtn>
+      </header>
+      <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 12px 12px' }}>{children}</div>
+      {footer && <footer style={{ flexShrink: 0, borderTop: '1px solid var(--line)', padding: '8px 12px', background: 'var(--well)' }}>{footer}</footer>}
+    </section>
+  );
+}
+
+const SEC_KEY = 'pz-sections';
+const loadSections = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(SEC_KEY) || '{}'); } catch { return {}; } };
+
+/** Open state of a collapsible section, kept per viewer across sessions. */
+export function useSection(id: string, defaultOpen = true): [boolean, () => void] {
+  const [open, setOpen] = useState(() => loadSections()[id] ?? defaultOpen);
+  useEffect(() => { try { localStorage.setItem(SEC_KEY, JSON.stringify({ ...loadSections(), [id]: open })); } catch { /* per-viewer only */ } }, [id, open]);
+  return [open, () => setOpen((v) => !v)];
+}
+
+export function Section({ id, label, defaultOpen = true, right, children }: { id: string; label: ReactNode; defaultOpen?: boolean; right?: ReactNode; children: ReactNode }) {
+  const [open, toggle] = useSection(id, defaultOpen);
+  return (
+    <div style={{ borderTop: '1px solid var(--line)', margin: '0 -12px', padding: '0 12px' }}>
+      <SectionHead label={label} open={open} onToggle={toggle} right={right} />
+      {open && <div style={{ paddingBottom: 10 }}>{children}</div>}
+    </div>
+  );
+}
+
+export function SectionHead({ label, open, onToggle, right }: { label: ReactNode; open: boolean; onToggle: () => void; right?: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 32 }}>
+      <button type="button" onClick={onToggle} aria-expanded={open}
+        style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '8px 0', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', textAlign: 'left' }}>
+        <svg width={9} height={9} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .12s' }}><path d="M9 6l6 6-6 6" /></svg>
+        <span style={{ fontSize: 10.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+      </button>
+      {right}
+    </div>
+  );
+}
+
+export function Switch({ on, onChange, label, title, disabled }: { on: boolean; onChange: (v: boolean) => void; label: ReactNode; title?: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} disabled={disabled} title={title} onClick={() => onChange(!on)}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: 0, background: 'none', border: 'none', cursor: disabled ? 'default' : 'pointer', color: disabled ? 'var(--muted)' : 'var(--text)', fontSize: 12, opacity: disabled ? 0.55 : 1, whiteSpace: 'nowrap' }}>
+      <span style={{ position: 'relative', width: 28, height: 16, borderRadius: 999, flexShrink: 0, background: on ? 'var(--accent)' : 'var(--line)', transition: 'background .12s' }}>
+        <span style={{ position: 'absolute', top: 2, left: on ? 14 : 2, width: 12, height: 12, borderRadius: 999, background: 'var(--text)', transition: 'left .12s' }} />
+      </span>
+      {label}
+    </button>
+  );
+}
+
+export function IconBtn({ onClick, title, active, disabled, small, badge, dot, children }: { onClick: () => void; title: string; active?: boolean; disabled?: boolean; small?: boolean; badge?: string; dot?: boolean; children: ReactNode }) {
+  const s = small ? 24 : 28;
+  return (
+    <button type="button" className="secondary" onClick={onClick} title={title} aria-label={title} aria-pressed={active} disabled={disabled}
+      style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, height: s, minWidth: s, padding: badge ? '0 7px' : 0, flexShrink: 0, borderRadius: 6,
+        border: `1px solid ${active ? 'var(--accent)' : small ? 'transparent' : 'var(--line)'}`, background: active ? 'var(--accent)' : small ? 'transparent' : 'var(--panel)',
+        color: active ? '#fff' : small ? 'var(--muted)' : 'var(--text)', opacity: disabled ? 0.4 : 1, cursor: disabled ? 'default' : 'pointer' }}>
+      {children}{badge && <span style={{ fontSize: 10.5, color: active ? '#fff' : 'var(--muted)' }}>{badge}</span>}
+      {dot && <span style={{ position: 'absolute', top: -2, right: -2, width: 7, height: 7, borderRadius: 999, background: 'var(--sel)', border: '1px solid var(--well)', pointerEvents: 'none' }} />}
+    </button>
+  );
+}
+
+export function SliderRow({ label, value, min, max, step, digits = 0, onChange }: { label: string; value: number; min: number; max: number; step: number; digits?: number; onChange: (v: number) => void }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '14px 1fr 52px', alignItems: 'center', gap: 8, height: 24 }}>
+      <span style={{ fontSize: 11, color: 'var(--muted)' }}>{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} style={{ width: '100%', minWidth: 0, margin: 0, accentColor: 'var(--accent)' }} />
+      <input type="number" step={step} value={Number(value.toFixed(digits))} onChange={(e) => onChange(Number(e.target.value))}
+        style={{ width: '100%', boxSizing: 'border-box', fontSize: 11, padding: '3px 5px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' }} />
+    </div>
+  );
+}
+
+export const ui = {
+  label: { fontSize: 10.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted)' } as CSSProperties,
+  note: { fontSize: 10.5, color: 'var(--muted)', lineHeight: 1.5 } as CSSProperties,
+  btn: (on = true, primary = false, danger = false): CSSProperties => ({ flex: 1, padding: '6px 8px', fontSize: 11.5, borderRadius: 6, border: `1px solid ${danger ? 'var(--danger)' : primary && on ? 'var(--accent)' : 'var(--line)'}`, background: primary && on ? 'var(--accent)' : 'var(--panel)', color: danger ? 'var(--danger)' : primary && on ? '#fff' : on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' }),
+  field: { fontSize: 11, padding: '3px 5px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' } as CSSProperties,
+};
+
+const IcoClose = () => <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>;
+const IcoDetach = () => <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><rect x={3} y={8} width={13} height={13} rx={2} /><path d="M10 3h11v11" /><path d="M21 3l-8 8" /></svg>;
+const IcoDock = () => <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><rect x={3} y={3} width={18} height={18} rx={2} /><path d="M15 3v18" /></svg>;

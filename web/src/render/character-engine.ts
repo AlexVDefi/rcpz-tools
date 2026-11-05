@@ -29,6 +29,7 @@ import type { AutoPoseModel } from '../autopose/mlp';
 import { canonOf, predictMasked, type Canon, type P3 } from '../autopose/apply';
 import type { V3 as PhysV3 } from '../physics/vec';
 import { PhysicsOverlay } from './physics-overlay';
+import { toneHex } from '../ui/palette';
 import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, copyCurve, curvesEqual, scaleHandleTime, legacySceneCurve, setChannelValue, moveHandle, setHandleType, setInterp, setEasing, BONE_CHANNELS, SCENE_CHANNELS, CAM_CHANNELS, type Chan, type CamVals } from '../anim-edit/keycurves';
 
 export interface Ctx { resolver: unknown; converter: unknown; }
@@ -48,7 +49,7 @@ export type PhysicsPanel = {
 };
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 const normDeg = (d: number) => { const r = (((d + 180) % 360) + 360) % 360 - 180; return r === -180 ? 180 : r; };
-const ROOT_MOTION_COLOR = 0xb6ff3b;
+const ROOT_MOTION_COLOR = () => toneHex('ok');
 /** The root motion node: a flat disc in a ring with an arrow on +Z, so it reads as "where the body travels", not a joint. */
 function rootMotionGeometry(): THREE.BufferGeometry {
   const tip = new THREE.Shape(); tip.moveTo(-0.026, 0.068); tip.lineTo(0.026, 0.068); tip.lineTo(0, 0.108); tip.closePath();
@@ -5510,7 +5511,7 @@ export class CharacterEngine {
     const most = Math.max(2, ...per.map((x) => x.length));
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(most * 3), 3));
-    const line = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x5be0ff, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 }));
+    const line = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: toneHex('teal'), depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 }));
     line.renderOrder = 998; line.frustumCulled = false;
     line.userData.frames = per;
     return line;
@@ -7499,7 +7500,7 @@ export class CharacterEngine {
       return;
     }
     if (!this.gripGuide) {
-      const gl = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineDashedMaterial({ color: 0x2ee6c8, dashSize: 0.02, gapSize: 0.012, depthTest: false, transparent: true, opacity: 0.85 }));
+      const gl = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineDashedMaterial({ color: toneHex('teal'), dashSize: 0.02, gapSize: 0.012, depthTest: false, transparent: true, opacity: 0.85 }));
       gl.renderOrder = 999; gl.frustumCulled = false; gl.visible = false;
       this.scene.add(gl); this.gripGuide = gl;
     }
@@ -7510,7 +7511,7 @@ export class CharacterEngine {
     for (const h of this.activeHandles()) {
       if (!this.bodyBones.has(h.bone)) continue;
       const flat = h.bone === 'Translation_Data';
-      const base = flat ? ROOT_MOTION_COLOR : this.nodeStyle.colors[h.role] ?? 0x5b8cff; // per-role colour (settings): elbow/knee pink, hips purple, torso teal, prop orange, hands/feet blue by default
+      const base = flat ? ROOT_MOTION_COLOR() : this.nodeStyle.colors[h.role] ?? 0x5b8cff; // per-role colour (settings): elbow/knee pink, hips purple, torso teal, prop orange, hands/feet blue by default
       const m = new THREE.Mesh(flat ? rootMotionGeometry() : geo, new THREE.MeshBasicMaterial({ color: base, depthTest: false, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
       m.renderOrder = 1000; m.frustumCulled = false; m.userData = { bone: h.bone, role: h.role, chain: h.chain, base, flat, baseScale: /Finger/.test(h.bone) ? 0.4 : h.role === 'pole' ? 0.66 : 1 }; // finger/thumb nodes much smaller than the rest
       g.add(m);
@@ -7528,7 +7529,7 @@ export class CharacterEngine {
       m.position.copy(wp);
       if (m.userData.flat) m.quaternion.setFromAxisAngle(UP_AXIS, Math.atan2(fwd.x, fwd.z)); // lies on the floor, arrow along the way the survivor faces
       const isPrimary = name === primary, isSel = sel.has(name), isHover = name === this.hoverBone, bs = m.userData.baseScale as number, mat = m.material as THREE.MeshBasicMaterial;
-      mat.color.setHex(isSel ? 0xffcc33 : isHover ? 0x66d9ff : this.grips.has(name) && this.gripHolding(name) ? 0x2ee6c8 : this.contactHolding(name) ? 0xff9f43 : (m.userData.base as number)); // transient select/hover highlight, else the node's role colour; a hand holding the other hand's item reads teal, a contact orange
+      mat.color.setHex(isSel ? 0xffcc33 : isHover ? 0x66d9ff : this.grips.has(name) && this.gripHolding(name) ? toneHex('teal') : this.contactHolding(name) ? toneHex('warn') : (m.userData.base as number)); // transient select/hover highlight, else the node's role colour; a hand holding the other hand's item reads teal, a contact orange
       mat.opacity = isSel || isHover ? this.nodeStyle.selectedOpacity : this.nodeStyle.opacity; // rest vs select/hover opacity (both configurable)
       m.scale.setScalar(bs * this.charScale * this.nodeStyle.scale * (isPrimary ? 1.5 : isSel ? 1.3 : isHover ? 1.3 : 1)); // every selected node glows; the primary (drag anchor) is the biggest
     }
@@ -7578,7 +7579,7 @@ export class CharacterEngine {
     const hs = this.withActor(b, () => { if (!this.bodyBones.size) this.buildBoneMap(); return this.activeHandles().filter((h) => h.bone !== 'Translation_Data' && this.bodyBones.has(h.bone)); });
     const g = new THREE.Group(), geo = new THREE.SphereGeometry(0.019, 10, 8);
     for (const h of hs) {
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xaab3c5, depthTest: false, transparent: true, opacity: 0.38 }));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: toneHex('muted'), depthTest: false, transparent: true, opacity: 0.38 }));
       m.renderOrder = 999; m.frustumCulled = false;
       m.userData = { bone: h.bone, role: h.role, chain: h.chain, baseScale: /Finger/.test(h.bone) ? 0.3 : h.role === 'pole' ? 0.5 : 0.75 };
       g.add(m);
@@ -7595,7 +7596,7 @@ export class CharacterEngine {
         if (m.userData.role === 'aim') wp.copy(this.aimHandlePos(bone)); else bone.getWorldPosition(wp);
         m.position.copy(wp);
         const hover = name === this.partnerHover, mat = m.material as THREE.MeshBasicMaterial;
-        mat.color.setHex(hover ? 0x66d9ff : 0xaab3c5); mat.opacity = hover ? 0.85 : 0.38;
+        mat.color.setHex(hover ? 0x66d9ff : toneHex('muted')); mat.opacity = hover ? 0.85 : 0.38;
         m.scale.setScalar((m.userData.baseScale as number) * this.charScale * this.nodeStyle.scale * (hover ? 1.3 : 1));
       }
     });

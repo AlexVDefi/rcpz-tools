@@ -9,6 +9,8 @@ import { Dopesheet, keyId, splitKeySel } from './Dopesheet';
 import { usePoseEditor, type PoseData } from './usePoseEditor';
 import { PoseEditorPanel } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
+import { PhysicsPanel } from './physics/PhysicsSection';
+import { PanelLayoutContext, Panel, usePanelLayout, type PanelId } from './ui/Panel';
 import BodyTypePanel from './BodyTypePanel';
 import type { BodyRig } from './body/plz-body';
 import { readScene, writeScene, type SceneDoc, type ActorSave, type CharPreset, type ScenePreset } from './scene-doc';
@@ -687,6 +689,16 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [dressState, setDressState] = useState<{ worn: boolean; shown: boolean }>({ worn: false, shown: false }); // skirt/dress bones + mesh: worn = a garment forces it on
   const bottomBarRef = useRef<HTMLDivElement>(null); // dopesheet + transport bar, so the editor panel can sit above it
   const [bottomBarH, setBottomBarH] = useState(0);
+  const [physPanelOpen, setPhysPanelOpen] = useState(false);
+  const viewportRef = useRef<HTMLDivElement>(null), toolbarRef = useRef<HTMLDivElement>(null);
+  const panelLayout = usePanelLayout(viewportRef, toolbarRef, bottomBarH, isMobile);
+  const floatingRef = useRef(panelLayout.floating); floatingRef.current = panelLayout.floating;
+  /** Show a panel in the dock (replacing whatever docked panel was there) or in its own window if it was torn off. */
+  const openPanel = (id: PanelId, open = true) => {
+    const set: Record<PanelId, (v: boolean) => void> = { equip: setEquipOpen, scene: setSceneOpen, camera: setCamOpen, pose: setEditOpen, physics: setPhysPanelOpen, model: setModelOpen, prop: setInspectorOpen };
+    if (open && !floatingRef.current[id]) for (const k of Object.keys(set) as PanelId[]) if (k !== id && !floatingRef.current[k]) set[k](false);
+    set[id](open);
+  };
   const [timelineOpen, setTimelineOpen] = useState(false); // the scene timeline outside pose editing (position keys, follow, paths)
   const [seqOpen, setSeqOpen] = useState(false);
   const [seqEntries, setSeqEntriesState] = useState<SeqEntry[]>(() => { try { return JSON.parse(localStorage.getItem(SEQ_STORE) || '[]'); } catch { return []; } });
@@ -929,9 +941,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     eng.onViewfinder = setViewfinder; // studio letterbox rect (CSS px)
     eng.onPhysics = (s) => { setPhysics(s); setPhysicsOn(eng.physicsViewOn()); setBoneTick((t) => t + 1); };
     eng.onHistory = (u, r) => { setCanUndo(u); setCanRedo(r); setSceneTick((t) => t + 1); }; // every tile/prop commit, undo and redo passes here
-    eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) setDrawerOpen(false); else setInspectorOpen(true); setSceneOpen(false); setEquipOpen(false); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
+    eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) { setDrawerOpen(false); setSceneOpen(false); setEquipOpen(false); } else openPanel('prop'); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
     eng.onActors = (list, id) => { setActors(list); setActiveId(id); };
-    eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length) { setModelOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); } };
+    eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length) openPanel('model'); };
     eng.onActorWarn = (m) => setNowPlaying(m);
     eng.onDuplicateActor = (srcId) => { void addSurvivorRef.current?.('duplicate', undefined, srcId); };
     eng.onMarquee = (r) => setMarqueeRect(r); // shift-drag box: draw it over the canvas
@@ -1078,7 +1090,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const a = eng.addActor(preset?.name);
     if (kind === 'duplicate') eng.copyPlacement(before, a.id);
     if (preset) { pendingPresetRef.current = preset; setGender(preset.gender); }
-    setModelOpen(true);
+    openPanel('model');
   };
   const addSurvivorRef = useRef(addSurvivor); addSurvivorRef.current = addSurvivor;
   /** Add an animal and give it its mesh, a coat (its best match unless one is given) and a clip
@@ -1089,7 +1101,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (eng.isEditing()) eng.exitEditMode();
     const texture = opt.texture !== undefined ? opt.texture : (animalTextures(def, await animalTexAll, animals) as AnimalTex[]).find((t) => !t.dead)?.name ?? null;
     const a = eng.addActor(opt.name, { key: def.key, label: def.label, texture });
-    setModelOpen(true);
+    openPanel('model');
     setStatus(`loading ${def.label}…`);
     try {
       await eng.loadAnimal(a.id, await animalBody(def, texture));
@@ -1115,7 +1127,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     try { await fn(); } catch (e) { setNowPlaying('error: ' + (e instanceof Error ? e.message : String(e))); }
     finally { setBusy(''); setEquipTick((t) => t + 1); }
   }
-  const playClip = (c: Clip) => guard(async () => { const wasEditing = editState.active; const eng = engineRef.current!; await eng.playClip(c); setPlaying(true); setCurrentClipId(c.id); setEditState({ active: false, clip: c.name, editable: !!eng.canEditClip(), bones: [] }); if (wasEditing && eng.canEditClip()) { eng.enterEditMode(); setEditOpen(true); } }); // keep editing when browsing to another clip
+  const playClip = (c: Clip) => guard(async () => { const wasEditing = editState.active; const eng = engineRef.current!; await eng.playClip(c); setPlaying(true); setCurrentClipId(c.id); setEditState({ active: false, clip: c.name, editable: !!eng.canEditClip(), bones: [] }); if (wasEditing && eng.canEditClip()) { eng.enterEditMode(); openPanel('pose'); } }); // keep editing when browsing to another clip
   const discardCurrentClip = () => {
     engineRef.current?.forgetCurrentClipEdits();
     pose.resetSession();
@@ -1254,7 +1266,6 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       step: (dir) => { engineRef.current?.stepCameraKey(dir); },
     },
   };
-  useEffect(() => { if (sceneOpen || equipOpen || inspectorOpen || modelOpen || editOpen) setCamOpen(false); }, [sceneOpen, equipOpen, inspectorOpen, modelOpen, editOpen]);
   useEffect(() => { engineRef.current?.setTurntable(turntable); }, [turntable]);
 
   // ---- first-time guided tour ----
@@ -1295,14 +1306,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       tourEquippedRef.current = true;
       toggleHeld(tourItem);
     }
-    setEquipOpen(true);
+    openPanel('equip');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tourStep, tourSteps, tourItem]);
 
   // when the scene step is reached, open the Scene menu (and close the Equipped panel) so it's shown
   useEffect(() => {
     if (tourStep === null || tourSteps[tourStep]?.target !== '[data-tour="scenemenu"]') return;
-    setSceneOpen(true); setEquipOpen(false);
+    openPanel('scene');
   }, [tourStep, tourSteps]);
 
   // remember the tour was seen once it closes (finished or skipped)
@@ -1824,9 +1835,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (await openProjectFile(data, rec)) {
       const eng = engineRef.current, gun = heldByName.get(job.gun.held);
       if (eng && gun && !eng.isHeld(gun.name)) await eng.toggleHeld(gun, 'right').catch(() => {});
-      setTab('animate'); setDrawerOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setModelOpen(false);
+      setTab('animate'); setDrawerOpen(true);
       if (job.task === 'grip') setAnimScope('worklist');
-      if (eng?.canEditClip()) { eng.enterEditMode(); setEditOpen(true); }
+      if (eng?.canEditClip()) { eng.enterEditMode(); openPanel('pose'); }
       setNowPlaying(`Gunworks: ${job.title}, ${job.clips.length} step${job.clips.length === 1 ? '' : 's'} to animate`);
       setGwLoaded(job.id);
     }
@@ -2611,7 +2622,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>{(
         <div style={{ padding: 12, overflow: 'auto', height: '100%' }}>
           <ExportSection cloud={cloud}
-            studio={{ camPreset, setCamPreset, openCamera: isMobile ? undefined : () => { setCamOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); setModelOpen(false); }, studioAspect, setStudioAspect, bg, setBg, turntable, setTurntable, gifMode, setGifMode, mp4Seconds, setMp4Seconds, exp, setExp, devMode, onExportCharacterData: runCharacterDataExport, exporting, runExport }} />
+            studio={{ camPreset, setCamPreset, openCamera: isMobile ? undefined : () => openPanel('camera'), studioAspect, setStudioAspect, bg, setBg, turntable, setTurntable, gifMode, setGifMode, mp4Seconds, setMp4Seconds, exp, setExp, devMode, onExportCharacterData: runCharacterDataExport, exporting, runExport }} />
         </div>
       )}</div>
     </div>
@@ -2724,7 +2735,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           </div>
         );
       })()}
-      <div style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', background: '#14141a', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
+      <div ref={viewportRef} style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', background: 'var(--well)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
         {/* studio layer: background sits behind the (transparent) WebGL canvas. With a framing
             aspect it's clipped to the viewfinder rect (outside stays the neutral letterbox); in
             "Fit" mode there's no viewfinder, so it fills the whole view. */}
@@ -2780,39 +2791,43 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           )}
           {idleClip && <button data-tour="idle" className="secondary" title="Reset to idle" onClick={() => { const e = engineRef.current; if (e?.hasCurrentEdits() && pose.dirty) setResetConfirm({ name: pose.savedName || (editState.clip || 'anim') + '_Edited' }); else resetToIdle(); }} style={{ padding: isMobile ? '9px 14px' : '4px 10px', fontSize: isMobile ? 14 : 12, lineHeight: 1, flexShrink: 0 }}>↺ Idle</button>}
         </div>
-        <div style={{ position: 'absolute', right: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
+        <div ref={toolbarRef} style={{ position: 'absolute', right: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <button className="secondary" title="Equipped items" aria-label="Equipped items" onClick={() => { setEquipOpen((v) => !v); setSceneOpen(false); setInspectorOpen(false); setEditOpen(false); setModelOpen(false); }}
+            <button className="secondary" title="Equipped items" aria-label="Equipped items" onClick={() => openPanel('equip', !equipOpen)}
               style={{ position: 'relative', borderRadius: 6, padding: isMobile ? 0 : '7px 12px', width: isMobile ? 36 : undefined, height: isMobile ? 36 : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: equipOpen ? 'var(--accent)' : 'var(--panel)', color: equipOpen ? '#fff' : 'var(--text)' }}>
               {isMobile ? (<><ShirtIcon />{(equipList.length + bodyEquip.length) > 0 && <span style={{ position: 'absolute', top: -6, right: -6, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 999, background: 'var(--accent)', color: '#fff', fontSize: 10.5, fontWeight: 700, display: 'grid', placeItems: 'center', border: '1.5px solid #0e0e13' }}>{equipList.length + bodyEquip.length}</span>}</>) : `Equipped${(equipList.length + bodyEquip.length) ? ` (${equipList.length + bodyEquip.length})` : ''}`}
             </button>
-            <button data-tour="scenebtn" className="secondary" title="Scene, lighting & floor" aria-label="Scene, lighting and floor" onClick={() => { setSceneOpen((v) => !v); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); setModelOpen(false); }}
+            <button data-tour="scenebtn" className="secondary" title="Scene, lighting & floor" aria-label="Scene, lighting and floor" onClick={() => openPanel('scene', !sceneOpen)}
               style={{ borderRadius: 6, padding: isMobile ? 0 : '7px 12px', width: isMobile ? 36 : undefined, height: isMobile ? 36 : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: sceneOpen ? 'var(--accent)' : 'var(--panel)', color: sceneOpen ? '#fff' : 'var(--text)' }}>
               {isMobile ? <SunIcon /> : 'Scene'}
             </button>
             {!isMobile && (
               <button className="secondary" title="Camera settings" aria-label="Camera settings"
-                onClick={() => { setCamOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); setModelOpen(false); }}
+                onClick={() => openPanel('camera', !camOpen)}
                 style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: camOpen ? 'var(--accent)' : 'var(--panel)', color: camOpen ? '#fff' : 'var(--text)' }}>Camera</button>
             )}
             {!isMobile && (
-              <button title="Pose editor" aria-label="Pose editor" onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active && editOpen) { e.exitEditMode(); return; } if (editState.active) { setEditOpen(true); return; } setTab('animate'); setDrawerOpen(true); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setModelOpen(false); if (editState.editable) { e.enterEditMode(); setEditOpen(true); } }}
-                style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: `1px solid ${editState.active ? 'var(--accent)' : 'var(--line)'}`, background: editState.active ? 'var(--accent)' : 'var(--panel)', color: editState.active ? '#fff' : 'var(--text)' }}>Pose</button>
+              <button title="Pose editor" aria-label="Pose editor" onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active && editOpen) { e.exitEditMode(); return; } if (editState.active) { openPanel('pose'); return; } setTab('animate'); setDrawerOpen(true); if (editState.editable) { e.enterEditMode(); openPanel('pose'); } }}
+                style={{ position: 'relative', borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: `1px solid ${editState.active && editOpen ? 'var(--accent)' : 'var(--line)'}`, background: editState.active && editOpen ? 'var(--accent)' : 'var(--panel)', color: editState.active && editOpen ? '#fff' : 'var(--text)' }}>
+                Pose{editState.active && !editOpen && <span title="Still editing" style={{ position: 'absolute', top: -3, right: -3, width: 8, height: 8, borderRadius: 999, background: 'var(--accent)', border: '1.5px solid var(--well)' }} />}
+              </button>
             )}
             {!isMobile && (
-              <button title="Centre of mass, spin and supports" aria-label="Physics view" aria-pressed={physicsOn}
-                onClick={() => { const n = !physicsOn; setPhysicsOn(n); engineRef.current?.setPhysicsView(n); }}
-                style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: `1px solid ${physicsOn ? 'var(--accent)' : 'var(--line)'}`, background: physicsOn ? 'var(--accent)' : 'var(--panel)', color: physicsOn ? '#fff' : 'var(--text)' }}>Physics</button>
+              <button title={physicsOn && !physPanelOpen ? 'Physics (shown on the body)' : 'Centre of mass, spin and supports'} aria-label="Physics" aria-pressed={physPanelOpen}
+                onClick={() => { if (physPanelOpen) { openPanel('physics', false); return; } openPanel('physics'); if (!physicsOn) { setPhysicsOn(true); engineRef.current?.setPhysicsView(true); } }}
+                style={{ position: 'relative', borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: `1px solid ${physPanelOpen ? 'var(--accent)' : 'var(--line)'}`, background: physPanelOpen ? 'var(--accent)' : 'var(--panel)', color: physPanelOpen ? '#fff' : 'var(--text)' }}>
+                Physics{physicsOn && !physPanelOpen && <span style={{ position: 'absolute', top: -3, right: -3, width: 8, height: 8, borderRadius: 999, background: 'var(--ok)', border: '1.5px solid var(--well)' }} />}
+              </button>
             )}
             {!isMobile && (
               <button title="Survivors in the scene" aria-label="Model panel"
-                onClick={() => { setModelOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); setEditOpen(false); }}
+                onClick={() => openPanel('model', !modelOpen)}
                 style={{ borderRadius: 6, padding: '7px 12px', fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: modelOpen ? 'var(--accent)' : 'var(--panel)', color: modelOpen ? '#fff' : 'var(--text)' }}>
                 {actors.length > 1 ? `Models (${actors.length})` : 'Model'}
               </button>
             )}
             {selectedProp && !isMobile && (
-              <button title="Selected prop controls" aria-label="Selected prop controls" onClick={() => { setInspectorOpen((v) => !v); setSceneOpen(false); setEquipOpen(false); setEditOpen(false); setModelOpen(false); }}
+              <button title="Selected prop controls" aria-label="Selected prop controls" onClick={() => openPanel('prop', !inspectorOpen)}
                 style={{ borderRadius: 6, padding: isMobile ? 0 : '7px 12px', width: isMobile ? 36 : undefined, height: isMobile ? 36 : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: inspectorOpen ? 'var(--accent)' : 'var(--panel)', color: inspectorOpen ? '#fff' : 'var(--text)' }}>
                 {isMobile ? <BoxIcon /> : (selectedProp.count > 1 ? `Props (${selectedProp.count})` : 'Prop')}
               </button>
@@ -2837,7 +2852,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           {/* Facing compass: only meaningful under the fixed PZ iso camera, so it appears
               beneath the iso button and hides in free orbit (or when collapsed on mobile). */}
           {camMode === 'iso' && (!isMobile || isoMenuOpen) && (
-            <div title="Facing" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 34px)', gap: 3, background: '#0e0e13cc', border: '1px solid var(--line)', borderRadius: 8, padding: 5, position: 'relative', zIndex: 30, marginRight: (!isMobile && editState.active && editOpen) ? 312 : 0 }}>
+            <div title="Facing" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 34px)', gap: 3, background: '#0e0e13cc', border: '1px solid var(--line)', borderRadius: 8, padding: 5, position: 'relative', zIndex: 30 }}>
               {FACING_GRID.map((cell, i) => cell === null ? <span key={i} /> : (
                 <button key={i} className="secondary" onClick={() => { setFacing(cell[1]); engineRef.current?.setFacing(cell[1]); }}
                   style={{ padding: '6px 0', fontSize: 11, lineHeight: 1, background: facing === cell[1] ? 'var(--accent)' : 'var(--panel)', color: facing === cell[1] ? '#fff' : 'var(--text)' }}>{cell[0]}</button>
@@ -2845,9 +2860,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             </div>
           )}
         </div>
+        <PanelLayoutContext.Provider value={panelLayout}>
         {modelOpen && !isMobile && (
           <ModelPanel engine={engineRef.current} actors={actors} activeId={activeId} selActors={sceneSel.actors} selProps={sceneSel.props}
-            isMobile={isMobile} bottomBarH={bottomBarH} boneTick={boneTick} presetNames={Object.keys(presets)}
+            boneTick={boneTick} presetNames={Object.keys(presets)}
             onAdd={(kind, name) => { void addSurvivor(kind, name); }} bump={() => setBoneTick((t) => t + 1)} onClose={() => setModelOpen(false)}
             onExportPair={() => setPairExportOpen(true)}
             animals={{
@@ -2861,11 +2877,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             }} />
         )}
         {equipOpen && (
-          <div data-tour="equipmenu" style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, width: isMobile ? 'min(340px, calc(100% - 12px))' : 264, maxHeight: isMobile ? '76%' : '68%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: isMobile ? 10 : 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>Equipped ({equipList.length + bodyEquip.length})</span>
-              <span role="button" onClick={() => setEquipOpen(false)} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
-            </div>
+          <Panel id="equip" tour="equipmenu" title="Equipped" sub={String(equipList.length + bodyEquip.length)} width={280} onClose={() => setEquipOpen(false)}>
             {!equipList.length && !bodyEquip.length && <div style={{ color: 'var(--muted)', fontSize: 12, padding: '8px 4px' }}>Nothing equipped.</div>}
             {equipList.map((e) => {
               const slots = e.type === 'held' ? heldSlots.get(e.name) : undefined;
@@ -2975,26 +2987,18 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 </div>
               );
             })}
-          </div>
+          </Panel>
         )}
         {sceneOpen && (
-          <div data-tour="scenemenu" style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, width: isMobile ? 'min(300px, calc(100% - 12px))' : 280, maxHeight: '74%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>Scene &amp; lighting</span>
-              <span role="button" onClick={() => setSceneOpen(false)} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
-            </div>
+          <Panel id="scene" tour="scenemenu" title="Scene" sub="lighting and floor" width={290} onClose={() => setSceneOpen(false)}>
             <SceneControls floorSel={floorSel} onPreset={pickPreset} onClear={clearFloor}
               scene={{ light, setL, grid, setGrid: (v) => { setGrid(v); engineRef.current?.setGridVisible(v); }, shadow, setShadow: (v) => { setShadow(v); engineRef.current?.setShadowVisible(v); }, names, setNames: (v) => { setNames(v); engineRef.current?.setNameLabels(v); }, onReset: resetScene }} />
-          </div>
+          </Panel>
         )}
         {camOpen && !isMobile && !groupOpen && (
-          <div style={{ position: 'absolute', right: 12, top: 54, width: 330, maxHeight: '82%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>Camera</span>
-              <span role="button" onClick={() => setCamOpen(false)} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
-            </div>
+          <Panel id="camera" title="Camera" width={340} onClose={() => setCamOpen(false)}>
             <CameraPanel cam={camCtl} picking={focusPicking} />
-          </div>
+          </Panel>
         )}
         {/* Selected-prop inspector: same panel style as Scene/Equipped, anchored under the Prop button. */}
         {selectedProp && inspectorOpen && !isMobile && (() => {
@@ -3008,11 +3012,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           const cur = (slot: string) => sp.attachments.find((a) => a.slot === slot)?.partName ?? null;
           const veh = sp.vehicle ? vehicleByKey.get(sp.vehicle.key) ?? null : null;
           return (
-            <div style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, width: isMobile ? 'min(300px, calc(100% - 12px))' : 280, maxHeight: '74%', overflow: 'auto', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 12, color: 'var(--text)', maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{multi ? `${sp.count} props selected` : veh ? vehicleLabel(veh) : sp.name}</span>
-                <span role="button" onClick={() => setInspectorOpen(false)} title="Close (keeps selection)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
-              </div>
+            <Panel id="prop" title={multi ? 'Props' : 'Prop'} sub={multi ? `${sp.count} selected` : veh ? vehicleLabel(veh) : sp.name} width={290} onClose={() => setInspectorOpen(false)}>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                 {!multi && <button className="secondary" onClick={() => toggleGizmo(!showGizmo)} title="Show drag handles (or use G, R, S)" style={btn(showGizmo)}>gizmos</button>}
                 <button className="secondary" onClick={() => engineRef.current?.duplicateSelectedProp()} title={multi ? 'Duplicate all selected (Ctrl+D)' : 'Duplicate (Ctrl+D)'} style={btn()}>duplicate</button>
@@ -3078,7 +3078,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   </div>
                 </div>
               ) : null}
-            </div>
+            </Panel>
           );
         })()}
         {marqueeRect && marqueeRect.w > 1 && marqueeRect.h > 1 && (
@@ -3108,14 +3108,16 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             editState={editState}
             selectedBones={selectedBones}
             boneSearch={boneSearch}
-            isMobile={isMobile}
-            bottomBarH={bottomBarH}
             boneTick={boneTick}
             onBrowseAnims={() => setAnimBrowser(true)}
             onExport={() => setExportOpen(true)}
             bump={() => setBoneTick((t) => t + 1)}
           />
         )}
+        {physPanelOpen && !isMobile && engineRef.current && (
+          <PhysicsPanel eng={engineRef.current} editing={editState.active} bump={() => setBoneTick((t) => t + 1)} onClose={() => openPanel('physics', false)} />
+        )}
+        </PanelLayoutContext.Provider>
         <div ref={bottomBarRef} style={{ position: 'absolute', left: 12, bottom: 12, right: 12, background: '#0e0e13f2', border: '1px solid rgba(255,255,255,.08)', borderRadius: 10, overflow: 'hidden', boxShadow: '0 12px 34px -14px rgba(0,0,0,.7)' }}>
           {(editState.active || timelineOpen) && (() => {
             void boneTick; const eng = engineRef.current; if (!eng) return null;

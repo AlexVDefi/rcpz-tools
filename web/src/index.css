@@ -6,6 +6,13 @@
   --text: #e7e7ea;
   --muted: #9a9aa6;
   --accent: #5b8cff;
+  --ok: #33cc66;
+  --warn: #ffb034;
+  --danger: #ff6b6b;
+  --sel: #ffd23f;
+  --teal: #33cc99;
+  --float: #0e0e13f2;
+  --well: #14141a;
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }

@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
-import { PhysicsSection } from './physics/PhysicsSection';
+import { IconBtn, Panel, Section, SliderRow, Switch, ui } from './ui/Panel';
 
 const AUTO_POSE_KEY = 'pz-auto-pose';
 const autoPoseRemembered = () => { try { return localStorage.getItem(AUTO_POSE_KEY) === '1'; } catch { return false; } };
@@ -14,21 +14,18 @@ type PoseEditorPanelProps = {
   editState: { clip: string | null; bones: string[] };
   selectedBones: string[];
   boneSearch: string;
-  isMobile: boolean;
-  bottomBarH: number;
   boneTick: number;         // re-read engine values after each edit
   onBrowseAnims: () => void; // open the animations browser (bulk node-edit paste)
   onExport: () => void;      // open the save & bulk-export modal
   bump: () => void;
 };
 
-export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSearch, isMobile, bottomBarH, boneTick, onBrowseAnims, onExport, bump }: PoseEditorPanelProps) {
+export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSearch, boneTick, onBrowseAnims, onExport, bump }: PoseEditorPanelProps) {
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
-  const [panelCollapsed, setPanelCollapsed] = useState(false); // chevron collapses the panel to just its header
   const [helpOpen, setHelpOpen] = useState(false);
   useEffect(() => { if (eng && autoPoseRemembered() && !eng.autoPoseState().on) void eng.setAutoPose(true).then(bump); }, [eng]);
-  const { collapsed, setCollapsed, posePresets, setPosesOpen, requestSave, requestSaveAs, commitSave, saveAsMode, setSaveAsMode, saveOpen, setSaveOpen, saveName, setSaveName, dirty } = pose;
+  const { posePresets, setPosesOpen, requestSave, requestSaveAs, commitSave, saveAsMode, setSaveAsMode, saveOpen, setSaveOpen, saveName, setSaveName, dirty } = pose;
   const primary = selectedBones.length ? selectedBones[selectedBones.length - 1] : null;
   const cur = primary && eng ? eng.boneEditOf(primary) : null;
   const edited = new Set(eng?.editedBoneNames() || []);
@@ -39,145 +36,93 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
   const copyable = eng?.copyableNodeCount() ?? 0;  // nodes a Copy would take (the selection, else every edited node)
   const xfer = eng?.nodeXferInfo() ?? null;        // what the cross-clip node clipboard holds
   const bones = editState.bones.filter((b) => b.toLowerCase().includes(boneSearch.toLowerCase()));
-  const secLabel: CSSProperties = { fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 4 };
   const setRot = (i: number, v: number) => { if (!primary || !cur) return; const eu = [...cur.euler] as [number, number, number]; eu[i] = v; eng!.setBoneEdit(primary, eu, cur.pos); bump(); };
   const setPos = (i: number, v: number) => { if (!primary || !cur) return; const p = [...cur.pos] as [number, number, number]; p[i] = v; eng!.setBoneEdit(primary, cur.euler, p); bump(); };
   const axis = ['X', 'Y', 'Z'];
-  const secHead = (id: string, label: string) => (
-    <div onClick={() => setCollapsed((c) => ({ ...c, [id]: !c[id] }))} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }} title={collapsed[id] ? 'Expand' : 'Collapse'}>
-      <span style={{ fontSize: 8, color: 'var(--muted)', display: 'inline-block', width: 9, transform: collapsed[id] ? 'rotate(-90deg)' : 'none', transition: 'transform .12s' }}>{'▼'}</span>
-      <span style={{ ...secLabel, marginBottom: 0 }}>{label}</span>
+  const auto = eng?.autoPoseState() ?? { on: false, ready: false, missing: true };
+  const presetCount = Object.keys(posePresets).length;
+  const footer = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+      <IconBtn onClick={requestSave} disabled={!savable} dot={dirty && savable} title={dirty && savable ? 'Save pose, unsaved changes (Ctrl+S)' : 'Save pose (Ctrl+S)'}><IcoSave /></IconBtn>
+      <IconBtn onClick={requestSaveAs} disabled={!eng?.canEditClip()} title="Save as new animation (Ctrl+Shift+S)"><IcoSaveAs /></IconBtn>
+      <IconBtn onClick={onExport} title="Save and export animations"><IcoDownload /></IconBtn>
+      <span style={{ width: 1, height: 18, background: 'var(--line)', margin: '0 2px' }} />
+      <IconBtn onClick={onBrowseAnims} title="Browse animations" badge={editedClips.length > 1 ? String(editedClips.length) : undefined}><IcoStack /></IconBtn>
+      <IconBtn onClick={() => setPosesOpen(true)} title="Browse saved poses" badge={presetCount ? String(presetCount) : undefined}><IcoBookmark /></IconBtn>
+      <span style={{ flex: 1 }} />
+      <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{edited.size} edited</span>
+      {edited.size > 0 && <button type="button" onClick={() => { eng?.clearBoneEdits(); bump(); }} title="Clear every bone edit on this animation" style={{ background: 'none', border: 'none', padding: '0 2px', color: 'var(--accent)', fontSize: 11, cursor: 'pointer' }}>clear</button>}
     </div>
   );
   return (
-    <div style={{ position: 'absolute', right: isMobile ? 6 : 12, top: isMobile ? 48 : 54, bottom: (panelCollapsed || isMobile) ? undefined : bottomBarH + 20, width: isMobile ? 'min(320px, calc(100% - 12px))' : 300, maxHeight: isMobile ? '82%' : undefined, overflowY: 'auto', overflowX: 'hidden', background: '#0e0e13f2', border: '1px solid var(--line)', borderRadius: 8, padding: 10, boxShadow: '0 12px 34px -14px rgba(0,0,0,.7)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: panelCollapsed ? 0 : 8 }}>
-        <span style={{ fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Editing {editState.clip}</span>
-        <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
-          <button className="secondary" onClick={() => setHelpOpen(true)} title="Help and hotkeys" aria-label="Pose editor help" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, width: 22, height: 22, borderRadius: 6, border: '1px solid var(--line)' }}>
-            <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><circle cx={12} cy={12} r={10} /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 1.8-2.5 3.2" /><path d="M12 17.2h.01" /></svg>
-          </button>
-          <button className="secondary" onClick={() => setPanelCollapsed((v) => !v)} title={panelCollapsed ? 'Expand panel' : 'Collapse panel'} aria-label={panelCollapsed ? 'Expand panel' : 'Collapse panel'} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, width: 22, height: 22, borderRadius: 6, border: '1px solid var(--line)' }}>
-            <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" style={{ transform: panelCollapsed ? 'none' : 'rotate(180deg)', transition: 'transform .15s' }}><path d="M6 9l6 6 6-6" /></svg>
-          </button>
-          <span role="button" onClick={() => eng?.exitEditMode()} title="Exit pose editing" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
-        </span>
-      </div>
-      {!panelCollapsed && (<>
+    <Panel id="pose" title="Pose" sub={editState.clip} width={320} onClose={() => eng?.exitEditMode()} footer={footer}
+      actions={<IconBtn small onClick={() => setHelpOpen(true)} title="Pose editor help"><IcoHelp /></IconBtn>}>
       {eng && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 9 }}>
-          <span style={{ fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginRight: 1 }}>Nodes</span>
-          <IconToggle active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Show prop nodes"><IcoSword /></IconToggle>
-          <IconToggle active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title={eng.propPivotCentreOn() ? 'R turns held item around its center' : 'R turns held item around its prop node'}><IcoPivot /></IconToggle>
-          <IconToggle active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger nodes"><IcoHand /></IconToggle>
-          <button className="secondary" aria-pressed={eng.autoPoseState().on} disabled={eng.autoPoseState().missing} onClick={() => { const on = !eng.autoPoseState().on; rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }}
-            title={eng.autoPoseState().missing ? 'Not trained on this machine: run tools/autopose/train_pairs.py' : eng.autoPoseState().on && !eng.autoPoseState().ready ? 'Loading' : 'Drag a hand or foot and the body follows'}
-            style={{ height: 22, padding: '0 7px', fontSize: 10.5, borderRadius: 6, border: `1px solid ${eng.autoPoseState().on ? 'var(--accent)' : 'var(--line)'}`, background: eng.autoPoseState().on ? 'var(--accent)' : 'var(--panel)', color: eng.autoPoseState().on ? '#fff' : 'var(--text)' }}>Auto pose</button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 10 }}>
+          <Switch on={auto.on} disabled={auto.missing} onChange={(on) => { rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }} label="Auto pose"
+            title={auto.missing ? 'Not trained on this machine: run tools/autopose/train_pairs.py' : auto.on && !auto.ready ? 'Loading' : 'Drag a hand or foot and the body follows'} />
           <span style={{ flex: 1 }} />
-          <IconAction onClick={onExport} title="Save & export animations"><IcoDownload /></IconAction>
-          <span style={{ position: 'relative', display: 'inline-flex' }}>
-            <IconAction onClick={requestSave} disabled={!savable} title={dirty && savable ? 'Save pose, unsaved changes (Ctrl+S)' : 'Save pose (Ctrl+S)'}><IcoSave /></IconAction>
-            <IconAction onClick={requestSaveAs} disabled={!eng?.canEditClip()} title="Save as new animation (Ctrl+Shift+S)"><IcoSaveAs /></IconAction>
-            {dirty && savable && <span title="Unsaved changes" style={{ position: 'absolute', top: -2, right: -2, width: 7, height: 7, borderRadius: 999, background: '#ffd23f', border: '1px solid #0e0e13', pointerEvents: 'none' }} />}
+          <IconBtn small active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Show prop nodes"><IcoSword /></IconBtn>
+          <IconBtn small active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title={eng.propPivotCentreOn() ? 'R turns held item around its center' : 'R turns held item around its prop node'}><IcoPivot /></IconBtn>
+          <IconBtn small active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger nodes"><IcoHand /></IconBtn>
+        </div>
+      )}
+      {primary && cur ? (<>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '4px 4px 4px 10px', marginBottom: 10, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--well)' }}>
+          <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {primary.replace(/^Bip01_?/, '').replace(/_/g, ' ')}{selectedBones.length > 1 ? <span style={{ color: 'var(--muted)' }}>{` +${selectedBones.length - 1}`}</span> : null}
           </span>
-          <IconAction onClick={onBrowseAnims} title="Browse animations" label={editedClips.length > 1 ? String(editedClips.length) : undefined}><IcoStack /></IconAction>
-          <IconAction onClick={() => setPosesOpen(true)} title="Browse saved poses" label={Object.keys(posePresets).length ? String(Object.keys(posePresets).length) : undefined}><IcoBookmark /></IconAction>
+          <IconBtn small onClick={() => { eng?.copyBones(); bump(); }} title="Copy bone keys"><IcoCopy /></IconBtn>
+          <IconBtn small disabled={!clip} onClick={() => { eng?.pasteBones(); bump(); }} title={clip ? `Paste ${clip} copied bone${clip === 1 ? '' : 's'}` : 'Copy a bone first'}><IcoPaste /></IconBtn>
+          <IconBtn small disabled={!clip} onClick={() => { eng?.pasteMirror(); bump(); }} title={clip ? 'Paste mirrored to the other side' : 'Copy a bone first'}><IcoMirror /></IconBtn>
+          <IconBtn small onClick={() => { eng?.resetBones([primary]); bump(); }} title="Reset this bone"><IcoReset /></IconBtn>
         </div>
+        <Section id="pose-rotation" label="Rotation">
+          {[0, 1, 2].map((i) => <SliderRow key={i} label={axis[i]} value={cur.euler[i]} min={-180} max={180} step={1} onChange={(v) => setRot(i, v)} />)}
+        </Section>
+        <Section id="pose-offset" label="Offset" defaultOpen={false}>
+          {[0, 1, 2].map((i) => <SliderRow key={i} label={axis[i]} value={cur.pos[i]} min={-0.5} max={0.5} step={0.005} digits={3} onChange={(v) => setPos(i, v)} />)}
+        </Section>
+        {eng && eng.followPropFor(primary) && <FollowSection eng={eng} prop={eng.followPropFor(primary)!} bump={bump} />}
+        {eng && eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} bump={bump} />}
+        {eng && eng.contactFor(primary) && eng.pairPartnerName() && <ContactSection eng={eng} name={eng.contactFor(primary)!} partner={eng.pairPartnerName()!} bump={bump} />}
+        {eng && <FreezeSection eng={eng} nodes={selectedBones} bump={bump} />}
+      </>) : (
+        <div style={{ ...ui.note, marginBottom: 10 }}>Click a joint or bone to select it.</div>
       )}
-      <div style={{ borderTop: '1px solid var(--line)', marginTop: 8, paddingTop: 8 }}>
-        {secHead('bones', 'Bones')}
-        {!collapsed.bones && <div style={{ maxHeight: 168, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 6, marginTop: 6 }}>
-        {bones.map((b) => {
-          const sel = selectedBones.includes(b), ft = eng?.boneFreezeTick(b) ?? null;
-          return (
-            <div key={b} onClick={(e) => (e.shiftKey ? eng?.toggleBone(b) : eng?.selectBone(b))}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', fontSize: 11.5, cursor: 'pointer', background: sel ? 'var(--accent)' : 'transparent', color: sel ? '#fff' : 'var(--text)' }}>
-              <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: edited.has(b) ? '#33cc66' : 'transparent', border: edited.has(b) ? 'none' : '1px solid var(--line)' }} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.replace(/^Bip01_?/, '')}</span>
-              {ft != null && eng && <span title={`Frozen from frame ${eng.frameOfTick(ft)}`} style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 9.5, fontWeight: 600, padding: '0 5px', borderRadius: 4, color: sel ? '#fff' : FROST, border: `1px solid ${sel ? 'rgba(255,255,255,.6)' : 'rgba(150,230,255,.5)'}` }}>frozen</span>}
-            </div>
-          );
-        })}
-        {!bones.length && <div style={{ padding: 8, fontSize: 11, color: 'var(--muted)' }}>no bones match</div>}
-      </div>}
-      </div>
-      {primary && cur ? (
-        <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ fontSize: 11.5, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{primary.replace(/^Bip01_?/, '')}{selectedBones.length > 1 ? ` (+${selectedBones.length - 1})` : ''}</span>
-            <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-              <button className="secondary" title="Copy bone keys" onClick={() => { eng?.copyBones(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)' }}>copy</button>
-              <button className="secondary" title={clip ? `Paste ${clip} copied bone${clip === 1 ? '' : 's'}` : 'Copy a bone first'} disabled={!clip} onClick={() => { eng?.pasteBones(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', opacity: clip ? 1 : 0.5, cursor: clip ? 'pointer' : 'default' }}>paste</button>
-              <button className="secondary" title={clip ? 'Paste mirrored to the other side' : 'Copy a bone first'} disabled={!clip} onClick={() => { eng?.pasteMirror(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', opacity: clip ? 1 : 0.5, cursor: clip ? 'pointer' : 'default' }}>paste L/R</button>
-              <button className="secondary" onClick={() => { eng?.resetBones([primary]); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)' }}>reset</button>
-            </div>
-          </div>
-          {eng && eng.followPropFor(primary) && <FollowSection eng={eng} prop={eng.followPropFor(primary)!} open={!collapsed.follow} head={secHead('follow', 'Prop follows hand')} bump={bump} />}
-          {eng && eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} open={!collapsed.grip} head={secHead('grip', 'Grip the other hand’s item')} bump={bump} />}
-          {eng && eng.contactFor(primary) && eng.pairPartnerName() && <ContactSection eng={eng} name={eng.contactFor(primary)!} open={!collapsed.contact} head={secHead('contact', `Hold onto ${eng.pairPartnerName()}`)} bump={bump} />}
-          {eng && <FreezeSection eng={eng} nodes={selectedBones} open={!collapsed.freeze} head={secHead('freeze', 'Freeze')} bump={bump} />}
-          {secHead('transform', 'Transform')}
-          {!collapsed.transform && (<>
-          <div style={{ ...secLabel, marginTop: 6 }}>Rotation (deg)</div>
-          {[0, 1, 2].map((i) => (
-            <div key={`r${i}`} style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
-              <span style={{ width: 12, fontSize: 11, color: 'var(--muted)' }}>{axis[i]}</span>
-              <input type="range" min={-180} max={180} step={1} value={cur.euler[i]} onChange={(e) => setRot(i, Number(e.target.value))} style={{ flex: 1, minWidth: 0, accentColor: '#5b8cff' }} />
-              <input type="number" value={Math.round(cur.euler[i])} onChange={(e) => setRot(i, Number(e.target.value))} style={{ width: 48, fontSize: 11, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }} />
-            </div>
-          ))}
-          <div style={{ ...secLabel, marginTop: 8 }}>Offset</div>
-          {[0, 1, 2].map((i) => (
-            <div key={`p${i}`} style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
-              <span style={{ width: 12, fontSize: 11, color: 'var(--muted)' }}>{axis[i]}</span>
-              <input type="range" min={-0.5} max={0.5} step={0.005} value={cur.pos[i]} onChange={(e) => setPos(i, Number(e.target.value))} style={{ flex: 1, minWidth: 0, accentColor: '#5b8cff' }} />
-              <input type="number" step={0.01} value={Number(cur.pos[i].toFixed(3))} onChange={(e) => setPos(i, Number(e.target.value))} style={{ width: 48, fontSize: 11, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }} />
-            </div>
-          ))}
-          </>)}
-        </div>
-      ) : (
-        <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 8 }}>Click a joint or bone to select it.</div>
-      )}
-      {eng && (
-        <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 8 }}>
-          <PhysicsSection eng={eng} open={!collapsed.physics} head={secHead('physics', 'Physics')} bump={bump} />
-        </div>
-      )}
-      {eng && (
-        <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 8 }}>
-          {secHead('xfer', 'Reuse on other animations')}
-          {!collapsed.xfer && (<>
-            <button className="secondary" disabled={!copyable} onClick={() => { eng.copyNodeEdits(); bump(); }}
-              title={copyable ? undefined : 'No edits to copy'}
-              style={{ width: '100%', marginTop: 6, padding: '6px 10px', fontSize: 11.5, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: copyable ? 'var(--text)' : 'var(--muted)', cursor: copyable ? 'pointer' : 'default', opacity: copyable ? 1 : 0.55 }}>
-              Copy {selectedBones.length ? 'selected' : 'edited'} node{copyable === 1 ? '' : 's'}{copyable ? ` (${copyable})` : ''}
-            </button>
-            {xfer && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 10.5, color: 'var(--muted)' }}>
-                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${xfer.nodes.map((n) => n.label).join(', ')} from ${xfer.clip}`}>
-                  <b style={{ color: '#33cc66' }}>{xfer.nodes.map((n) => n.label).join(', ')}</b>{xfer.clip ? ` from ${xfer.clip}` : ''}
-                </span>
-                <span role="button" onClick={() => { eng.clearNodeXfer(); bump(); }} title="Clear copied edits" style={{ cursor: 'pointer', padding: '0 2px' }}>✕</span>
+      <Section id="pose-bones" label={`Bones (${editState.bones.length})`} defaultOpen={false}>
+        <div style={{ maxHeight: 200, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}>
+          {bones.map((b) => {
+            const sel = selectedBones.includes(b), ft = eng?.boneFreezeTick(b) ?? null;
+            return (
+              <div key={b} onClick={(e) => (e.shiftKey ? eng?.toggleBone(b) : eng?.selectBone(b))}
+                style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '4px 8px', fontSize: 11.5, cursor: 'pointer', background: sel ? 'var(--accent)' : 'transparent', color: sel ? '#fff' : 'var(--text)' }}>
+                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: edited.has(b) ? 'var(--ok)' : 'transparent', border: edited.has(b) ? 'none' : '1px solid var(--line)' }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.replace(/^Bip01_?/, '')}</span>
+                {ft != null && eng && <span title={`Frozen from frame ${eng.frameOfTick(ft)}`} style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 9.5, fontWeight: 600, padding: '0 5px', borderRadius: 4, color: sel ? '#fff' : 'var(--accent)', border: `1px solid ${sel ? 'rgba(255,255,255,.6)' : 'var(--accent)'}` }}>frozen</span>}
               </div>
-            )}
-            <button onClick={onBrowseAnims}
-              style={{ width: '100%', marginTop: 7, padding: '7px 10px', fontSize: 11.5, borderRadius: 6, cursor: 'pointer', border: `1px solid ${xfer ? 'var(--accent)' : 'var(--line)'}`, background: xfer ? 'var(--accent)' : 'var(--panel)', color: xfer ? '#fff' : 'var(--text)' }}>
-              {xfer ? 'Paste onto animations…' : 'Browse animations…'}
-            </button>
-            <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
-              Edits stack on top of each clip's own motion.
-            </div>
-          </>)}
+            );
+          })}
+          {!bones.length && <div style={{ padding: 8, fontSize: 11, color: 'var(--muted)' }}>no bones match</div>}
         </div>
+      </Section>
+      {eng && (
+        <Section id="pose-reuse" label="Reuse on other animations" defaultOpen={false}>
+          <button className="secondary" disabled={!copyable} onClick={() => { eng.copyNodeEdits(); bump(); }} title={copyable ? undefined : 'No edits to copy'} style={{ ...ui.btn(!!copyable), width: '100%' }}>
+            Copy {selectedBones.length ? 'selected' : 'edited'} node{copyable === 1 ? '' : 's'}{copyable ? ` (${copyable})` : ''}
+          </button>
+          {xfer && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 11, color: 'var(--muted)' }}>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${xfer.nodes.map((n) => n.label).join(', ')} from ${xfer.clip}`}>
+                <b style={{ color: 'var(--ok)' }}>{xfer.nodes.map((n) => n.label).join(', ')}</b>{xfer.clip ? ` from ${xfer.clip}` : ''}
+              </span>
+              <IconBtn small onClick={() => { eng.clearNodeXfer(); bump(); }} title="Clear copied edits"><IcoX /></IconBtn>
+            </div>
+          )}
+          <button className="secondary" onClick={onBrowseAnims} style={{ ...ui.btn(true, !!xfer), width: '100%', marginTop: 7 }}>{xfer ? 'Paste onto animations…' : 'Browse animations…'}</button>
+          <div style={{ ...ui.note, marginTop: 7 }}>Edits stack on top of each clip's own motion.</div>
+        </Section>
       )}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, fontSize: 10.5, color: 'var(--muted)' }}>
-        <span>{edited.size} bone{edited.size === 1 ? '' : 's'} edited</span>
-        {edited.size > 0 && <div style={{ display: 'flex', gap: 6 }}>
-          <button className="secondary" onClick={() => { eng?.clearBoneEdits(); bump(); }} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)' }}>clear all</button>
-        </div>}
-      </div>
-      </>)}
       {saveOpen && (
         <ModalShell title={saveAsMode ? 'Save as new animation' : 'Save pose'} onClose={() => { setSaveOpen(false); setSaveAsMode(false); }}>
           <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 10 }}>{saveAsMode ? <>Saves a copy under a new name. You keep editing the copy.{posePresets[saveName.trim()] ? <b style={{ color: 'var(--text)' }}> This name is taken and will be replaced.</b> : null}</> : 'Saved in this browser. Open it later from saved poses.'}</div>
@@ -191,26 +136,24 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
         </ModalShell>
       )}
       {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
-    </div>
+    </Panel>
   );
 }
 
-function FollowSection({ eng, prop, open, head, bump }: { eng: CharacterEngine; prop: string; open: boolean; head: ReactNode; bump: () => void }) {
+function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string; bump: () => void }) {
   const st = eng.followState(prop);
   if (!st) return null;
-  const btn = (on = true): CSSProperties => ({ flex: 1, padding: '5px 6px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' });
+  const btn = (on = true): CSSProperties => ui.btn(on);
   const mode = (freeze: boolean, label: string, title: string) => (
     <button key={label} className="secondary" title={title} onClick={() => { eng.setFollowFreeze(prop, freeze); bump(); }}
-      style={{ flex: 1, padding: '4px 0', fontSize: 10.5, borderRadius: 6, border: `1px solid ${st.freeze === freeze ? '#2ee6c8' : 'var(--line)'}`, background: st.freeze === freeze ? 'rgba(46,230,200,.16)' : 'var(--panel)', color: 'var(--text)', cursor: 'pointer' }}>{label}</button>
+      style={{ flex: 1, padding: '4px 0', fontSize: 11, borderRadius: 6, border: `1px solid ${st.freeze === freeze ? 'var(--teal)' : 'var(--line)'}`, background: 'var(--panel)', color: st.freeze === freeze ? 'var(--teal)' : 'var(--text)', cursor: 'pointer' }}>{label}</button>
   );
   const status = st.w >= 0.999 ? (st.stay ? 'Riding the hand where it was picked up' : 'Following the hand') : st.w <= 0.001 ? (st.freeze ? 'Let go: frozen where released' : 'Let go: keeps the clip’s motion') : `Easing ${Math.round(st.w * 100)}%`;
   return (
-    <div style={{ margin: '2px 0 10px' }}>
-      {head}
-      {open && (
-        <div style={{ marginTop: 6 }}>
+    <Section id="pose-follow" label="Prop follows hand">
+        <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: st.held ? '#2ee6c8' : '#2ee6c855' }} />
+            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: 'var(--teal)', opacity: st.held ? 1 : 0.35 }} />
             <span style={{ color: 'var(--text)' }}>{status}</span>
             <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }}>{st.label}</span>
           </div>
@@ -237,14 +180,11 @@ function FollowSection({ eng, prop, open, head, bump }: { eng: CharacterEngine; 
             Key the prop freely while it's let go.
           </div>
         </div>
-      )}
-    </div>
+    </Section>
   );
 }
 
-const FROST = '#96e6ff';
-
-function FreezeSection({ eng, nodes, open, head, bump }: { eng: CharacterEngine; nodes: string[]; open: boolean; head: ReactNode; bump: () => void }) {
+function FreezeSection({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[]; bump: () => void }) {
   const targets = eng.freezeTargets(nodes);
   if (!targets.length) return null;
   const frozen = targets.map((b) => eng.boneFreezeTick(b)).filter((t): t is number => t != null);
@@ -252,50 +192,45 @@ function FreezeSection({ eng, nodes, open, head, bump }: { eng: CharacterEngine;
   const here = eng.currentTick(), hereFrame = eng.frameOfTick(here), atHere = same && eng.snapTick(here) === frozen[0];
   const status = none ? 'Moves with the animation' : same ? `Frozen from frame ${eng.frameOfTick(frozen[0])}` : frozen.length === targets.length ? 'Frozen at different frames' : `${frozen.length} of ${targets.length} bones frozen`;
   const names = targets.map((b) => b.replace(/^Bip01_?/, '').replace(/_/g, ' '));
-  const btn = (on: boolean, primary = false): CSSProperties => ({ flex: 1, padding: '5px 6px', fontSize: 11, borderRadius: 6, border: `1px solid ${primary && on ? 'var(--accent)' : 'var(--line)'}`, background: primary && on ? 'var(--accent)' : 'var(--panel)', color: primary && on ? '#fff' : on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' });
+  const btn = (on: boolean): CSSProperties => ui.btn(on);
   return (
-    <div style={{ margin: '2px 0 10px' }}>
-      {head}
-      {open && (
-        <div style={{ marginTop: 6 }}>
+    <Section id="pose-freeze" label="Freeze" defaultOpen={false} right={!none ? <span style={{ fontSize: 10.5, color: 'var(--accent)', whiteSpace: 'nowrap' }}>{same ? `from fr ${eng.frameOfTick(frozen[0])}` : 'frozen'}</span> : undefined}>
+        <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 2, flexShrink: 0, background: none ? 'transparent' : FROST, border: none ? '1px solid var(--muted)' : 'none' }} />
-            <span style={{ color: none ? 'var(--text)' : FROST }}>{status}</span>
+            <span style={{ width: 7, height: 7, borderRadius: 2, flexShrink: 0, background: none ? 'transparent' : 'var(--accent)', border: none ? '1px solid var(--muted)' : 'none' }} />
+            <span style={{ color: none ? 'var(--text)' : 'var(--accent)' }}>{status}</span>
             <span title={names.join(', ')} style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }}>{targets.length === 1 ? names[0] : `${targets.length} bones`}</span>
           </div>
           <div style={{ display: 'flex', gap: 5 }}>
-            <button className="secondary" disabled={atHere} onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} style={btn(!atHere, none)}
+            <button className="secondary" disabled={atHere} onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} style={btn(!atHere)}
               title={none ? 'Hold from the playhead' : 'Freeze from the playhead instead'}>{none ? `Freeze from frame ${hereFrame}` : `Move to frame ${hereFrame}`}</button>
             {!none && <button className="secondary" onClick={() => { eng.setBonesFrozen(targets, null); bump(); }} style={btn(true)} title="Play the animation again">Unfreeze</button>}
           </div>
           <label title="Fingers, or arms off the chest" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 10.5, color: 'var(--muted)', cursor: 'pointer' }}>
-            <input type="checkbox" checked={eng.freezeChildrenOn()} onChange={(e) => { eng.setFreezeChildren(e.target.checked); bump(); }} style={{ margin: 0, accentColor: '#5b8cff' }} />
+            <input type="checkbox" checked={eng.freezeChildrenOn()} onChange={(e) => { eng.setFreezeChildren(e.target.checked); bump(); }} style={{ margin: 0, accentColor: 'var(--accent)' }} />
             Include child bones
           </label>
           <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
             Holds still from that frame. Your keys still move it.
           </div>
         </div>
-      )}
-    </div>
+    </Section>
   );
 }
 
-function ContactSection({ eng, name, open, head, bump }: { eng: CharacterEngine; name: string; open: boolean; head: ReactNode; bump: () => void }) {
+function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; name: string; partner: string; bump: () => void }) {
   const st = eng.contactState(name);
   const [pick, setPick] = useState('');
   if (!st) return null;
-  const btn = (on = true): CSSProperties => ({ flex: 1, padding: '5px 6px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' });
+  const btn = (on = true): CSSProperties => ui.btn(on);
   const status = !st.has ? 'Not holding' : st.w >= 0.999 ? `Holding ${st.targetLabel}` : st.w <= 0.001 ? 'Let go here' : `Easing ${Math.round(st.w * 100)}%`;
   const want = st.has ? st.target ?? '' : pick || st.options[0]?.bone || '';
   const options = st.target && !st.options.some((o) => o.bone === st.target) ? [{ bone: st.target, label: st.targetLabel ?? st.target, cm: -1 }, ...st.options] : st.options;
   return (
-    <div style={{ margin: '2px 0 10px' }}>
-      {head}
-      {open && (
-        <div style={{ marginTop: 6 }}>
+    <Section id="pose-contact" label={`Hold onto ${partner}`}>
+        <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: st.holding ? '#ff9f43' : st.has ? '#ff9f4355' : 'transparent', border: st.has ? 'none' : '1px solid var(--line)' }} />
+            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: st.has ? 'var(--warn)' : 'transparent', opacity: st.holding ? 1 : 0.35, border: st.has ? 'none' : '1px solid var(--line)' }} />
             <span style={{ color: 'var(--text)' }}>{status}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
@@ -306,7 +241,7 @@ function ContactSection({ eng, name, open, head, bump }: { eng: CharacterEngine;
               {options.map((o) => <option key={o.bone} value={o.bone}>{o.label}{o.cm >= 0 ? ` (${o.cm} cm)` : ''}</option>)}
             </select>
           </div>
-          {st.short > 0.005 && <div style={{ fontSize: 10.5, color: '#ffb034', lineHeight: 1.45, marginBottom: 6 }}>Out of reach by {(st.short * 100).toFixed(1)} cm</div>}
+          {st.short > 0.005 && <div style={{ fontSize: 10.5, color: 'var(--warn)', lineHeight: 1.45, marginBottom: 6 }}>Out of reach by {(st.short * 100).toFixed(1)} cm</div>}
           <div style={{ display: 'flex', gap: 5 }}>
             <button className="secondary" disabled={st.holding || !want} onClick={() => { if (eng.contactOn(name, want || undefined)) bump(); }} style={btn(!st.holding && !!want)}
               title="Hold from this frame">Hold here</button>
@@ -328,19 +263,18 @@ function ContactSection({ eng, name, open, head, bump }: { eng: CharacterEngine;
           </label>
 
         </div>
-      )}
-    </div>
+    </Section>
   );
 }
 
-function GripSection({ eng, hand, open, head, bump }: { eng: CharacterEngine; hand: string; open: boolean; head: ReactNode; bump: () => void }) {
+function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; bump: () => void }) {
   const st = eng.gripState(hand);
   if (!st) return null;
-  const btn = (on = true): CSSProperties => ({ flex: 1, padding: '5px 6px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' });
+  const btn = (on = true): CSSProperties => ui.btn(on);
   const status = !st.has ? 'Not gripping' : st.w >= 0.999 ? 'Holding on' : st.w <= 0.001 ? 'Let go here' : `Easing ${Math.round(st.w * 100)}%`;
   const follow = (k: keyof typeof st.follow, label: string, title: string) => (
     <button key={k} className="secondary" title={title} disabled={!st.has} onClick={() => { eng.setGripFollow(hand, { [k]: !st.follow[k] }); bump(); }}
-      style={{ flex: 1, padding: '4px 0', fontSize: 10.5, borderRadius: 6, border: `1px solid ${st.follow[k] && st.has ? '#2ee6c8' : 'var(--line)'}`, background: st.follow[k] && st.has ? 'rgba(46,230,200,.16)' : 'var(--panel)', color: st.has ? 'var(--text)' : 'var(--muted)', cursor: st.has ? 'pointer' : 'default' }}>{label}</button>
+      style={{ flex: 1, padding: '4px 0', fontSize: 11, borderRadius: 6, border: `1px solid ${st.follow[k] && st.has ? 'var(--teal)' : 'var(--line)'}`, background: 'var(--panel)', color: !st.has ? 'var(--muted)' : st.follow[k] ? 'var(--teal)' : 'var(--text)', cursor: st.has ? 'pointer' : 'default' }}>{label}</button>
   );
   const adjust = (op: 'slide' | 'orbit' | 'offset' | 'roll', label: string, step: number, perPx: number, title: string) => (
     <GripScrub key={op} label={label} title={title} disabled={!st.holding}
@@ -348,17 +282,15 @@ function GripSection({ eng, hand, open, head, bump }: { eng: CharacterEngine; ha
   );
   const deg = Math.PI / 180;
   return (
-    <div style={{ margin: '2px 0 10px' }}>
-      {head}
-      {open && (
-        <div style={{ marginTop: 6 }}>
+    <Section id="pose-grip" label="Grip the other hand’s item">
+        <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: st.holding ? '#2ee6c8' : st.has ? '#2ee6c855' : 'transparent', border: st.has ? 'none' : '1px solid var(--line)' }} />
+            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: st.has ? 'var(--teal)' : 'transparent', opacity: st.holding ? 1 : 0.35, border: st.has ? 'none' : '1px solid var(--line)' }} />
             <span style={{ color: 'var(--text)' }}>{status}</span>
             <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }} title={st.item ?? undefined}>{st.item ?? `nothing in the ${st.otherLabel}`}</span>
           </div>
-          {!st.blocked && st.short > 0.005 && <div style={{ fontSize: 10.5, color: '#ffb034', lineHeight: 1.45, marginBottom: 6 }}>Out of reach by {(st.short * 100).toFixed(1)} cm. Slide the grip closer or bring the item in.</div>}
-          {st.blocked ? <div style={{ fontSize: 10.5, color: '#ffb034', lineHeight: 1.45 }}>{st.blocked}</div> : (<>
+          {!st.blocked && st.short > 0.005 && <div style={{ fontSize: 10.5, color: 'var(--warn)', lineHeight: 1.45, marginBottom: 6 }}>Out of reach by {(st.short * 100).toFixed(1)} cm. Slide the grip closer or bring the item in.</div>}
+          {st.blocked ? <div style={{ fontSize: 10.5, color: 'var(--warn)', lineHeight: 1.45 }}>{st.blocked}</div> : (<>
             <div style={{ display: 'flex', gap: 5 }}>
               <button className="secondary" disabled={st.holding} onClick={() => { if (eng.gripOn(hand)) bump(); }} style={btn(!st.holding)}
                 title={st.has ? 'Grab again on the last held spot' : 'Hold the item for the whole clip'}>Grip</button>
@@ -400,8 +332,7 @@ function GripSection({ eng, hand, open, head, bump }: { eng: CharacterEngine; ha
             </div>
           </>)}
         </div>
-      )}
-    </div>
+    </Section>
   );
 }
 
@@ -415,7 +346,7 @@ function GripScrub({ label, title, disabled, onStep, onDrag, onBatch }: { label:
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4, opacity: disabled ? 0.5 : 1 }}>
       {arrow(-1, '‹')}
-      <span title={title} style={{ flex: 1, textAlign: 'center', fontSize: 11, padding: '3px 0', borderRadius: 5, border: `1px dashed ${drag != null ? '#2ee6c8' : 'var(--line)'}`, color: 'var(--text)', cursor: disabled ? 'default' : 'ew-resize', userSelect: 'none', touchAction: 'none' }}
+      <span title={title} style={{ flex: 1, textAlign: 'center', fontSize: 11, padding: '3px 0', borderRadius: 5, border: `1px dashed ${drag != null ? 'var(--teal)' : 'var(--line)'}`, color: 'var(--text)', cursor: disabled ? 'default' : 'ew-resize', userSelect: 'none', touchAction: 'none' }}
         onPointerDown={(e) => { if (disabled || e.button !== 0) return; (e.currentTarget as Element).setPointerCapture(e.pointerId); onBatch(true); setDrag(e.clientX); }}
         onPointerMove={(e) => { if (drag == null) return; const dx = e.clientX - drag; if (!dx) return; onDrag(dx * (e.shiftKey ? 4 : e.ctrlKey ? 0.25 : 1)); setDrag(e.clientX); }}
         onPointerUp={() => { if (drag != null) { setDrag(null); onBatch(false); } }}
@@ -500,21 +431,12 @@ function HelpModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-const iconBtnBase: CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, height: 28, borderRadius: 6, cursor: 'pointer', flexShrink: 0 };
-function IconToggle({ active, onClick, title, children }: { active: boolean; onClick: () => void; title: string; children: ReactNode }) {
-  return (
-    <button className="secondary" onClick={onClick} title={title} aria-pressed={active}
-      style={{ ...iconBtnBase, width: 30, padding: 0, border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`, background: active ? 'var(--accent)' : 'var(--panel)', color: active ? '#fff' : 'var(--text)' }}>{children}</button>
-  );
-}
-function IconAction({ onClick, title, label, disabled, children }: { onClick: () => void; title: string; label?: string; disabled?: boolean; children: ReactNode }) {
-  return (
-    <button className="secondary" onClick={onClick} title={title} disabled={disabled}
-      style={{ ...iconBtnBase, padding: label ? '0 8px' : 0, width: label ? undefined : 30, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)', opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }}>
-      {children}{label && <span style={{ fontSize: 11, color: 'var(--muted)' }}>{label}</span>}
-    </button>
-  );
-}
+const IcoHelp = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><circle cx={12} cy={12} r={10} /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 1.8-2.5 3.2" /><path d="M12 17.2h.01" /></svg>;
+const IcoCopy = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><rect x={9} y={9} width={12} height={12} rx={2} /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>;
+const IcoPaste = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><rect x={5} y={4} width={14} height={17} rx={2} /><path d="M9 4V3h6v1" /><path d="M9 12h6M9 16h4" /></svg>;
+const IcoMirror = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v18" strokeDasharray="2 3" /><path d="M9 7 4 12l5 5V7z" /><path d="M15 7l5 5-5 5V7z" /></svg>;
+const IcoReset = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></svg>;
+const IcoX = () => <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>;
 const IcoSword = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="M13 19l6-6" /><path d="M16 16l4 4" /><path d="M19 21l2-2" /></svg>;
 const IcoPivot = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v4h-4" /><circle cx={12} cy={12} r={1.6} fill="currentColor" /></svg>;
 const IcoHand = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V11" /><path d="M10 11V4.5a1.5 1.5 0 0 1 3 0V11" /><path d="M13 11V5.5a1.5 1.5 0 0 1 3 0V12" /><path d="M16 12v-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a5 5 0 0 1-3.6-1.5L4 15.6a1.6 1.6 0 0 1 2.3-2.2L7.5 14" /></svg>;

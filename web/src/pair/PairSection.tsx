@@ -5,7 +5,7 @@ const lbl: CSSProperties = { fontSize: 11, color: 'var(--muted)' };
 const field: CSSProperties = { width: 58, fontSize: 11, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' };
 const sel: CSSProperties = { flex: 1, minWidth: 0, fontSize: 11, padding: '3px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' };
 const note: CSSProperties = { fontSize: 10, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 };
-const warn: CSSProperties = { fontSize: 10.5, color: '#ffb034', marginTop: 6, lineHeight: 1.45 };
+const warn: CSSProperties = { fontSize: 10.5, color: 'var(--warn)', marginTop: 6, lineHeight: 1.45 };
 const btn = (accent = false): CSSProperties => ({ padding: '4px 9px', fontSize: 11, borderRadius: 6, cursor: 'pointer', border: `1px solid ${accent ? 'var(--accent)' : 'var(--line)'}`, background: accent ? 'var(--accent)' : 'var(--panel)', color: accent ? '#fff' : 'var(--text)' });
 
 type Props = {
@@ -88,7 +88,7 @@ function Slider({ label, title, value, onChange }: { label: string; title: strin
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }} title={title}>
       <span style={{ ...lbl, width: 58 }}>{label}</span>
-      <input type="range" min={0} max={100} value={Math.round(value * 100)} onChange={(e) => onChange(Number(e.target.value) / 100)} style={{ flex: 1, minWidth: 0, accentColor: '#5b8cff' }} />
+      <input type="range" min={0} max={100} value={Math.round(value * 100)} onChange={(e) => onChange(Number(e.target.value) / 100)} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)' }} />
       <span style={{ fontSize: 10, color: 'var(--muted)', width: 26, textAlign: 'right' }}>{Math.round(value * 100)}</span>
     </div>
   );
