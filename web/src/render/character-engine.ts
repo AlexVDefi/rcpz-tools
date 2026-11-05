@@ -7624,6 +7624,8 @@ export class CharacterEngine {
   private autoModel: AutoPoseModel | null = null;
   private autoLoad: Promise<void> | null = null;
   private autoMissing = false;
+  /** Debug: AutoPose stages to leave out (net, balance, pelvis, spine, clavicles, head, drop, or a limb's end bone). */
+  autoSkip = new Set<string>();
   autoPoseState(): { on: boolean; ready: boolean; missing: boolean } { return { on: this.autoPoseOn, ready: !!this.autoModel, missing: this.autoMissing }; }
   /** While on, dragging a hand or foot poses the rest of the body to follow, from nets trained on PZ clips. */
   async setAutoPose(on: boolean) {
@@ -7688,17 +7690,14 @@ export class CharacterEngine {
     const given: Record<string, P3> = {};
     for (const n of a.pins) if (a.start[n]) given[n] = a.start[n];
     given[a.end] = [target.x, target.y, target.z];
-    const pred = predictMasked(model, a.canon, given, a.start);
+    // Measured: on a foot drag the net folds the arms in, rolls the hips and buckles the standing knee, so the body only balances.
+    const net = !a.end.endsWith('_Foot') && !this.autoSkip.has('net');
+    const pred = net ? predictMasked(model, a.canon, given, a.start) : a.base;
     const v = (p: P3) => new THREE.Vector3(p[0], p[1], p[2]);
-    const free = (n: string): THREE.Vector3 | null => {
-      const s = a.start[n], p = pred[n], b = a.base[n];
-      return s && p && b ? new THREE.Vector3(s[0] + p[0] - b[0], s[1] + p[1] - b[1], s[2] + p[2] - b[2]) : null;
-    };
-    const unturn = a.end.endsWith('_Foot') ? this.autoYawUndo(a, free) : null; // a foot drag cannot ask for the hips to turn, and re-grabbing would stack every guessed turn
     const goal = (n: string): THREE.Vector3 | null => {
       if (given[n]) return v(given[n]);
-      const p = free(n);
-      return p && unturn ? unturn(p) : p;
+      const s = a.start[n], b = a.base[n], p = [...this.autoSkip].some((k) => k.startsWith('net:') && n.includes(k.slice(4))) ? b : pred[n];
+      return s && p && b ? new THREE.Vector3(s[0] + p[0] - b[0], s[1] + p[1] - b[1], s[2] + p[2] - b[2]) : null;
     };
     a.goals = Object.fromEntries(model.joints.map((n) => [n, goal(n)]).filter((x): x is [string, THREE.Vector3] => !!x[1]));
     const shift = new THREE.Vector3();
@@ -7706,18 +7705,11 @@ export class CharacterEngine {
       for (const [n, r] of a.rest) { const b = this.bodyBones.get(n)!; b.position.copy(r.p); b.quaternion.copy(r.q); }
       this.rigs.bodyRig()?.root.updateMatrixWorld(true);
       this.poseAutoOnce(a, given, goal, target, shift);
-      if (pass === 4) break;
+      if (pass === 4 || this.autoSkip.has('balance')) break;
       const fix = this.autoBalanceFix(a, target);
       if (fix.lengthSq() < 1e-10) break;
       shift.add(fix);
     }
-  }
-  private autoYawUndo(a: AutoDrag, free: (n: string) => THREE.Vector3 | null): ((p: THREE.Vector3) => THREE.Vector3) | null {
-    const l0 = a.start.Bip01_L_Thigh, r0 = a.start.Bip01_R_Thigh, l1 = free('Bip01_L_Thigh'), r1 = free('Bip01_R_Thigh'), pel = free('Bip01_Pelvis');
-    if (!l0 || !r0 || !l1 || !r1 || !pel) return null;
-    const yaw = Math.atan2(r1.x - l1.x, r1.z - l1.z) - Math.atan2(r0[0] - l0[0], r0[2] - l0[2]);
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
-    return (p) => p.sub(pel).applyQuaternion(q).add(pel);
   }
   /** How far the hips should still move: over the planted feet's support, and toward a hand that cannot reach its target. */
   private autoBalanceFix(a: AutoDrag, target: THREE.Vector3): THREE.Vector3 {
@@ -7755,14 +7747,14 @@ export class CharacterEngine {
     const frame = (side: THREE.Vector3, up: THREE.Vector3) => { const x = side.clone().normalize(), y = up.clone().addScaledVector(x, -up.dot(x)).normalize(); return new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)); };
     const sideOf = (f: (n: string) => THREE.Vector3 | null) => { const l = f('Bip01_L_Thigh'), r = f('Bip01_R_Thigh'), s = f('Bip01_Spine'), p = f('Bip01_Pelvis'); return l && r && s && p ? frame(r.sub(l), s.sub(p)) : null; };
     const F0 = sideOf((n) => (a.start[n] ? v(a.start[n]) : null)), F1 = sideOf(goal);
-    if (F0 && F1 && pel.parent) {
+    if (F0 && F1 && pel.parent && !this.autoSkip.has('pelvis')) {
       const turn = new THREE.Quaternion().setFromRotationMatrix(F1.multiply(F0.transpose()));
       pel.quaternion.copy(pel.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn.multiply(a.pel0)));
       pel.updateMatrixWorld(true);
     }
-    for (const [bone, child] of CharacterEngine.AUTO_SPINE) { const b = this.bodyBones.get(bone), p = goal(child); if (b && p) this.aimBoneChildAt(b, p); }
+    for (const [bone, child] of CharacterEngine.AUTO_SPINE) { if (this.autoSkip.has(bone.includes('Clavicle') ? 'clavicles' : 'spine')) continue; const b = this.bodyBones.get(bone), p = goal(child); if (b && p) this.aimBoneChildAt(b, p); }
     const head = this.bodyBones.get('Bip01_Head');
-    if (head?.parent && a.head0) { // eyes stay near level: the head mostly keeps its own facing instead of riding the neck
+    if (head?.parent && a.head0 && !this.autoSkip.has('head')) { // eyes stay near level: the head mostly keeps its own facing instead of riding the neck
       const want = head.getWorldQuaternion(new THREE.Quaternion()).slerp(a.head0, 0.7);
       head.quaternion.copy(head.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want)); head.updateMatrixWorld(true);
     }
@@ -7773,8 +7765,9 @@ export class CharacterEngine {
       const hip = this.bodyBones.get(c[0])!.getWorldPosition(new THREE.Vector3()).add(drop), d = hip.clone().sub(v(foot)), over = d.length() - (len[0] + len[1]) * 0.995;
       if (over > 0) drop = drop.addScaledVector(d.normalize(), -over);
     }
-    if (drop.lengthSq() > 0 && bip.parent) { const w = bip.getWorldPosition(new THREE.Vector3()).add(drop); bip.position.copy(bip.parent.worldToLocal(w)); bip.updateMatrixWorld(true); }
+    if (drop.lengthSq() > 0 && bip.parent && !this.autoSkip.has('drop')) { const w = bip.getWorldPosition(new THREE.Vector3()).add(drop); bip.position.copy(bip.parent.worldToLocal(w)); bip.updateMatrixWorld(true); }
     for (const c of CharacterEngine.AUTO_LIMBS) {
+      if (this.autoSkip.has(c[2])) continue;
       const len = a.lens.get(c[2]), T = c[2] === a.end ? target.clone() : goal(c[2]), mid = goal(c[1]); if (!len || !T || !mid) continue;
       const R = this.bodyBones.get(c[0])!.getWorldPosition(new THREE.Vector3()), axis = T.clone().sub(R).normalize();
       let pole = mid.sub(R); pole.addScaledVector(axis, -pole.dot(axis));
@@ -7799,9 +7792,10 @@ export class CharacterEngine {
     bone.updateMatrixWorld(true);
   }
   /** Cursor projected onto a camera-facing plane through `through` (world). */
-  private cursorOnPlane(e: { clientX: number; clientY: number }, through: THREE.Vector3): THREE.Vector3 | null {
+  private cursorOnPlane(e: { clientX: number; clientY: number }, through: THREE.Vector3, upright = false): THREE.Vector3 | null {
     this.setRayClient(e.clientX, e.clientY);
     const n = this.camera.getWorldDirection(new THREE.Vector3());
+    if (upright && Math.abs(n.y) < 0.75) n.setY(0).normalize(); // a camera looking down would otherwise turn "up" into "toward the camera"
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, through);
     const hit = new THREE.Vector3();
     return this.raycaster.ray.intersectPlane(plane, hit) ? hit : null;
@@ -7832,7 +7826,7 @@ export class CharacterEngine {
       const C0 = this.cursorOnPlane(e, P0);
       this.drag = { mode: handle.role, grab: handle.bone, affected: [...chain], chain, l1: R.distanceTo(M), l2: M.distanceTo(E), handTarget: handle.role === 'pole' ? E.clone() : undefined, endQuat: handle.role === 'pole' ? end.getWorldQuaternion(new THREE.Quaternion()) : undefined, planePt: P0.clone(), offset: C0 ? P0.clone().sub(C0) : new THREE.Vector3() };
       if (handle.role === 'ik') { this.poleTargets.set(chain[2], this.computePoleDir(chain, R, E, M)); this.drag.ikAxis0 = E.clone().sub(R).normalize(); }
-      if (handle.role === 'ik' && this.autoPoseOn && this.autoModel) this.startAutoDrag(this.drag, chain[2]); // lock the bend direction + the grab-time limb axis, so the bend can be carried (parallel-transported) with the limb instead of wandering
+      if (handle.role === 'ik' && this.autoPoseOn && this.autoModel) { this.startAutoDrag(this.drag, chain[2]); const C = this.drag.auto && this.cursorOnPlane(e, P0, true); if (C) this.drag.offset = P0.clone().sub(C); } // lock the bend direction + the grab-time limb axis, so the bend can be carried (parallel-transported) with the limb instead of wandering
     } else if (handle.role === 'move' && bone) {
       P0 = bone.getWorldPosition(new THREE.Vector3());
       const C0 = this.cursorOnPlane(e, P0);
@@ -8066,7 +8060,7 @@ export class CharacterEngine {
     const d = this.drag; if (!d) return;
     if (d.mode === 'aim') { this.updateAim(e); return; } // screen-space drag, no plane projection
     if (d.mode === 'grip') { this.gripDragMove(e); return; }
-    const C = this.cursorOnPlane(e, d.planePt!); if (!C) return;
+    const C = this.cursorOnPlane(e, d.planePt!, !!d.auto); if (!C) return;
     const target = C.add(d.offset!); // the grabbed control point follows the cursor from where it started (no snap)
     const a0 = d.anchor ?? d.planePt;
     if (d.axisLock && a0) { const t = d.axisLock.dot(target.clone().sub(a0)); target.copy(a0).addScaledVector(d.axisLock, t); } // G X/Y/Z: constrain the free target to a world-axis line through the grab point (project BEFORE overwriting)
