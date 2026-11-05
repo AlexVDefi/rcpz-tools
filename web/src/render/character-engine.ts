@@ -69,7 +69,7 @@ function restTreeOf(src: THREE.Object3D): THREE.Object3D {
 }
 type Clip = { id: string; name: string; format: string; rel: string };
 type BoneKey = { tick: number; rot: THREE.Quaternion; pos: THREE.Vector3; auto?: boolean; pole?: boolean; knee?: number } & KeyCurve; // pole: a visible knee/elbow edit, which leaves the hand/foot lock on; knee: its swing (rad) off the clip's own bend // one app-space delta keyframe; auto = an auto-propagated pin key (applied to the pose but hidden from the dopesheet)
-type LimbTrack = { chain: string[]; ticks: number[]; ease: (Interp | undefined)[]; smooth: boolean[]; d: THREE.Vector3[]; q: THREE.Quaternion[] }; // a keyed limb's hand/foot offset off the clip at each of its key frames
+type LimbTrack = { chain: string[]; ticks: number[]; ease: (Interp | undefined)[]; smooth: boolean[]; d: THREE.Vector3[]; q: THREE.Quaternion[]; p: THREE.Vector3[] }; // a keyed limb's hand/foot offset off the clip at each of its key frames
 type EditSnap = { keys: BoneKey[] | null; pending: { rot: THREE.Quaternion; pos: THREE.Vector3 } | null }; // undo snapshot of a bone's edit state
 type HandleRole = 'ik' | 'pole' | 'aim' | 'move' | 'free';
 type Handle = { bone: string; role: HandleRole; chain?: string[] };
@@ -4852,7 +4852,7 @@ export class CharacterEngine {
     if (cached && cached.sig === sig) return;
     const [lo, hi] = this.clipTickRange(), tracks = new Map<string, LimbTrack>();
     const ticksOf = (chain: string[]) => [...new Set(chain.flatMap((n) => (this.boneKeys.get(n) ?? []).map((k) => k.tick)))].filter((t) => t >= lo && t <= hi).sort((a, b) => a - b);
-    for (const chain of chains) tracks.set(chain[2], { chain, ticks: ticksOf(chain), ease: [], smooth: [], d: [], q: [] });
+    for (const chain of chains) tracks.set(chain[2], { chain, ticks: ticksOf(chain), ease: [], smooth: [], d: [], q: [], p: [] });
     const back = this.samplingState(), wasPlaying = this.playing;
     this.playing = false; this.limbSampling = true;
     try {
@@ -4866,6 +4866,8 @@ export class CharacterEngine {
           inv.clone().multiply(this.bodyBones.get(tr.chain[2])!.matrixWorld).decompose(P, Q, S);
           inv.clone().multiply(this.baseWorldOf(tr.chain[2])).decompose(bP, bQ, S);
           tr.d[i] = P.clone().sub(bP); tr.q[i] = Q.clone().multiply(bQ.clone().invert());
+          const [R, M, E] = tr.chain.map((n) => this.bodyBones.get(n)!.getWorldPosition(new THREE.Vector3()));
+          tr.p[i] = this.keyBend(tr.chain, R, M, E).transformDirection(inv);
           const k = tr.chain.map((n) => this.boneKeys.get(n)?.find((x) => x.tick === t)).find((x) => !!x);
           tr.ease[i] = k?.interp;
           tr.smooth[i] = !!k?.h && Object.values(k.h).some((c) => c.hl === 'auto' || c.hr === 'auto');
@@ -4873,6 +4875,23 @@ export class CharacterEngine {
       }
     } finally { this.limbSampling = false; this.playing = wasPlaying; back(); }
     this.limbCache.set(this.active, { sig, targets: tracks });
+  }
+  /** Which way a keyed knee or elbow bends; a limb keyed nearly straight has no say, so it gets the joint's natural way. */
+  private keyBend(chain: string[], R: THREE.Vector3, M: THREE.Vector3, E: THREE.Vector3): THREE.Vector3 {
+    const axis = E.clone().sub(R), len = axis.length(); axis.normalize();
+    const bend = M.clone().sub(R); bend.addScaledVector(axis, -bend.dot(axis));
+    if (bend.length() > 0.08 * len) return bend.normalize();
+    return this.twistNeutral(chain[2], axis, this.characterForward()) ?? this.computePoleDir(chain, R, E, M);
+  }
+  /** The bend direction between keys, carried round from one key's to the next so the knee never swings out of line mid-way. */
+  private limbBendAt(tr: LimbTrack, tick: number): THREE.Vector3 {
+    const n = tr.ticks.length;
+    if (tick <= tr.ticks[0] || n === 1) return tr.p[0].clone();
+    if (tick >= tr.ticks[n - 1]) return tr.p[n - 1].clone();
+    let i = 0; while (i < n - 2 && tick > tr.ticks[i + 1]) i++;
+    if (tr.ease[i] === 'constant') return tr.p[i].clone();
+    const u = (tick - tr.ticks[i]) / Math.max(1e-6, tr.ticks[i + 1] - tr.ticks[i]);
+    return tr.p[i].clone().applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(tr.p[i], tr.p[i + 1]), u));
   }
   private limbOffsetAt(tr: LimbTrack, tick: number): { d: THREE.Vector3; q: THREE.Quaternion } {
     const n = tr.ticks.length;
@@ -4903,7 +4922,7 @@ export class CharacterEngine {
       const target = new THREE.Matrix4().compose(T.add(off.d), off.q.multiply(Q), S);
       new THREE.Matrix4().multiplyMatrices(om, target).decompose(T, Q, S);
       const R = up.getWorldPosition(new THREE.Vector3()), M = mid.getWorldPosition(new THREE.Vector3()), E = end.getWorldPosition(new THREE.Vector3());
-      this.solveIk(tr.chain, T.clone(), this.computePoleDir(tr.chain, R, T, M), R.distanceTo(M), M.distanceTo(E));
+      this.solveIk(tr.chain, T.clone(), tr.p.length === tr.ticks.length && !this.autoSkip.has('keybend') ? this.limbBendAt(tr, tick).transformDirection(om) : this.computePoleDir(tr.chain, R, T, M), R.distanceTo(M), M.distanceTo(E));
       if (end.parent) { end.quaternion.copy(end.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(Q)); end.updateMatrixWorld(true); }
     }
     for (const chain of chains) {
