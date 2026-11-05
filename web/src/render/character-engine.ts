@@ -7645,6 +7645,8 @@ export class CharacterEngine {
   private autoMissing = false;
   /** Debug: AutoPose stages to leave out (net, balance, pelvis, spine, clavicles, head, drop, or a limb's end bone). */
   autoSkip = new Set<string>();
+  /** Reaching down: how much of the predicted hip drop the hips keep up, the furthest the torso folds, and how much of a short reach folds instead of squatting. */
+  autoTune = { lift: 0.55, maxPitch: 1.85, fold: 0.75 };
   autoPoseState(): { on: boolean; ready: boolean; missing: boolean } { return { on: this.autoPoseOn, ready: !!this.autoModel, missing: this.autoMissing }; }
   /** While on, dragging a hand or foot poses the rest of the body to follow, from nets trained on PZ clips. */
   async setAutoPose(on: boolean) {
@@ -7793,8 +7795,8 @@ export class CharacterEngine {
       this.poseAutoOnce(a, given, goal, target, shift, net || !!react);
       if (pass === 7 || this.autoSkip.has('balance')) break;
       const short = hinge ? this.handShort(a, target) : null, tip = !!short && !!hinge && short.y < 0 && hinge.bend.v < hinge.bend.max; // a hand short of a low target folds the hips further before the knees give
-      if (tip) hinge.bend.v = Math.min(hinge.bend.max, hinge.bend.v + short.length() / hinge.bend.torso);
-      const fix = this.autoBalanceFix(a, target, !tip);
+      if (tip) hinge.bend.v = Math.min(hinge.bend.max, hinge.bend.v + this.autoTune.fold * short.length() / hinge.bend.torso);
+      const fix = this.autoBalanceFix(a, target, tip ? 1 - this.autoTune.fold : 1);
       if (a.fix0) fix.addScaledVector(a.fix0, -(1 - a.ease));
       if (fix.lengthSq() < 1e-10 && !tip) break;
       shift.add(fix);
@@ -7805,10 +7807,10 @@ export class CharacterEngine {
   private hingeBias(a: AutoDrag, given: Record<string, P3>, raw: (n: string) => THREE.Vector3 | null): { goal: (n: string) => THREE.Vector3 | null; bend: { v: number; max: number; torso: number } } | null {
     const P = raw('Bip01_Pelvis'), N = raw('Bip01_Neck'), p0 = a.start.Bip01_Pelvis;
     if (!P || !N || !p0) return null;
-    const lift = 0.7 * Math.max(0, p0[1] - P.y), torso = N.clone().sub(P), T = torso.length();
+    const lift = this.autoTune.lift * Math.max(0, p0[1] - P.y), torso = N.clone().sub(P), T = torso.length();
     if (T < 1e-4) return null;
-    const pitch = Math.acos(Math.max(-1, Math.min(1, torso.y / T))), want = Math.min(2.1, Math.acos(Math.max(-1, Math.min(1, Math.cos(pitch) - lift / T))));
-    const axis = new THREE.Vector3(0, 1, 0).cross(a.fwd).normalize(), up = new THREE.Vector3(0, lift, 0), bend = { v: 0, max: Math.max(0, 2.1 - want), torso: T };
+    const pitch = Math.acos(Math.max(-1, Math.min(1, torso.y / T))), want = Math.min(this.autoTune.maxPitch, Math.acos(Math.max(-1, Math.min(1, Math.cos(pitch) - lift / T))));
+    const axis = new THREE.Vector3(0, 1, 0).cross(a.fwd).normalize(), up = new THREE.Vector3(0, lift, 0), bend = { v: 0, max: Math.max(0, this.autoTune.maxPitch - want), torso: T };
     const hips = /Pelvis|Thigh/, upper = /Spine|Neck|Head|Clavicle|UpperArm|Forearm|Hand/; // Bip01_Spine sets the pelvis tilt, so it tips with the torso
     return {
       bend,
@@ -7855,7 +7857,7 @@ export class CharacterEngine {
     };
   }
   /** How far the hips should still move: over the planted feet's support, and toward a hand that cannot reach its target. */
-  private autoBalanceFix(a: AutoDrag, target: THREE.Vector3, withReach = true): THREE.Vector3 {
+  private autoBalanceFix(a: AutoDrag, target: THREE.Vector3, reach = 1): THREE.Vector3 {
     const u = a.canon.unit, pose: Pose = {}, p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     for (const [n, b] of this.bodyBones) { b.matrixWorld.decompose(p, q, s); pose[n] = { p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w] }; }
     const segs = segmentsOf(pose, u, 1);
@@ -7872,7 +7874,7 @@ export class CharacterEngine {
     const both = supportFix([cx, cz], [...support, ...lifted], 0.02 * u), one = supportFix([cx, cz], support, 0.02 * u);
     const dx = lifted.length ? both[0] + (one[0] - both[0]) * lift : one[0], dz = lifted.length ? both[1] + (one[1] - both[1]) * lift : one[1];
     const fix = new THREE.Vector3(dx, 0, dz).multiplyScalar(1.4); // the planted legs stay put, so the hips must travel further than the whole-body centre
-    const short = withReach ? this.handShort(a, target) : null;
+    const short = reach > 0 ? this.handShort(a, target)?.multiplyScalar(reach) ?? null : null;
     if (short) { short.y = Math.min(0, short.y); fix.add(short); } // straight legs cannot lift the hips, so an overhead reach just straightens the arm
     return fix;
   }
