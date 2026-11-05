@@ -7804,22 +7804,38 @@ export class CharacterEngine {
       shift.add(fix);
     }
   }
-  /** Reaching down, people fold at the hips before they squat: most of the drop the net predicts is taken back out of the hips,
-   *  and the upper body tips further forward about them so the shoulders still get as low as it asked. */
+  /** Reaching down, people fold at the hips before they squat: the pelvis tips forward and carries a nearly straight back with it,
+   *  the chest adds only a little, the free arm hangs, and the hips keep most of the height the net would have dropped. */
   private hingeBias(a: AutoDrag, given: Record<string, P3>, raw: (n: string) => THREE.Vector3 | null): { goal: (n: string) => THREE.Vector3 | null; bend: { v: number; max: number; torso: number } } | null {
-    const P = raw('Bip01_Pelvis'), N = raw('Bip01_Neck'), p0 = a.start.Bip01_Pelvis;
-    if (!P || !N || !p0) return null;
-    const lift = this.autoTune.lift * Math.max(0, p0[1] - P.y), torso = N.clone().sub(P), T = torso.length();
-    if (T < 1e-4) return null;
-    const pitch = Math.acos(Math.max(-1, Math.min(1, torso.y / T))), want = Math.min(this.autoTune.maxPitch, Math.acos(Math.max(-1, Math.min(1, Math.cos(pitch) - lift / T))));
-    const axis = new THREE.Vector3(0, 1, 0).cross(a.fwd).normalize(), up = new THREE.Vector3(0, lift, 0), bend = { v: 0, max: Math.max(0, this.autoTune.maxPitch - want), torso: T };
-    const hips = /Pelvis|Thigh/, upper = /Spine|Neck|Head|Clavicle|UpperArm|Forearm|Hand/; // Bip01_Spine sets the pelvis tilt, so it tips with the torso
+    const P = raw('Bip01_Pelvis'), N = raw('Bip01_Neck'), p0 = a.start.Bip01_Pelvis, n0 = a.start.Bip01_Neck, s10 = a.start.Bip01_Spine1;
+    if (!P || !N || !p0 || !n0 || !s10) return null;
+    const v = (p: P3) => new THREE.Vector3(p[0], p[1], p[2]);
+    const lift = this.autoTune.lift * Math.max(0, p0[1] - P.y), torso = N.clone().sub(P), T = torso.length(), T0 = v(n0).sub(v(p0));
+    if (T < 1e-4 || T0.lengthSq() < 1e-8) return null;
+    const pitchOf = (d: THREE.Vector3) => Math.acos(Math.max(-1, Math.min(1, d.y / d.length())));
+    const pitch = pitchOf(torso), want = Math.min(this.autoTune.maxPitch, Math.acos(Math.max(-1, Math.min(1, Math.cos(pitch) - lift / T)))), from = pitchOf(T0);
+    const axis = new THREE.Vector3(0, 1, 0).cross(a.fwd).normalize(), bend = { v: 0, max: Math.max(0, this.autoTune.maxPitch - want), torso: T };
+    const Pn = P.clone().add(new THREE.Vector3(0, lift, 0)), free = a.end.includes('_L_') ? 'R' : 'L';
+    const lumbar = /^Bip01_Spine$/, chest = /Spine1|Neck|Head|Clavicle|UpperArm|Forearm|Hand/;
+    const placed = (n: string) => { // the grab pose turned rigidly about the hips, with a slight extra curl above the lower back
+      const s = a.start[n]; if (!s) return null;
+      const d = Math.max(0, want + bend.v - from), qh = new THREE.Quaternion().setFromAxisAngle(axis, 0.85 * d), rel = v(s).sub(v(p0));
+      if (lumbar.test(n)) return rel.applyQuaternion(qh).add(Pn);
+      const s1 = v(s10).sub(v(p0)).applyQuaternion(qh).add(Pn);
+      return v(s).sub(v(s10)).applyQuaternion(qh).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(axis, 0.15 * d)).add(s1);
+    };
+    const len = a.lens.get(`Bip01_${free}_Hand`);
     return {
       bend,
       goal: (n) => {
-        const p = raw(n); if (!p || given[n]) return p;
-        if (hips.test(n)) return p.add(up);
-        return upper.test(n) ? p.sub(P).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(axis, want - pitch + bend.v)).add(P).add(up) : p;
+        if (given[n]) return raw(n);
+        if (/Pelvis|Thigh/.test(n)) return raw(n)?.add(new THREE.Vector3(0, lift, 0)) ?? null;
+        if (len && (n === `Bip01_${free}_Hand` || n === `Bip01_${free}_Forearm`)) { // the free arm hangs from its shoulder
+          const sh = placed(`Bip01_${free}_UpperArm`); if (!sh) return raw(n);
+          return n.endsWith('Hand') ? sh.addScaledVector(new THREE.Vector3(0, -1, 0), (len[0] + len[1]) * 0.94).addScaledVector(a.fwd, 0.05 * (len[0] + len[1]))
+            : sh.addScaledVector(new THREE.Vector3(0, -1, 0), len[0] * 0.97).addScaledVector(a.fwd, -0.06 * len[0]);
+        }
+        return lumbar.test(n) || chest.test(n) ? placed(n) ?? raw(n) : raw(n);
       },
     };
   }
