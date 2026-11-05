@@ -218,6 +218,61 @@ export function SliderRow({ label, value, min, max, step, digits = 0, onChange }
   );
 }
 
+export function Segmented<T extends string>({ value, options, onChange, disabled }: { value: T; options: { id: T; label: string; title?: string; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean }) {
+  const m = useMobileUI();
+  return (
+    <div role="radiogroup" style={{ display: 'flex', padding: 2, gap: 2, borderRadius: 8, background: 'var(--well)', border: '1px solid var(--line)', opacity: disabled ? 0.5 : 1 }}>
+      {options.map((o) => (
+        <button key={o.id} type="button" role="radio" aria-checked={o.id === value} title={o.title} disabled={disabled || o.disabled} onClick={() => onChange(o.id)}
+          style={{ flex: 1, height: m ? 36 : 26, padding: '0 10px', borderRadius: 6, border: 'none', fontSize: m ? 13 : 12, fontWeight: 600, whiteSpace: 'nowrap', cursor: 'pointer',
+            background: o.id === value ? 'var(--accent)' : 'transparent', color: o.id === value ? '#fff' : o.disabled ? 'var(--muted)' : 'var(--text)' }}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+export function Chip({ on, onChange, label, title }: { on: boolean; onChange: (v: boolean) => void; label: string; title?: string }) {
+  const m = useMobileUI();
+  return (
+    <button type="button" aria-pressed={on} title={title} onClick={() => onChange(!on)}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: m ? 36 : 26, padding: '0 10px', borderRadius: 999, fontSize: m ? 13 : 12, cursor: 'pointer', whiteSpace: 'nowrap',
+        border: `1px solid ${on ? 'var(--accent)' : 'var(--line)'}`, background: 'var(--panel)', color: on ? 'var(--text)' : 'var(--muted)' }}>
+      <span style={{ width: 8, height: 8, borderRadius: 999, background: on ? 'var(--accent)' : 'transparent', border: on ? 'none' : '1px solid var(--muted)' }} />{label}
+    </button>
+  );
+}
+
+/** A small menu that opens above its button (it lives in panel footers). */
+export function Menu({ label, items }: { label: ReactNode; items: { label: string; onClick: () => void; badge?: string }[] }) {
+  const [open, setOpen] = useState(false);
+  const m = useMobileUI();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('pointerdown', off);
+    return () => window.removeEventListener('pointerdown', off);
+  }, [open]);
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen((v) => !v)} style={{ ...ui.btn(true), flex: 'none', height: m ? 40 : 28, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+        {label}<svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? 'rotate(180deg)' : 'none' }}><path d="M6 15l6-6 6 6" /></svg>
+      </button>
+      {open && (
+        <div role="menu" style={{ position: 'absolute', right: 0, bottom: 'calc(100% + 6px)', minWidth: 200, padding: 4, borderRadius: 8, background: 'var(--panel)', border: '1px solid var(--line)', boxShadow: '0 12px 30px -10px rgba(0,0,0,.8)', zIndex: 5 }}>
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" onClick={() => { setOpen(false); it.onClick(); }}
+              style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: m ? '11px 10px' : '7px 9px', borderRadius: 6, border: 'none', background: 'transparent', color: 'var(--text)', fontSize: m ? 13.5 : 12, textAlign: 'left', cursor: 'pointer' }}
+              onPointerEnter={(e) => { e.currentTarget.style.background = 'var(--line)'; }} onPointerLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
+              <span style={{ flex: 1 }}>{it.label}</span>{it.badge && <span style={{ fontSize: 11, color: 'var(--muted)' }}>{it.badge}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const ui = {
   label: { fontSize: 10.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted)' } as CSSProperties,
   note: { fontSize: 10.5, color: 'var(--muted)', lineHeight: 1.5 } as CSSProperties,

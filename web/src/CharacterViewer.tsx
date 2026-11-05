@@ -713,7 +713,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const keySelRef = useRef(keySel); keySelRef.current = keySel; // for the global keydown handler
   const [selectedBones, setSelectedBones] = useState<string[]>([]);
   const [boneTick, setBoneTick] = useState(0); // bump after setBoneEdit so the panel re-reads engine values
-  const [boneSearch, setBoneSearch] = useState('');
+  const [, setBoneSearch] = useState('');
   const [saveAsName, setSaveAsName] = useState('');
   const capturePreview = (): string | undefined => { try { return engineRef.current?.snapshotFront(260, 340, '#1b1d24'); } catch { return undefined; } };
   const pose = usePoseEditor({ engineRef, editState, contextKey: activeId, saveAsName, capture: capturePreview, bump: () => setBoneTick((t) => t + 1), toast: setNowPlaying, onSavedAs: (n) => { setSaveAsName(n); setCurrentClipId(`saved-pose:${n}`); } });
@@ -3128,7 +3128,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             engine={engineRef.current}
             editState={editState}
             selectedBones={selectedBones}
-            boneSearch={boneSearch}
+
             boneTick={boneTick}
             onBrowseAnims={() => setAnimBrowser(true)}
             onExport={() => setExportOpen(true)}

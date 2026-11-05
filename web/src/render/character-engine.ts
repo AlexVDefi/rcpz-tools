@@ -6456,6 +6456,7 @@ export class CharacterEngine {
     return this.boneClipboard.size;
   }
   clipboardSize(): number { return this.boneClipboard.size; }
+  hasBoneKeys(names: string[]): boolean { return names.some((n) => this.boneKeys.has(n)); }
   /** Paste the clipboard: a single copied bone goes onto every target; several go onto their own names. */
   pasteBones(targets?: string[]): number {
     if (!this.boneClipboard.size) return 0;

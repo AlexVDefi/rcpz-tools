@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
-import { IconBtn, Panel, Section, SliderRow, Switch, ui, useMobileUI } from './ui/Panel';
+import { Chip, IconBtn, Menu, Panel, Section, Segmented, SliderRow, Switch, ui, useMobileUI } from './ui/Panel';
 
 const AUTO_POSE_KEY = 'pz-auto-pose';
 const autoPoseRemembered = () => { try { return localStorage.getItem(AUTO_POSE_KEY) === '1'; } catch { return false; } };
@@ -13,14 +13,13 @@ type PoseEditorPanelProps = {
   engine: CharacterEngine | null;
   editState: { clip: string | null; bones: string[] };
   selectedBones: string[];
-  boneSearch: string;
   boneTick: number;         // re-read engine values after each edit
   onBrowseAnims: () => void; // open the animations browser (bulk node-edit paste)
   onExport: () => void;      // open the save & bulk-export modal
   bump: () => void;
 };
 
-export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSearch, boneTick, onBrowseAnims, onExport, bump }: PoseEditorPanelProps) {
+export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, bump }: PoseEditorPanelProps) {
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
   const [helpOpen, setHelpOpen] = useState(false);
@@ -36,94 +35,104 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
   const editedClips = eng?.editedClips() ?? []; // all clips (this session) that carry edits
   const copyable = eng?.copyableNodeCount() ?? 0;  // nodes a Copy would take (the selection, else every edited node)
   const xfer = eng?.nodeXferInfo() ?? null;        // what the cross-clip node clipboard holds
-  const bones = editState.bones.filter((b) => b.toLowerCase().includes(boneSearch.toLowerCase()));
   const setRot = (i: number, v: number) => { if (!primary || !cur) return; const eu = [...cur.euler] as [number, number, number]; eu[i] = v; eng!.setBoneEdit(primary, eu, cur.pos); bump(); };
   const setPos = (i: number, v: number) => { if (!primary || !cur) return; const p = [...cur.pos] as [number, number, number]; p[i] = v; eng!.setBoneEdit(primary, cur.euler, p); bump(); };
   const axis = ['X', 'Y', 'Z'];
   const auto = eng?.autoPoseState() ?? { on: false, ready: false, missing: true };
   const presetCount = Object.keys(posePresets).length;
+  const [confirmReset, setConfirmReset] = useState(false);
+  useEffect(() => { if (!confirmReset) return; const t = setTimeout(() => setConfirmReset(false), 4000); return () => clearTimeout(t); }, [confirmReset]);
+  const other = primary ? mirrorOf(primary) : null;
+  const keyed = !!eng && eng.hasBoneKeys(selectedBones), canMirror = !!other && keyed;
+  const fieldH = mobile ? 40 : 28;
+  const small = (on = true, primaryBtn = false): CSSProperties => ({ ...ui.btn(on, primaryBtn), flex: 'none', height: fieldH, padding: '0 10px', whiteSpace: 'nowrap' });
+  const rowLabel: CSSProperties = { fontSize: 11.5, color: 'var(--muted)' };
+  const roles = getSettings().nodes.colors;
   const footer = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-      <IconBtn onClick={requestSave} disabled={!savable} dot={dirty && savable} title={dirty && savable ? 'Save pose, unsaved changes (Ctrl+S)' : 'Save pose (Ctrl+S)'}><IcoSave /></IconBtn>
-      <IconBtn onClick={requestSaveAs} disabled={!eng?.canEditClip()} title="Save as new animation (Ctrl+Shift+S)"><IcoSaveAs /></IconBtn>
-      <IconBtn onClick={onExport} title="Save and export animations"><IcoDownload /></IconBtn>
-      <span style={{ width: 1, height: 18, background: 'var(--line)', margin: '0 2px' }} />
-      <IconBtn onClick={onBrowseAnims} title="Browse animations" badge={editedClips.length > 1 ? String(editedClips.length) : undefined}><IcoStack /></IconBtn>
-      <IconBtn onClick={() => setPosesOpen(true)} title="Browse saved poses" badge={presetCount ? String(presetCount) : undefined}><IcoBookmark /></IconBtn>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <button className="secondary" onClick={requestSave} disabled={!savable} title="Save pose (Ctrl+S)" style={{ ...small(savable, savable && dirty), position: 'relative' }}>
+        Save{dirty && savable && <span style={{ position: 'absolute', top: -3, right: -3, width: 8, height: 8, borderRadius: 999, background: 'var(--sel)', border: '1.5px solid var(--well)' }} />}
+      </button>
+      <button className="secondary" onClick={requestSaveAs} disabled={!eng?.canEditClip()} title="Save as a new animation (Ctrl+Shift+S)" style={small(!!eng?.canEditClip())}>Save as…</button>
       <span style={{ flex: 1 }} />
-      <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{edited.size} edited</span>
-      {edited.size > 0 && <button type="button" onClick={() => { eng?.clearBoneEdits(); bump(); }} title="Clear every bone edit on this animation" style={{ background: 'none', border: 'none', padding: '0 2px', color: 'var(--accent)', fontSize: 11, cursor: 'pointer' }}>clear</button>}
+      <Menu label="More" items={[
+        { label: 'Export animations…', onClick: onExport },
+        { label: 'Browse animations…', onClick: onBrowseAnims, badge: editedClips.length > 1 ? `${editedClips.length} edited` : undefined },
+        { label: 'Saved poses…', onClick: () => setPosesOpen(true), badge: presetCount ? String(presetCount) : undefined },
+      ]} />
     </div>
   );
   return (
     <Panel id="pose" title="Pose" sub={editState.clip} width={320} onClose={() => eng?.exitEditMode()} footer={footer}
       actions={<IconBtn small onClick={() => setHelpOpen(true)} title="Pose editor help"><IcoHelp /></IconBtn>}>
       {eng && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 10 }}>
-          <Switch on={auto.on} disabled={auto.missing} onChange={(on) => { rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }} label="Auto pose"
-            title={auto.missing ? 'Not trained on this machine: run tools/autopose/train_pairs.py' : auto.on && !auto.ready ? 'Loading' : 'Drag a hand or foot and the body follows'} />
-          <span style={{ flex: 1 }} />
-          <IconBtn small active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Show prop nodes"><IcoSword /></IconBtn>
-          <IconBtn small active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title={eng.propPivotCentreOn() ? 'R turns held item around its center' : 'R turns held item around its prop node'}><IcoPivot /></IconBtn>
-          <IconBtn small active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger nodes"><IcoHand /></IconBtn>
-          {mobile && <IconBtn small onClick={() => setHelpOpen(true)} title="Pose editor help"><IcoHelp /></IconBtn>}
+        <div style={{ display: 'grid', gridTemplateColumns: '62px 1fr', alignItems: 'center', columnGap: 8, rowGap: 8, marginBottom: 14 }}>
+          <span style={rowLabel}>Dragging</span>
+          <Segmented value={auto.on ? 'auto' : 'limb'} onChange={(v) => { const on = v === 'auto'; rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }}
+            options={[{ id: 'auto', label: 'Auto pose', disabled: auto.missing, title: auto.missing ? 'Not trained on this machine: run tools/autopose/train_pairs.py' : undefined }, { id: 'limb', label: 'One limb' }]} />
+          <span />
+          <span style={{ ...ui.note, marginTop: -3 }}>{auto.missing ? 'Auto pose is not set up on this machine.' : auto.on ? (auto.ready ? 'The body follows the hand or foot you drag.' : 'Loading…') : 'Only the limb you drag moves.'}</span>
+          <span style={rowLabel}>Show</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <Chip on={eng.propNodesOn()} onChange={(v) => { eng.setPropNodes(v); bump(); }} label="Item nodes" title="Nodes on held items" />
+            <Chip on={eng.fingerNodesOn()} onChange={(v) => { eng.setFingerNodes(v); bump(); }} label="Fingers" title="A node on each finger" />
+            {eng.propNodesOn() && <Chip on={eng.propPivotCentreOn()} onChange={(v) => { eng.setPropPivotCentre(v); bump(); }} label="Turn items on centre" title="R turns a held item around its centre, not its handle" />}
+          </div>
         </div>
       )}
-      {primary && cur ? (<>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '4px 4px 4px 10px', marginBottom: 10, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--well)' }}>
-          <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {primary.replace(/^Bip01_?/, '').replace(/_/g, ' ')}{selectedBones.length > 1 ? <span style={{ color: 'var(--muted)' }}>{` +${selectedBones.length - 1}`}</span> : null}
-          </span>
-          <IconBtn small onClick={() => { eng?.copyBones(); bump(); }} title="Copy bone keys"><IcoCopy /></IconBtn>
-          <IconBtn small disabled={!clip} onClick={() => { eng?.pasteBones(); bump(); }} title={clip ? `Paste ${clip} copied bone${clip === 1 ? '' : 's'}` : 'Copy a bone first'}><IcoPaste /></IconBtn>
-          <IconBtn small disabled={!clip} onClick={() => { eng?.pasteMirror(); bump(); }} title={clip ? 'Paste mirrored to the other side' : 'Copy a bone first'}><IcoMirror /></IconBtn>
-          <IconBtn small onClick={() => { eng?.resetBones([primary]); bump(); }} title="Reset this bone"><IcoReset /></IconBtn>
-        </div>
-        <Section id="pose-rotation" label="Rotation">
-          {[0, 1, 2].map((i) => <SliderRow key={i} label={axis[i]} value={cur.euler[i]} min={-180} max={180} step={1} onChange={(v) => setRot(i, v)} />)}
-        </Section>
-        <Section id="pose-offset" label="Offset" defaultOpen={false}>
-          {[0, 1, 2].map((i) => <SliderRow key={i} label={axis[i]} value={cur.pos[i]} min={-0.5} max={0.5} step={0.005} digits={3} onChange={(v) => setPos(i, v)} />)}
-        </Section>
-        {eng && eng.followPropFor(primary) && <FollowSection eng={eng} prop={eng.followPropFor(primary)!} bump={bump} />}
-        {eng && eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} bump={bump} />}
-        {eng && eng.contactFor(primary) && eng.pairPartnerName() && <ContactSection eng={eng} name={eng.contactFor(primary)!} partner={eng.pairPartnerName()!} bump={bump} />}
-        {eng && <FreezeSection eng={eng} nodes={selectedBones} bump={bump} />}
-      </>) : (
-        <div style={{ ...ui.note, marginBottom: 10 }}>Click a joint or bone to select it.</div>
-      )}
-      <Section id="pose-bones" label={`Bones (${editState.bones.length})`} defaultOpen={false}>
-        <div style={{ maxHeight: 200, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}>
-          {bones.map((b) => {
-            const sel = selectedBones.includes(b), ft = eng?.boneFreezeTick(b) ?? null;
-            return (
-              <div key={b} onClick={(e) => (e.shiftKey ? eng?.toggleBone(b) : eng?.selectBone(b))}
-                style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '4px 8px', fontSize: 11.5, cursor: 'pointer', background: sel ? 'var(--accent)' : 'transparent', color: sel ? '#fff' : 'var(--text)' }}>
-                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: edited.has(b) ? 'var(--ok)' : 'transparent', border: edited.has(b) ? 'none' : '1px solid var(--line)' }} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.replace(/^Bip01_?/, '')}</span>
-                {ft != null && eng && <span title={`Frozen from frame ${eng.frameOfTick(ft)}`} style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 9.5, fontWeight: 600, padding: '0 5px', borderRadius: 4, color: sel ? '#fff' : 'var(--accent)', border: `1px solid ${sel ? 'rgba(255,255,255,.6)' : 'var(--accent)'}` }}>frozen</span>}
-              </div>
-            );
-          })}
-          {!bones.length && <div style={{ padding: 8, fontSize: 11, color: 'var(--muted)' }}>no bones match</div>}
-        </div>
-      </Section>
+      <Zone label="Selected" right={selectedBones.length > 1 ? <span style={rowLabel}>{selectedBones.length} bones</span> : undefined}>
+        <select value={primary ?? ''} onChange={(e) => { if (e.target.value) { eng?.selectBone(e.target.value); bump(); } }} aria-label="Selected bone"
+          style={{ ...ui.field, width: '100%', height: fieldH, fontSize: mobile ? 14 : 12.5, marginBottom: 8 }}>
+          {!primary && <option value="">Nothing selected</option>}
+          {[...editState.bones, ...selectedBones.filter((b) => !editState.bones.includes(b))].map((b) => <option key={b} value={b}>{boneLabel(b)}{[edited.has(b) && 'edited', eng?.boneFreezeTick(b) != null && 'held'].filter(Boolean).map((t) => `  · ${t}`).join('')}</option>)}
+        </select>
+        {primary && cur && eng ? (<>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            <button className="secondary" onClick={() => { eng.resetBones(selectedBones.length ? selectedBones : [primary]); bump(); }} title="Back to the animation's own pose" style={small(edited.has(primary))}>Reset</button>
+            <button className="secondary" disabled={!canMirror} onClick={() => { eng.copyBones(); eng.pasteMirror(); bump(); }} title={canMirror ? `Copy this onto the ${boneLabel(other!).toLowerCase()}, mirrored` : other ? 'Pose this bone first' : 'No matching bone on the other side'} style={small(canMirror)}>
+              {other ? `Mirror to ${other.includes('_L_') ? 'left' : 'right'}` : 'Mirror'}
+            </button>
+            <button className="secondary" disabled={!keyed} onClick={() => { eng.copyBones(); bump(); }} title={keyed ? "Copy this bone's keys" : 'Pose this bone first'} style={small(keyed)}>Copy</button>
+            <button className="secondary" disabled={!clip} onClick={() => { eng.pasteBones(); bump(); }} title={clip ? `Paste ${clip} copied bone${clip === 1 ? '' : 's'}` : 'Copy a bone first'} style={small(!!clip)}>Paste</button>
+          </div>
+          <HoldRow eng={eng} nodes={selectedBones} bump={bump} />
+          {eng.followPropFor(primary) && <FollowSection eng={eng} prop={eng.followPropFor(primary)!} bump={bump} />}
+          {eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} bump={bump} />}
+          {eng.contactFor(primary) && eng.pairPartnerName() && <ContactSection eng={eng} name={eng.contactFor(primary)!} partner={eng.pairPartnerName()!} bump={bump} />}
+          <Section id="pose-finetune" label="Fine-tune" defaultOpen={false}>
+            <div style={{ ...rowLabel, margin: '0 0 2px' }}>Rotation (degrees)</div>
+            {[0, 1, 2].map((i) => <SliderRow key={`r${i}`} label={axis[i]} value={cur.euler[i]} min={-180} max={180} step={1} onChange={(v) => setRot(i, v)} />)}
+            <div style={{ ...rowLabel, margin: '8px 0 2px' }}>Offset (metres)</div>
+            {[0, 1, 2].map((i) => <SliderRow key={`p${i}`} label={axis[i]} value={cur.pos[i]} min={-0.5} max={0.5} step={0.005} digits={3} onChange={(v) => setPos(i, v)} />)}
+          </Section>
+        </>) : (
+          <div style={{ ...ui.note, marginBottom: 4 }}>
+            Drag a node on the body to pose it, or click one to edit it here.
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px 10px', marginTop: 9 }}>
+              {([['ik', 'Hands, feet'], ['pole', 'Elbows, knees'], ['aim', 'Spine, head'], ['move', 'Hips']] as const).map(([r, l]) => (
+                <span key={r} style={{ display: 'flex', alignItems: 'center', gap: 7 }}><span style={{ width: 9, height: 9, borderRadius: 999, background: roles[r] }} />{l}</span>
+              ))}
+            </div>
+          </div>
+        )}
+      </Zone>
       {eng && (
-        <Section id="pose-reuse" label="Reuse on other animations" defaultOpen={false}>
-          <button className="secondary" disabled={!copyable} onClick={() => { eng.copyNodeEdits(); bump(); }} title={copyable ? undefined : 'No edits to copy'} style={{ ...ui.btn(!!copyable), width: '100%' }}>
-            Copy {selectedBones.length ? 'selected' : 'edited'} node{copyable === 1 ? '' : 's'}{copyable ? ` (${copyable})` : ''}
-          </button>
+        <Zone label="This animation" right={<span style={rowLabel}>{edited.size ? `${edited.size} bone${edited.size === 1 ? '' : 's'} edited` : 'no edits yet'}</span>}>
+          <button className="secondary" disabled={!copyable} onClick={() => { eng.copyNodeEdits(); bump(); onBrowseAnims(); }} title={copyable ? 'Pick the animations to paste these edits onto' : 'No edits to copy'}
+            style={{ ...small(!!copyable), width: '100%' }}>Copy edits to other animations…</button>
           {xfer && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 11, color: 'var(--muted)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 11, color: 'var(--muted)' }}>
               <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${xfer.nodes.map((n) => n.label).join(', ')} from ${xfer.clip}`}>
-                <b style={{ color: 'var(--ok)' }}>{xfer.nodes.map((n) => n.label).join(', ')}</b>{xfer.clip ? ` from ${xfer.clip}` : ''}
+                Ready to paste: <span style={{ color: 'var(--text)' }}>{xfer.nodes.map((n) => n.label).join(', ')}</span>
               </span>
-              <IconBtn small onClick={() => { eng.clearNodeXfer(); bump(); }} title="Clear copied edits"><IcoX /></IconBtn>
+              <IconBtn small onClick={() => { eng.clearNodeXfer(); bump(); }} title="Forget the copied edits"><IcoX /></IconBtn>
             </div>
           )}
-          <button className="secondary" onClick={onBrowseAnims} style={{ ...ui.btn(true, !!xfer), width: '100%', marginTop: 7 }}>{xfer ? 'Paste onto animations…' : 'Browse animations…'}</button>
-          <div style={{ ...ui.note, marginTop: 7 }}>Edits stack on top of each clip's own motion.</div>
-        </Section>
+          <button className="secondary" disabled={!edited.size} onClick={() => { if (!confirmReset) { setConfirmReset(true); return; } setConfirmReset(false); eng.clearBoneEdits(); bump(); }}
+            style={{ ...small(edited.size > 0), width: '100%', marginTop: 6, ...(confirmReset ? { border: '1px solid var(--danger)', color: 'var(--danger)' } : null) }}>
+            {confirmReset ? `Click again to reset ${edited.size} bone${edited.size === 1 ? '' : 's'}` : 'Reset all edits…'}
+          </button>
+        </Zone>
       )}
       {saveOpen && (
         <ModalShell title={saveAsMode ? 'Save as new animation' : 'Save pose'} onClose={() => { setSaveOpen(false); setSaveAsMode(false); }}>
@@ -186,37 +195,50 @@ function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string
   );
 }
 
-function FreezeSection({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[]; bump: () => void }) {
+const PART: Record<string, string> = { Pelvis: 'Hips', Spine: 'Lower back', Spine1: 'Upper back', Neck: 'Neck', Head: 'Head', Clavicle: 'Shoulder', UpperArm: 'Upper arm', Forearm: 'Forearm', Hand: 'Hand', Thigh: 'Thigh', Calf: 'Shin', Foot: 'Foot', Toe0: 'Toes', Finger0: 'Thumb', Finger1: 'Fingers' };
+/** "Bip01_R_UpperArm" reads as "Right upper arm". */
+export function boneLabel(name: string): string {
+  if (name === 'Bip01') return 'Whole body';
+  const m = /^Bip01_(?:([LR])_)?(.+)$/.exec(name);
+  if (!m) return name.replace(/_/g, ' ');
+  const part = PART[m[2]] ?? m[2].replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/_/g, ' ');
+  return m[1] ? `${m[1] === 'L' ? 'Left' : 'Right'} ${part.toLowerCase()}` : part;
+}
+const mirrorOf = (name: string): string | null => (name.includes('_L_') ? name.replace('_L_', '_R_') : name.includes('_R_') ? name.replace('_R_', '_L_') : null);
+
+function Zone({ label, right, children }: { label: string; right?: ReactNode; children: ReactNode }) {
+  return (
+    <div style={{ borderTop: '1px solid var(--line)', margin: '0 -12px', padding: '10px 12px 12px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <span style={ui.label}>{label}</span><span style={{ flex: 1 }} />{right}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Stops the animation moving the selection from a frame on; the bones' own keys still move them. */
+function HoldRow({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[]; bump: () => void }) {
   const targets = eng.freezeTargets(nodes);
   if (!targets.length) return null;
   const frozen = targets.map((b) => eng.boneFreezeTick(b)).filter((t): t is number => t != null);
-  const none = !frozen.length, same = frozen.length === targets.length && frozen.every((t) => t === frozen[0]);
+  const on = frozen.length > 0, same = frozen.length === targets.length && frozen.every((t) => t === frozen[0]);
   const here = eng.currentTick(), hereFrame = eng.frameOfTick(here), atHere = same && eng.snapTick(here) === frozen[0];
-  const status = none ? 'Moves with the animation' : same ? `Frozen from frame ${eng.frameOfTick(frozen[0])}` : frozen.length === targets.length ? 'Frozen at different frames' : `${frozen.length} of ${targets.length} bones frozen`;
-  const names = targets.map((b) => b.replace(/^Bip01_?/, '').replace(/_/g, ' '));
-  const btn = (on: boolean): CSSProperties => ui.btn(on);
   return (
-    <Section id="pose-freeze" label="Freeze" defaultOpen={false} right={!none ? <span style={{ fontSize: 10.5, color: 'var(--accent)', whiteSpace: 'nowrap' }}>{same ? `from fr ${eng.frameOfTick(frozen[0])}` : 'frozen'}</span> : undefined}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 2, flexShrink: 0, background: none ? 'transparent' : 'var(--accent)', border: none ? '1px solid var(--muted)' : 'none' }} />
-            <span style={{ color: none ? 'var(--text)' : 'var(--accent)' }}>{status}</span>
-            <span title={names.join(', ')} style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }}>{targets.length === 1 ? names[0] : `${targets.length} bones`}</span>
-          </div>
-          <div style={{ display: 'flex', gap: 5 }}>
-            <button className="secondary" disabled={atHere} onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} style={btn(!atHere)}
-              title={none ? 'Hold from the playhead' : 'Freeze from the playhead instead'}>{none ? `Freeze from frame ${hereFrame}` : `Move to frame ${hereFrame}`}</button>
-            {!none && <button className="secondary" onClick={() => { eng.setBonesFrozen(targets, null); bump(); }} style={btn(true)} title="Play the animation again">Unfreeze</button>}
-          </div>
-          <label title="Fingers, or arms off the chest" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 10.5, color: 'var(--muted)', cursor: 'pointer' }}>
-            <input type="checkbox" checked={eng.freezeChildrenOn()} onChange={(e) => { eng.setFreezeChildren(e.target.checked); bump(); }} style={{ margin: 0, accentColor: 'var(--accent)' }} />
-            Include child bones
-          </label>
-          <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
-            Holds still from that frame. Your keys still move it.
-          </div>
-        </div>
-    </Section>
+    <div style={{ margin: '12px 0 4px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <Switch on={on} onChange={(v) => { eng.setBonesFrozen(targets, v ? here : null); bump(); }} title="The animation stops moving it from that frame on. Your own keys still move it."
+          label={on ? (same ? `Held still from frame ${eng.frameOfTick(frozen[0])}` : 'Held still (mixed frames)') : `Hold still from frame ${hereFrame}`} />
+        <span style={{ flex: 1 }} />
+        {on && !atHere && <button type="button" onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--accent)', fontSize: 11.5, cursor: 'pointer', whiteSpace: 'nowrap' }}>from frame {hereFrame}</button>}
+      </div>
+      {on && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, marginLeft: 36, fontSize: 11.5, color: 'var(--muted)', cursor: 'pointer' }} title="Fingers, or arms off the chest">
+          <input type="checkbox" checked={eng.freezeChildrenOn()} onChange={(e) => { eng.setFreezeChildren(e.target.checked); bump(); }} style={{ margin: 0, accentColor: 'var(--accent)' }} />
+          Also hold the bones below it
+        </label>
+      )}
+    </div>
   );
 }
 
@@ -434,16 +456,4 @@ function HelpModal({ onClose }: { onClose: () => void }) {
 }
 
 const IcoHelp = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><circle cx={12} cy={12} r={10} /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 1.8-2.5 3.2" /><path d="M12 17.2h.01" /></svg>;
-const IcoCopy = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><rect x={9} y={9} width={12} height={12} rx={2} /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>;
-const IcoPaste = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><rect x={5} y={4} width={14} height={17} rx={2} /><path d="M9 4V3h6v1" /><path d="M9 12h6M9 16h4" /></svg>;
-const IcoMirror = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v18" strokeDasharray="2 3" /><path d="M9 7 4 12l5 5V7z" /><path d="M15 7l5 5-5 5V7z" /></svg>;
-const IcoReset = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></svg>;
 const IcoX = () => <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>;
-const IcoSword = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="M13 19l6-6" /><path d="M16 16l4 4" /><path d="M19 21l2-2" /></svg>;
-const IcoPivot = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v4h-4" /><circle cx={12} cy={12} r={1.6} fill="currentColor" /></svg>;
-const IcoHand = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V11" /><path d="M10 11V4.5a1.5 1.5 0 0 1 3 0V11" /><path d="M13 11V5.5a1.5 1.5 0 0 1 3 0V12" /><path d="M16 12v-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a5 5 0 0 1-3.6-1.5L4 15.6a1.6 1.6 0 0 1 2.3-2.2L7.5 14" /></svg>;
-const IcoDownload = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M4 20h16" /></svg>;
-const IcoSaveAs = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M14 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v5" /><path d="M7 3v5h8" /><path d="M19 16v6M16 19h6" /></svg>;
-const IcoSave = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8" /><path d="M7 3v5h8" /></svg>;
-const IcoStack = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z" /><path d="m3 12.5 9 4.5 9-4.5" /><path d="m3 17 9 4.5L21 17" /></svg>;
-const IcoBookmark = () => <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" /></svg>;
