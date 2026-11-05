@@ -7797,7 +7797,7 @@ export class CharacterEngine {
     for (let pass = 0; pass < 8; pass++) {
       for (const [n, r] of a.rest) { const b = this.bodyBones.get(n)!; b.position.copy(r.p); b.quaternion.copy(r.q); }
       this.rigs.bodyRig()?.root.updateMatrixWorld(true);
-      this.poseAutoOnce(a, given, goal, target, shift, net || !!react);
+      this.poseAutoOnce(a, given, goal, target, shift, !!react || !!hinge); // the net's guess for the free arm folds it into the body: it rides the chest unless a rule places it
       if (pass === 7 || this.autoSkip.has('balance')) break;
       const short = hinge ? this.handShort(a, target) : null, tip = !!short && !!hinge && short.y < 0 && hinge.bend.v < hinge.bend.max; // a hand short of a low target folds the hips further before the knees give
       if (tip) hinge.bend.v = Math.min(hinge.bend.max, hinge.bend.v + this.autoTune.fold * short.length() / hinge.bend.torso);
