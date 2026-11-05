@@ -7690,10 +7690,15 @@ export class CharacterEngine {
     given[a.end] = [target.x, target.y, target.z];
     const pred = predictMasked(model, a.canon, given, a.start);
     const v = (p: P3) => new THREE.Vector3(p[0], p[1], p[2]);
-    const goal = (n: string): THREE.Vector3 | null => {
-      if (given[n]) return v(given[n]);
+    const free = (n: string): THREE.Vector3 | null => {
       const s = a.start[n], p = pred[n], b = a.base[n];
       return s && p && b ? new THREE.Vector3(s[0] + p[0] - b[0], s[1] + p[1] - b[1], s[2] + p[2] - b[2]) : null;
+    };
+    const unturn = a.end.endsWith('_Foot') ? this.autoYawUndo(a, free) : null; // a foot drag cannot ask for the hips to turn, and re-grabbing would stack every guessed turn
+    const goal = (n: string): THREE.Vector3 | null => {
+      if (given[n]) return v(given[n]);
+      const p = free(n);
+      return p && unturn ? unturn(p) : p;
     };
     a.goals = Object.fromEntries(model.joints.map((n) => [n, goal(n)]).filter((x): x is [string, THREE.Vector3] => !!x[1]));
     const shift = new THREE.Vector3();
@@ -7706,6 +7711,13 @@ export class CharacterEngine {
       if (fix.lengthSq() < 1e-10) break;
       shift.add(fix);
     }
+  }
+  private autoYawUndo(a: AutoDrag, free: (n: string) => THREE.Vector3 | null): ((p: THREE.Vector3) => THREE.Vector3) | null {
+    const l0 = a.start.Bip01_L_Thigh, r0 = a.start.Bip01_R_Thigh, l1 = free('Bip01_L_Thigh'), r1 = free('Bip01_R_Thigh'), pel = free('Bip01_Pelvis');
+    if (!l0 || !r0 || !l1 || !r1 || !pel) return null;
+    const yaw = Math.atan2(r1.x - l1.x, r1.z - l1.z) - Math.atan2(r0[0] - l0[0], r0[2] - l0[2]);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
+    return (p) => p.sub(pel).applyQuaternion(q).add(pel);
   }
   /** How far the hips should still move: over the planted feet's support, and toward a hand that cannot reach its target. */
   private autoBalanceFix(a: AutoDrag, target: THREE.Vector3): THREE.Vector3 {
