@@ -109,7 +109,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
           <div style={{ ...ui.note, marginBottom: 4 }}>
             Drag a node on the body to pose it, or click one to edit it here.
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px 10px', marginTop: 9 }}>
-              {([['ik', 'Hands, feet'], ['pole', 'Elbows, knees'], ['aim', 'Spine, head'], ['move', 'Hips']] as const).map(([r, l]) => (
+              {([['ik', 'Hands, feet'], ['pole', 'Elbows, knees'], ['aim', 'Spine, shoulders, head'], ['move', 'Hips']] as const).map(([r, l]) => (
                 <span key={r} style={{ display: 'flex', alignItems: 'center', gap: 7 }}><span style={{ width: 9, height: 9, borderRadius: 999, background: roles[r] }} />{l}</span>
               ))}
             </div>
@@ -414,7 +414,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: 12.5 }}>
           {legend('#5b8cff', 'Hands and feet: reach (IK)')}
           {legend('#ff3db1', 'Elbows and knees: bend direction')}
-          {legend('#33cc99', 'Spine, chest, head, fingers: aim and bend')}
+          {legend('#33cc99', 'Spine, chest, shoulders, head, fingers: aim and bend')}
           {legend('#cc66ff', 'Hips: move the whole body')}
           {legend('#ffb034', 'Prop nodes: held items')}
         </ul>

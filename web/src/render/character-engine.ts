@@ -5169,6 +5169,7 @@ export class CharacterEngine {
     if (h.role === 'move') return [CharacterEngine.R_LEG, CharacterEngine.L_LEG, CharacterEngine.R_ARM, CharacterEngine.L_ARM];
     if (h.bone === 'Bip01_Spine') return [CharacterEngine.R_ARM, CharacterEngine.L_ARM, CharacterEngine.R_LEG, CharacterEngine.L_LEG];
     if (h.bone === 'Bip01_Spine1') return [CharacterEngine.R_ARM, CharacterEngine.L_ARM];
+    if (h.bone.includes('Clavicle')) return [h.bone.includes('_L_') ? CharacterEngine.L_ARM : CharacterEngine.R_ARM]; // a shoulder moves under a hand that stays put
     return [];
   }
   /** Legs a rotation of `bones` would swing (a rotated bone sits above the thigh) that are not rotated themselves. */
@@ -6715,6 +6716,8 @@ export class CharacterEngine {
     { bone: 'Bip01_Head', label: 'head', role: 'aim' },
     { bone: 'Bip01_Spine1', label: 'chest', role: 'aim' },
     { bone: 'Bip01_Spine', label: 'spine', role: 'aim' },
+    { bone: 'Bip01_R_Clavicle', label: 'R shoulder', role: 'aim' },
+    { bone: 'Bip01_L_Clavicle', label: 'L shoulder', role: 'aim' },
     { bone: 'Bip01_Pelvis', label: 'hips', role: 'move' },
     { bone: 'Translation_Data', label: 'root motion', role: 'free' },
   ];
@@ -7923,6 +7926,13 @@ export class CharacterEngine {
       if (bone === 'Bip01_Spine') { // PZ hangs the thighs off Bip01_Spine: it may only bend forward or back, or the hip line would tilt with it
         const l = this.bodyBones.get('Bip01_L_Thigh')!.getWorldPosition(new THREE.Vector3()), side = this.bodyBones.get('Bip01_R_Thigh')!.getWorldPosition(new THREE.Vector3()).sub(l).normalize();
         p.addScaledVector(side, -p.clone().sub(b.getWorldPosition(new THREE.Vector3())).dot(side));
+      }
+      if (bone.includes('Clavicle')) { // only the reaching arm's shoulder moves, and only a shrug's worth: the net's guess sinks shoulders into the chest
+        if (!a.end.endsWith('_Hand') || !a.end.includes(bone.includes('_L_') ? '_L_' : '_R_')) continue;
+        const was = a.rest.get(bone)?.q; this.aimBoneChildAt(b, p);
+        const ang = was ? was.angleTo(b.quaternion) : 0;
+        if (was && ang > 0.35) { b.quaternion.copy(was.clone().slerp(b.quaternion, 0.35 / ang)); b.updateMatrixWorld(true); }
+        continue;
       }
       this.aimBoneChildAt(b, p);
     }
