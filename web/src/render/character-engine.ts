@@ -7809,6 +7809,7 @@ export class CharacterEngine {
       const R = this.bodyBones.get(c[0])!.getWorldPosition(new THREE.Vector3()), axis = T.clone().sub(R).normalize();
       let pole = mid.sub(R); pole.addScaledVector(axis, -pole.dot(axis));
       if (c[2] === a.end && a.pole0 && a.axis0) pole = a.pole0.clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(a.axis0, axis)); // the dragged limb carries its own bend, as a plain IK drag does
+      else if (a.pins.has(c[2])) { const toe = a.start[`${c[2].includes('_L_') ? 'L' : 'R'}_Toe`], ft = a.start[c[2]]; if (toe && ft) { pole = new THREE.Vector3(toe[0] - ft[0], 0, toe[2] - ft[2]); pole.addScaledVector(axis, -pole.dot(axis)); } } // a standing knee bends over its toes, wherever the hips have shifted
       this.solveIk(c, T, pole.lengthSq() > 1e-10 ? pole.normalize() : this.characterForward(), len[0], len[1]);
       const end = this.bodyBones.get(c[2])!, q = a.endQ.get(c[2]);
       if (a.pins.has(c[2]) && c[2] !== a.end && q && end.parent) { end.quaternion.copy(end.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); end.updateMatrixWorld(true); }
