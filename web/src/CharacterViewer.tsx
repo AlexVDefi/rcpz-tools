@@ -697,8 +697,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const openPanel = (id: PanelId, open = true) => {
     const set: Record<PanelId, (v: boolean) => void> = { equip: setEquipOpen, scene: setSceneOpen, camera: setCamOpen, pose: setEditOpen, physics: setPhysPanelOpen, model: setModelOpen, prop: setInspectorOpen };
     if (open && !floatingRef.current[id]) for (const k of Object.keys(set) as PanelId[]) if (k !== id && !floatingRef.current[k]) set[k](false);
+    if (open) lastSheetTab.current = id;
     set[id](open);
   };
+  const lastSheetTab = useRef<PanelId>('equip');
+  useEffect(() => { if (editState.active && isMobile) openPanel('pose'); }, [editState.active, isMobile]); // a phone has no Pose button: editing brings its tab up
   const [timelineOpen, setTimelineOpen] = useState(false); // the scene timeline outside pose editing (position keys, follow, paths)
   const [seqOpen, setSeqOpen] = useState(false);
   const [seqEntries, setSeqEntriesState] = useState<SeqEntry[]>(() => { try { return JSON.parse(localStorage.getItem(SEQ_STORE) || '[]'); } catch { return []; } });
@@ -943,7 +946,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     eng.onHistory = (u, r) => { setCanUndo(u); setCanRedo(r); setSceneTick((t) => t + 1); }; // every tile/prop commit, undo and redo passes here
     eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) { setDrawerOpen(false); setSceneOpen(false); setEquipOpen(false); } else openPanel('prop'); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
     eng.onActors = (list, id) => { setActors(list); setActiveId(id); };
-    eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length) openPanel('model'); };
+    eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length && !isMobileRef.current) openPanel('model'); }; // a phone's sheet would cover the body the tap was aimed at
     eng.onActorWarn = (m) => setNowPlaying(m);
     eng.onDuplicateActor = (srcId) => { void addSurvivorRef.current?.('duplicate', undefined, srcId); };
     eng.onMarquee = (r) => setMarqueeRect(r); // shift-drag box: draw it over the canvas
@@ -2628,6 +2631,15 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     </div>
   );
 
+  const sheetTabs: { id: PanelId; label: string }[] = [
+    ...(editState.active ? [{ id: 'pose' as const, label: 'Pose' }] : []),
+    { id: 'physics', label: 'Physics' },
+    { id: 'model', label: actors.length > 1 ? `Models ${actors.length}` : 'Model' },
+    { id: 'equip', label: `Equip${equipList.length + bodyEquip.length ? ` ${equipList.length + bodyEquip.length}` : ''}` },
+    { id: 'scene', label: 'Scene' },
+  ];
+  const sheetShown = equipOpen || sceneOpen || (editState.active && editOpen) || physPanelOpen || modelOpen;
+
   return (
     <div ref={containerRef} style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 8 : 0, height: isMobile ? (mobileViewH || '80vh') : proMode ? '100vh' : 'calc(100vh - 128px)', minHeight: isMobile ? 0 : 460 }}>
       {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={applyImport} />}
@@ -2773,7 +2785,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             Exit pro
           </button>
         )}
-        <div style={{ position: 'absolute', left: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'center', maxWidth: isMobile ? 'calc(100% - 185px)' : undefined }}>
+        <div style={{ position: 'absolute', left: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'center', flexWrap: isMobile ? 'wrap' : undefined, maxWidth: isMobile ? 'calc(100% - 140px)' : undefined }}>
           {status && !isMobile && <span style={{ color: 'var(--muted)', background: '#00000099', padding: '4px 8px', borderRadius: 6 }}>{status}</span>}
           <span title={nowPlaying || undefined} style={{ color: 'var(--muted)', background: '#00000099', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11.5 : undefined, maxWidth: isMobile ? '100%' : 340, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nowPlaying || 'pick a clip →'}</span>
           {(() => { void boneTick; return !editState.active && pose.dirty && engineRef.current?.hasCurrentEdits(); })() && (
@@ -2793,6 +2805,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         </div>
         <div ref={toolbarRef} style={{ position: 'absolute', right: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {isMobile && (
+              <button className="secondary" title="Panels" aria-label="Panels" aria-pressed={sheetShown}
+                onClick={() => { if (sheetShown) { for (const t of sheetTabs) openPanel(t.id, false); return; } openPanel(sheetTabs.some((t) => t.id === lastSheetTab.current) ? lastSheetTab.current : sheetTabs[0].id); panelLayout.setSheetOpen(true); }}
+                style={{ width: 36, height: 36, padding: 0, display: 'grid', placeItems: 'center', borderRadius: 6, border: '1px solid var(--line)', background: sheetShown ? 'var(--accent)' : 'var(--panel)', color: sheetShown ? '#fff' : 'var(--text)' }}>
+                <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx={16} cy={7} r={2} /><circle cx={10} cy={17} r={2} /></svg>
+              </button>
+            )}
+            {!isMobile && (<>
             <button className="secondary" title="Equipped items" aria-label="Equipped items" onClick={() => openPanel('equip', !equipOpen)}
               style={{ position: 'relative', borderRadius: 6, padding: isMobile ? 0 : '7px 12px', width: isMobile ? 36 : undefined, height: isMobile ? 36 : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: equipOpen ? 'var(--accent)' : 'var(--panel)', color: equipOpen ? '#fff' : 'var(--text)' }}>
               {isMobile ? (<><ShirtIcon />{(equipList.length + bodyEquip.length) > 0 && <span style={{ position: 'absolute', top: -6, right: -6, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 999, background: 'var(--accent)', color: '#fff', fontSize: 10.5, fontWeight: 700, display: 'grid', placeItems: 'center', border: '1.5px solid #0e0e13' }}>{equipList.length + bodyEquip.length}</span>}</>) : `Equipped${(equipList.length + bodyEquip.length) ? ` (${equipList.length + bodyEquip.length})` : ''}`}
@@ -2801,6 +2821,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               style={{ borderRadius: 6, padding: isMobile ? 0 : '7px 12px', width: isMobile ? 36 : undefined, height: isMobile ? 36 : undefined, display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, fontSize: 13, lineHeight: 1, border: '1px solid var(--line)', background: sceneOpen ? 'var(--accent)' : 'var(--panel)', color: sceneOpen ? '#fff' : 'var(--text)' }}>
               {isMobile ? <SunIcon /> : 'Scene'}
             </button>
+            </>)}
             {!isMobile && (
               <button className="secondary" title="Camera settings" aria-label="Camera settings"
                 onClick={() => openPanel('camera', !camOpen)}
@@ -2860,8 +2881,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             </div>
           )}
         </div>
-        <PanelLayoutContext.Provider value={panelLayout}>
-        {modelOpen && !isMobile && (
+        <PanelLayoutContext.Provider value={{ ...panelLayout, tabs: sheetTabs, show: (id) => openPanel(id)}}>
+        {modelOpen && (
           <ModelPanel engine={engineRef.current} actors={actors} activeId={activeId} selActors={sceneSel.actors} selProps={sceneSel.props}
             boneTick={boneTick} presetNames={Object.keys(presets)}
             onAdd={(kind, name) => { void addSurvivor(kind, name); }} bump={() => setBoneTick((t) => t + 1)} onClose={() => setModelOpen(false)}
@@ -3101,7 +3122,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             </svg>
           );
         })()}
-        {editState.active && (isMobile || editOpen) && (
+        {editState.active && editOpen && (
           <PoseEditorPanel
             pose={pose}
             engine={engineRef.current}
@@ -3114,7 +3135,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             bump={() => setBoneTick((t) => t + 1)}
           />
         )}
-        {physPanelOpen && !isMobile && engineRef.current && (
+        {physPanelOpen && engineRef.current && (
           <PhysicsPanel eng={engineRef.current} editing={editState.active} bump={() => setBoneTick((t) => t + 1)} onClose={() => openPanel('physics', false)} />
         )}
         </PanelLayoutContext.Provider>

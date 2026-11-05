@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
-import { IconBtn, Panel, Section, SliderRow, Switch, ui } from './ui/Panel';
+import { IconBtn, Panel, Section, SliderRow, Switch, ui, useMobileUI } from './ui/Panel';
 
 const AUTO_POSE_KEY = 'pz-auto-pose';
 const autoPoseRemembered = () => { try { return localStorage.getItem(AUTO_POSE_KEY) === '1'; } catch { return false; } };
@@ -24,6 +24,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
   const [helpOpen, setHelpOpen] = useState(false);
+  const mobile = useMobileUI();
   useEffect(() => { if (eng && autoPoseRemembered() && !eng.autoPoseState().on) void eng.setAutoPose(true).then(bump); }, [eng]);
   const { posePresets, setPosesOpen, requestSave, requestSaveAs, commitSave, saveAsMode, setSaveAsMode, saveOpen, setSaveOpen, saveName, setSaveName, dirty } = pose;
   const primary = selectedBones.length ? selectedBones[selectedBones.length - 1] : null;
@@ -65,6 +66,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneSe
           <IconBtn small active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Show prop nodes"><IcoSword /></IconBtn>
           <IconBtn small active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title={eng.propPivotCentreOn() ? 'R turns held item around its center' : 'R turns held item around its prop node'}><IcoPivot /></IconBtn>
           <IconBtn small active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Show finger nodes"><IcoHand /></IconBtn>
+          {mobile && <IconBtn small onClick={() => setHelpOpen(true)} title="Pose editor help"><IcoHelp /></IconBtn>}
         </div>
       )}
       {primary && cur ? (<>

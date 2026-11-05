@@ -159,11 +159,11 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   useLayoutEffect(() => {
     const bar = rootRef.current?.parentElement, host = bar?.offsetParent as HTMLElement | null | undefined;
     if (!bar || !host) return;
-    const measure = () => { const vp = lanesVpRef.current; if (!vp) return; setRoom(Math.round(host.clientHeight * 0.6) - (bar.offsetHeight - vp.offsetHeight)); };
+    const measure = () => { const vp = lanesVpRef.current; if (!vp) return; setRoom(Math.round(host.clientHeight * (!isMobile ? 0.6 : host.clientHeight < 420 ? 0.2 : 0.4)) - (bar.offsetHeight - vp.offsetHeight)); };
     const ro = new ResizeObserver(measure); ro.observe(host); ro.observe(bar); measure();
     return () => ro.disconnect();
-  }, []);
-  const lanesShown = Math.max(60, Math.min(lanesH, room));
+  }, [isMobile]);
+  const lanesShown = isMobile && room < 60 ? 0 : Math.max(60, Math.min(lanesH, room)); // a phone on its side has no room for lanes: the summary row still shows and scrubs the keys
   const syncGutterScroll = useCallback(() => { const vp = lanesVpRef.current, g = gutterVpRef.current; if (vp && g) g.scrollTop = vp.scrollTop; }, []); // labels follow the lanes' vertical scroll
   useEffect(() => { localStorage.setItem('pz-ds-lanes', String(lanesH)); }, [lanesH]);
   useEffect(() => { localStorage.setItem('pz-ds-sections', JSON.stringify(sections)); }, [sections]);
