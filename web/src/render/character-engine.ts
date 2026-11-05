@@ -7694,13 +7694,15 @@ export class CharacterEngine {
     const net = !a.end.endsWith('_Foot') && !this.autoSkip.has('net');
     const pred = net ? predictMasked(model, a.canon, given, a.start) : a.base;
     const v = (p: P3) => new THREE.Vector3(p[0], p[1], p[2]);
-    const goal = (n: string): THREE.Vector3 | null => {
+    const raw = (n: string): THREE.Vector3 | null => {
       if (given[n]) return v(given[n]);
       const s = a.start[n], b = a.base[n], p = [...this.autoSkip].some((k) => k.startsWith('net:') && n.includes(k.slice(4))) ? b : pred[n];
       return s && p && b ? new THREE.Vector3(s[0] + p[0] - b[0], s[1] + p[1] - b[1], s[2] + p[2] - b[2]) : null;
     };
+    const react = net || this.autoSkip.has('react') ? null : this.kickReaction(a, target, given, raw);
+    const goal = react?.goal ?? raw;
     a.goals = Object.fromEntries(model.joints.map((n) => [n, goal(n)]).filter((x): x is [string, THREE.Vector3] => !!x[1]));
-    const shift = new THREE.Vector3();
+    const shift = new THREE.Vector3(0, -(react?.drop ?? 0), 0);
     for (let pass = 0; pass < 5; pass++) {
       for (const [n, r] of a.rest) { const b = this.bodyBones.get(n)!; b.position.copy(r.p); b.quaternion.copy(r.q); }
       this.rigs.bodyRig()?.root.updateMatrixWorld(true);
@@ -7710,6 +7712,41 @@ export class CharacterEngine {
       if (fix.lengthSq() < 1e-10) break;
       shift.add(fix);
     }
+  }
+  /** How a body answers a raised leg: the torso leans against it (back for a front kick, forward for a back kick), the standing
+   *  knee softens, and the arms swing out against the leg. Grows with how high and straight the leg is. */
+  private kickReaction(a: AutoDrag, target: THREE.Vector3, given: Record<string, P3>, raw: (n: string) => THREE.Vector3 | null): { goal: (n: string) => THREE.Vector3 | null; drop: number } | null {
+    if (!a.end.endsWith('_Foot')) return null;
+    const s = a.end.includes('_L_') ? 'L' : 'R', o = s === 'L' ? 'R' : 'L', hip = a.start[`Bip01_${s}_Thigh`], lt = a.start.Bip01_L_Thigh, rt = a.start.Bip01_R_Thigh;
+    const len = a.lens.get(a.end), stand = a.lens.get(`Bip01_${o}_Foot`), pel = raw('Bip01_Pelvis');
+    if (!hip || !lt || !rt || !len || !stand || !pel) return null;
+    const right = new THREE.Vector3(rt[0] - lt[0], 0, rt[2] - lt[2]).normalize(), fwd = new THREE.Vector3(0, 1, 0).cross(right).normalize();
+    const amount = (foot: THREE.Vector3) => {
+      const d = foot.clone().sub(new THREE.Vector3(...hip)), raise = Math.atan2(d.dot(fwd), -d.y);
+      const r = Math.min(1.4, Math.max(0, (Math.abs(raise) - 0.45) / 1.12)), r1 = Math.min(1, r), front = raise > 0; // from about 25 degrees, full with the leg level
+      return { lean: front ? 0.3 * r * (0.4 + 0.6 * Math.min(1, d.length() / (len[0] + len[1]))) : -0.75 * r, r1, contra: (front ? 0.45 : 0.25) * r1, same: (front ? -0.3 : 0.25) * r1 };
+    };
+    // Only the change since the grab: a foot grabbed already raised has its reaction in the pose, and stacking it again would compound.
+    const now = amount(target), was = amount(new THREE.Vector3(...a.start[a.end])), r1 = now.r1 - was.r1, lean = now.lean - was.lean;
+    if (Math.abs(r1) < 1e-4 && Math.abs(lean) < 1e-4) return null;
+    const hips = new THREE.Quaternion().setFromAxisAngle(right, lean);
+    const chest = new THREE.Quaternion().setFromAxisAngle(right, lean * 0.6);
+    const turn = (n: string, p: THREE.Vector3) => /Pelvis|Spine$|Thigh/.test(n) ? p.sub(pel).applyQuaternion(hips).add(pel)
+      : /Spine1|Neck|Head|Clavicle|UpperArm|Forearm|Hand/.test(n) ? p.sub(pel).applyQuaternion(chest).add(pel) : p;
+    const arms = new Map<string, THREE.Vector3>();
+    for (const A of ['L', 'R']) {
+      const up = raw(`Bip01_${A}_UpperArm`), hand = raw(`Bip01_${A}_Hand`); if (!up || !hand) continue;
+      const sh = turn('UpperArm', up), h = turn('Hand', hand).sub(sh), out = right.clone().multiplyScalar(A === 'R' ? 1 : -1), contra = A !== s;
+      const swing = contra ? now.contra - was.contra : now.same - was.same, abduct = (contra ? 0.25 : 0.45) * r1 * (A === 'R' ? -1 : 1);
+      h.applyAxisAngle(right, swing).applyAxisAngle(fwd, abduct).multiplyScalar(1 - 0.1 * r1);
+      arms.set(`Bip01_${A}_Hand`, sh.clone().add(h));
+      const el = raw(`Bip01_${A}_Forearm`);
+      if (el) arms.set(`Bip01_${A}_Forearm`, turn('Forearm', el).add(out.multiplyScalar(0.6).addScaledVector(fwd, -0.8).multiplyScalar(0.1 * a.canon.unit * Math.max(0, r1))));
+    }
+    return {
+      goal: (n) => { if (given[n]) return raw(n); const m = arms.get(n); if (m) return m.clone(); const p = raw(n); return p ? turn(n, p) : null; },
+      drop: 0.03 * (stand[0] + stand[1]) * r1,
+    };
   }
   /** How far the hips should still move: over the planted feet's support, and toward a hand that cannot reach its target. */
   private autoBalanceFix(a: AutoDrag, target: THREE.Vector3): THREE.Vector3 {
