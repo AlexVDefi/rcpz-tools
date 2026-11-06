@@ -1173,6 +1173,16 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     } catch (err) { setNowPlaying(String((err as Error)?.message ?? err)); } finally { setSeqBuilding(false); }
   };
   const saveAndLoad = (name: string, clip: AnimClipItem) => { pose.savePose(name); discardCurrentClip(); void playAnimItem(clip); };
+  /** A new animation is the normal editing flow on a held pose: Idle's first frame, or the frame on screen. */
+  const newAnimation = async (from: 'idle' | 'frame', frames: number, name: string) => {
+    const eng = engineRef.current; if (!eng) return;
+    if (from === 'idle' && idleClip && currentClipId !== idleClip.id) await playClip(idleClip);
+    if (!eng.isEditing() && eng.canEditClip()) { eng.enterEditMode(); openPanel('pose'); }
+    if (!eng.startFromPose(from === 'idle' ? null : eng.currentTick(), frames)) { setStatus('Open an editable animation first'); return; }
+    pose.resetSession();
+    pose.savePose(name, true);
+    setBoneTick((t) => t + 1);
+  };
   const resetToIdle = (saveName?: string) => {
     if (!idleClip) return;
     if (saveName) pose.savePose(saveName);
@@ -3132,6 +3142,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             boneTick={boneTick}
             onBrowseAnims={() => setAnimBrowser(true)}
             onExport={() => setExportOpen(true)}
+            idleName={idleClip?.name ?? null}
+            onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }}
             bump={() => setBoneTick((t) => t + 1)}
           />
         )}

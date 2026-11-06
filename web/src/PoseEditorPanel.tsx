@@ -16,10 +16,13 @@ type PoseEditorPanelProps = {
   boneTick: number;         // re-read engine values after each edit
   onBrowseAnims: () => void; // open the animations browser (bulk node-edit paste)
   onExport: () => void;      // open the save & bulk-export modal
+  onNewAnimation: (from: 'idle' | 'frame', frames: number, name: string) => void;
+  idleName: string | null;
   bump: () => void;
 };
 
-export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, bump }: PoseEditorPanelProps) {
+export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, onNewAnimation, idleName, bump }: PoseEditorPanelProps) {
+  const [newOpen, setNewOpen] = useState(false);
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
   const [helpOpen, setHelpOpen] = useState(false);
@@ -56,6 +59,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
       <button className="secondary" onClick={requestSaveAs} disabled={!eng?.canEditClip()} title="Save as a new animation (Ctrl+Shift+S)" style={small(!!eng?.canEditClip())}>Save as…</button>
       <span style={{ flex: 1 }} />
       <Menu label="More" items={[
+        { label: 'New animation…', onClick: () => setNewOpen(true) },
         { label: 'Export animations…', onClick: onExport },
         { label: 'Browse animations…', onClick: onBrowseAnims, badge: editedClips.length > 1 ? `${editedClips.length} edited` : undefined },
         { label: 'Saved poses…', onClick: () => setPosesOpen(true), badge: presetCount ? String(presetCount) : undefined },
@@ -147,6 +151,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
         </ModalShell>
       )}
       {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
+      {newOpen && eng && <NewAnimationModal clip={editState.clip} frame={eng.frameOfTick(eng.currentTick())} idleName={idleName} unsaved={dirty && savable} onClose={() => setNewOpen(false)} onCreate={(from, frames, name) => { setNewOpen(false); onNewAnimation(from, frames, name); }} />}
     </Panel>
   );
 }
@@ -379,6 +384,45 @@ function GripScrub({ label, title, disabled, onStep, onDrag, onBatch }: { label:
       </span>
       {arrow(1, '›')}
     </div>
+  );
+}
+
+/** Starts a new animation in the normal editing flow: a held pose to build on, a length, and a name to save it under. */
+function NewAnimationModal({ clip, frame, idleName, unsaved, onClose, onCreate }: { clip: string | null; frame: number; idleName: string | null; unsaved: boolean; onClose: () => void; onCreate: (from: 'idle' | 'frame', frames: number, name: string) => void }) {
+  const [from, setFrom] = useState<'idle' | 'frame'>(idleName ? 'idle' : 'frame');
+  const [frames, setFrames] = useState(30);
+  const [name, setName] = useState('New_Animation');
+  const ok = name.trim().length > 0 && frames >= 2;
+  const label: CSSProperties = { fontSize: 11.5, color: 'var(--muted)', margin: '12px 0 6px' };
+  return (
+    <ModalShell title="New animation" onClose={onClose}>
+      <div style={{ ...ui.note, fontSize: 12 }}>Starts from a held pose. Only your keys move the body, then save and export it like any edited animation.</div>
+      <div style={label}>Start from</div>
+      <Segmented value={from} onChange={setFrom} options={[
+        { id: 'idle', label: idleName ? `Idle (${idleName})` : 'Idle', disabled: !idleName, title: idleName ? undefined : 'No idle animation found' },
+        { id: 'frame', label: `${clip ?? 'This clip'}, frame ${frame}` },
+      ]} />
+      <div style={{ display: 'flex', gap: 14 }}>
+        <div style={{ flex: '0 0 120px' }}>
+          <div style={label}>Length</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input type="number" min={2} max={600} value={frames} onChange={(e) => setFrames(Math.max(2, Math.min(600, Math.round(Number(e.target.value) || 2))))} style={{ ...ui.field, width: 64, fontSize: 13, padding: '6px 8px' }} />
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>frames</span>
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>{(frames / 30).toFixed(1)} s at 30 fps</div>
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={label}>Name</div>
+          <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && ok) onCreate(from, frames, name.trim()); }}
+            style={{ ...ui.field, width: '100%', boxSizing: 'border-box', fontSize: 13, padding: '6px 8px' }} />
+        </div>
+      </div>
+      {unsaved && <div style={{ fontSize: 11.5, color: 'var(--warn)', marginTop: 12, lineHeight: 1.5 }}>{clip} has unsaved edits. Starting over clears them, so save first if you want to keep them.</div>}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+        <button className="secondary" onClick={onClose} style={{ ...ui.btn(true), flex: 'none', padding: '8px 14px' }}>Cancel</button>
+        <button disabled={!ok} onClick={() => onCreate(from, frames, name.trim())} style={{ ...ui.btn(ok, true), flex: 'none', padding: '8px 18px' }}>Create</button>
+      </div>
+    </ModalShell>
   );
 }
 

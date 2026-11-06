@@ -4741,9 +4741,10 @@ export class CharacterEngine {
   /** On a bone's first edit, drop rest-pose (identity) keys at the clip's first + last frame (unless the
    *  edit already occupies that frame), so the edit reads as a localized bump between held ends. */
   private addEndpointAnchors(name: string, auto = false) {
-    if (!this.autoEndpoints) return;
     const [lo, hi] = this.clipTickRange(); if (hi <= lo) return;
     const has = (t: number) => (this.boneKeys.get(name) ?? []).some((k) => k.tick === t);
+    if (this.freezeAt != null && this.freezeAt <= lo) { if (!has(lo)) this.setKey(name, lo, new THREE.Quaternion(), new THREE.Vector3(), true, auto); return; } // a clip built on a held pose keeps that pose on frame one, and nothing pulls it back at the end
+    if (!this.autoEndpoints) return;
     if (!has(lo)) this.setKey(name, lo, new THREE.Quaternion(), new THREE.Vector3(), true, auto);
     if (!has(hi)) this.setKey(name, hi, new THREE.Quaternion(), new THREE.Vector3(), true, auto);
   }
@@ -4755,6 +4756,29 @@ export class CharacterEngine {
   }
   autoEndpointsOn(): boolean { return this.autoEndpoints; }
   setAutoEndpoints(on: boolean) { this.autoEndpoints = on; }
+  /** Start a new animation on the open clip: its pose at `fromTick` becomes frame one and holds for `frames` frames, so only your keys move it. */
+  startFromPose(fromTick: number | null, frames: number): boolean {
+    if (!this.editMode || !this.editText || !this.currentClip) return false;
+    const grid = this.clipFramesUnfiltered(); if (grid.length < 2) return false;
+    const names = [...this.bodyBones.keys()].filter((n) => !this.isPropBone(n)), pose = new Map<string, { q: THREE.Quaternion; p: THREE.Vector3 }>();
+    this.atClipFrames([fromTick == null ? this.origTickRange()[0] : this.snapTick(fromTick)], () => { for (const n of names) { const b = this.bodyBones.get(n)!; pose.set(n, { q: b.quaternion.clone(), p: b.position.clone() }); } });
+    this.forgetClipEdits(this.currentClip);
+    const [lo] = this.origTickRange(), step = Math.round((grid[grid.length - 1] - grid[0]) / (grid.length - 1));
+    this.autoEndpoints = false; // a held base needs no anchors at the ends: they would pin each bone back to frame one
+    this.setClipEnd(lo + step * Math.max(1, frames - 1));
+    this.setFreezeAt(lo);
+    this.atClipFrames([lo], (t) => {
+      for (const [n, s] of pose) {
+        const base = this.boneBase.get(n); if (!base) continue;
+        const rot = base.quat.clone().invert().multiply(s.q), pos = s.p.clone().sub(base.pos);
+        if (Math.abs(rot.w) < 0.999999 || pos.lengthSq() > 1e-10) this.setKey(n, t, rot, pos, true);
+      }
+    });
+    this.seekTick(lo);
+    this.applyBoneOverrides();
+    this.onBoneEdit?.();
+    return true;
+  }
   /** A bone's key list with any pending live edit folded in as a key at the current tick (for baking). */
   private effectiveKeyList(name: string, tick: number): BoneKey[] {
     const base = this.boneKeys.get(name) ?? [], pend = this.liveEdits.get(name);
