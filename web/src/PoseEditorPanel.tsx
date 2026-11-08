@@ -493,6 +493,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         {row('Copy / Paste keyframes', `${bindLabel(k.copyKeys)} / ${bindLabel(k.pasteKeys)}`)}
         {row('Delete selection', bindLabel(k.delete))}
         {row('Deselect / cancel', bindLabel(k.deselect))}
+        {row('Select all nodes (over the view) or keys (over the timeline)', `${bindLabel(k.selectAll)} / ${bindLabel(k.deselectAll)} to clear`)}
         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Change hotkeys, colors and camera controls in Settings.</div>
       </div>
     </ModalShell>

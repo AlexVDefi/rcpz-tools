@@ -3,6 +3,7 @@ import type { CharacterEngine, LaneKind, SceneKeyRef, PhysicsSummary } from './r
 import { KIND_TONE } from './render/physics-overlay';
 import type { Interp } from './anim-edit/fcurve';
 import { GraphEditor } from './GraphEditor';
+import { getSettings, matchBind } from './settings';
 
 export const keyId = (b: string, t: number) => b + '@' + t; // dopesheet keyframe selection id
 export const parseKeySel = (s: Set<string>) => [...s].map((id) => { const i = id.lastIndexOf('@'); return { bone: id.slice(0, i), tick: +id.slice(i + 1) }; });
@@ -175,6 +176,20 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [mode, toggleMode]);
+  const allKeyIdsRef = useRef<() => string[]>(() => []);
+  useEffect(() => { // A over the sheet selects every visible key, Alt+A clears; over the 3D view the viewer selects nodes instead
+    if (mode !== 'dope') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!hoverRef.current) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const k = getSettings().keys;
+      if (matchBind(e, k.selectAll)) { e.preventDefault(); e.stopImmediatePropagation(); setKeySel(new Set(allKeyIdsRef.current())); }
+      else if (matchBind(e, k.deselectAll)) { e.preventDefault(); e.stopImmediatePropagation(); setKeySel(new Set()); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [mode, setKeySel]);
   useLayoutEffect(() => { syncGutterScroll(); }, [lanesH, syncGutterScroll]);
   const updateThumb = useCallback(() => { // size + place the custom thumb from the scroll state; hidden when nothing overflows
     const sc = scrollRef.current, th = thumbRef.current; if (!sc || !th) return;
@@ -257,6 +272,12 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const summaryTicks = [...new Set(tl.tracks.flatMap((t) => t.keys))].sort((a, b) => a - b);
   const gutterW = isMobile ? 0 : 66;
   const frameIds = (tick: number) => tl.tracks.filter((t) => t.keys.includes(tick) || t.autoKeys.includes(tick)).map((t) => kid(t.bone, tick));
+  allKeyIdsRef.current = () => {
+    const ids = summaryTicks.flatMap(frameIds);
+    for (const t of tracks) for (const tick of t.keys) ids.push(kid(t.bone, tick));
+    if (!sections.scene) for (const L of sceneLanes) for (const k of L.keys) ids.push(sceneKeyId(L.kind, L.id, k.frame));
+    return ids;
+  };
   const SUMMARY = 'sum'; // sentinel keyDrag.bone for a whole-frame (summary) drag
   const fullW = Math.max(innerW, viewW);
   const lastX = xOfF(SF);                           // the scene end; everything to its right is greyed

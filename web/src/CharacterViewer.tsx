@@ -874,6 +874,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       if (hasSel && matchBind(e, kbd.duplicate)) { e.preventDefault(); eng.duplicateSelectedProp(); return; } // duplicate selected prop
       if (editing && matchBind(e, kbd.copyKeys) && keySelRef.current.size) { e.preventDefault(); eng.copyKeys(splitKeySel(keySelRef.current).bones); return; } // copy selected bone keyframes
       if (editing && matchBind(e, kbd.pasteKeys) && eng.keyClipboardSize()) { e.preventDefault(); const p = eng.pasteKeysAt(eng.currentTick()); setKeySel(new Set(p.map((m) => keyId(m.bone, m.tick)))); setBoneTick((t) => t + 1); return; } // paste at playhead
+      if (editing && eng.pointerOverCanvas() && !eng.boneModalActive()) { // over the 3D view A takes every pose node; over the timeline the dopesheet takes it first
+        if (matchBind(e, kbd.selectAll)) { e.preventDefault(); eng.selectAllHandles(); return; }
+        if (matchBind(e, kbd.deselectAll)) { e.preventDefault(); eng.selectBones([]); return; }
+      }
       if (matchBind(e, kbd.undo)) { e.preventDefault(); eng.undo(); return; }
       if (matchBind(e, kbd.redo) || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'z')) { e.preventDefault(); eng.redo(); return; } // Ctrl+Shift+Z stays a redo alias
       if (e.ctrlKey || e.metaKey) return; // an unbound command combo: don't let it fall through to the single-key shortcuts below

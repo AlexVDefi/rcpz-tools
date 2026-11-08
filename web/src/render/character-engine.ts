@@ -1839,6 +1839,7 @@ export class CharacterEngine {
   private shiftAnchor: { gx: number; gy: number } | null = null; // hold shift mid-stroke: lock to one grid axis from here
   private lastHover: { clientX: number; clientY: number } | null = null; // last mouse position, to refresh the ghost on a brush change
   private hovering = false;                  // mouse is over the canvas (so a keyboard brush change can re-show the ghost)
+  private overCanvas = false;
   private rectAnchor: { gx: number; gy: number } | null = null; // shift+left / rect mode: first corner of a fill rectangle
   private rectPreview: THREE.Mesh | null = null; // translucent highlight of the rectangle being dragged
   private static readonly RECT_MAX = 64;     // clamp a fill rectangle so a huge drag can't spawn 1000s of meshes
@@ -2091,7 +2092,8 @@ export class CharacterEngine {
       this.moveGhost(e, lift(e), e.shiftKey);
       if (this.painting && (e.pointerType === 'touch' ? this.activePointers.size === 1 : (e.buttons & 1))) actAt(e);
     });
-    canvas.addEventListener('pointerleave', () => { this.hovering = false; if (this.ghost) this.ghost.visible = false; this.clearEraseHighlight(); this.eraseHover = null; });
+    canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') this.overCanvas = true; });
+    canvas.addEventListener('pointerleave', () => { this.overCanvas = false; this.hovering = false; if (this.ghost) this.ghost.visible = false; this.clearEraseHighlight(); this.eraseHover = null; });
     canvas.addEventListener('pointercancel', (e) => { if (this.propPointers.delete(e.pointerId) && this.touchGesture && this.propPointers.size < 2) this.endTouchGesture(); }); // a cancelled finger commits/ends the gesture cleanly
 
     canvas.addEventListener('pointerup', (e) => {
@@ -7506,6 +7508,8 @@ export class CharacterEngine {
   dressWornNow(): boolean { return this.dressWorn; }
   selectBones(names: string[]) { this.selectedBones = names; this.updateBoneHighlight(); this.onBoneSelect?.(names); }
   selectBone(name: string | null) { this.selectBones(name ? [name] : []); }
+  selectAllHandles() { const g = this.boneOverlay; if (g) this.selectBones([...new Set(g.children.map((m) => m.userData.bone as string).filter(Boolean))]); }
+  pointerOverCanvas(): boolean { return this.overCanvas; }
   toggleBone(name: string) { this.selectBones(this.selectedBones.includes(name) ? this.selectedBones.filter((n) => n !== name) : [...this.selectedBones, name]); }
   private firstBoneChild(bone: THREE.Object3D): THREE.Bone | null { return (bone.children.find((c) => (c as THREE.Bone).isBone) as THREE.Bone) ?? null; }
 
