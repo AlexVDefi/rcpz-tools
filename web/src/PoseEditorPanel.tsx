@@ -2,7 +2,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
-import { Chip, IconBtn, Menu, Panel, Section, Segmented, SliderRow, Switch, ui, useMobileUI } from './ui/Panel';
+import { IconBtn, IconMenu, IconSegmented, Panel, ScrubField, Section, Segmented, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
+import { IcoAutoPose, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoPlay, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSnow, IcoSpread, IcoTarget, IcoTrash, IcoTree, IcoX } from './ui/icons';
 
 const AUTO_POSE_KEY = 'pz-auto-pose';
 const autoPoseRemembered = () => { try { return localStorage.getItem(AUTO_POSE_KEY) === '1'; } catch { return false; } };
@@ -26,6 +27,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
   const [helpOpen, setHelpOpen] = useState(false);
+  const [tuneOpen, toggleTune] = useSection('pose-transform', false);
   const mobile = useMobileUI();
   useEffect(() => { if (eng && autoPoseRemembered() && !eng.autoPoseState().on) void eng.setAutoPose(true).then(bump); }, [eng]);
   const { posePresets, setPosesOpen, requestSave, requestSaveAs, commitSave, saveAsMode, setSaveAsMode, saveOpen, setSaveOpen, saveName, setSaveName, dirty } = pose;
@@ -40,103 +42,111 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   const xfer = eng?.nodeXferInfo() ?? null;        // what the cross-clip node clipboard holds
   const setRot = (i: number, v: number) => { if (!primary || !cur) return; const eu = [...cur.euler] as [number, number, number]; eu[i] = v; eng!.setBoneEdit(primary, eu, cur.pos); bump(); };
   const setPos = (i: number, v: number) => { if (!primary || !cur) return; const p = [...cur.pos] as [number, number, number]; p[i] = v; eng!.setBoneEdit(primary, cur.euler, p); bump(); };
-  const axis = ['X', 'Y', 'Z'];
   const auto = eng?.autoPoseState() ?? { on: false, ready: false, missing: true };
   const presetCount = Object.keys(posePresets).length;
   const [confirmReset, setConfirmReset] = useState(false);
   useEffect(() => { if (!confirmReset) return; const t = setTimeout(() => setConfirmReset(false), 4000); return () => clearTimeout(t); }, [confirmReset]);
   const other = primary ? mirrorOf(primary) : null;
   const keyed = !!eng && eng.hasBoneKeys(selectedBones), canMirror = !!other && keyed;
-  const fieldH = mobile ? 40 : 28;
-  const small = (on = true, primaryBtn = false): CSSProperties => ({ ...ui.btn(on, primaryBtn), flex: 'none', height: fieldH, padding: '0 10px', whiteSpace: 'nowrap' });
-  const rowLabel: CSSProperties = { fontSize: 11.5, color: 'var(--muted)' };
   const roles = getSettings().nodes.colors;
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const k = getSettings().keys;
+  const sub = (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{editState.clip}</span>
+      {edited.size > 0 && <span title={`${plural(edited.size, 'bone')} edited`} style={{ flex: 'none', fontSize: 10, fontWeight: 700, color: 'var(--sel)', padding: '1px 6px', borderRadius: 999, background: 'rgba(255,210,63,.12)' }}>{edited.size}</span>}
+    </span>
+  );
   const footer = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <button className="secondary" onClick={requestSave} disabled={!savable} title="Save pose (Ctrl+S)" style={{ ...small(savable, savable && dirty), position: 'relative' }}>
-        Save{dirty && savable && <span style={{ position: 'absolute', top: -3, right: -3, width: 8, height: 8, borderRadius: 999, background: 'var(--sel)', border: '1.5px solid var(--well)' }} />}
-      </button>
-      <button className="secondary" onClick={requestSaveAs} disabled={!eng?.canEditClip()} title="Save as a new animation (Ctrl+Shift+S)" style={small(!!eng?.canEditClip())}>Save as…</button>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+      <Tool primary disabled={!savable} onClick={requestSave} title={`Save (${bindLabel(k.savePose)})`}>
+        <IcoSave size={14} />Save{dirty && savable && <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--sel)', marginLeft: 1 }} />}
+      </Tool>
+      <Tool disabled={!eng?.canEditClip()} onClick={requestSaveAs} title={`Save as a new animation (${bindLabel(k.saveAs)})`}><IcoSaveAs /></Tool>
       <span style={{ flex: 1 }} />
-      <Menu label="More" items={[
-        { label: 'New animation…', onClick: () => setNewOpen(true) },
-        { label: 'Export animations…', onClick: onExport },
-        { label: 'Browse animations…', onClick: onBrowseAnims, badge: editedClips.length > 1 ? `${editedClips.length} edited` : undefined },
-        { label: 'Saved poses…', onClick: () => setPosesOpen(true), badge: presetCount ? String(presetCount) : undefined },
+      <Tool onClick={() => setNewOpen(true)} title="New animation"><IcoNewAnim /></Tool>
+      <Tool onClick={onExport} title="Export animations"><IcoExport /></Tool>
+      <Tool danger={confirmReset} disabled={!edited.size} title={confirmReset ? `Click again to reset ${plural(edited.size, 'bone')}` : 'Reset all edits'}
+        onClick={() => { if (!confirmReset) { setConfirmReset(true); return; } setConfirmReset(false); eng?.clearBoneEdits(); bump(); }}><IcoTrash /></Tool>
+      <IconMenu icon={<IcoMore />} title="More" items={[
+        { label: 'Copy edits to other animations', icon: <IcoSpread size={14} />, disabled: !copyable, onClick: () => { eng?.copyNodeEdits(); bump(); onBrowseAnims(); } },
+        { label: 'Browse animations', icon: <IcoLibrary size={14} />, onClick: onBrowseAnims, badge: editedClips.length > 1 ? `${editedClips.length} edited` : undefined },
+        { label: 'Saved poses', icon: <IcoBookmark size={14} />, onClick: () => setPosesOpen(true), badge: presetCount ? String(presetCount) : undefined },
       ]} />
     </div>
   );
   return (
-    <Panel id="pose" title="Pose" sub={editState.clip} width={320} onClose={() => eng?.exitEditMode()} footer={footer}
+    <Panel id="pose" title="Pose" sub={sub} width={312} onClose={() => eng?.exitEditMode()} footer={footer}
       actions={<IconBtn small onClick={() => setHelpOpen(true)} title="Pose editor help"><IcoHelp /></IconBtn>}>
       {eng && (
-        <div style={{ display: 'grid', gridTemplateColumns: '62px 1fr', alignItems: 'center', columnGap: 8, rowGap: 8, marginBottom: 14 }}>
-          <span style={rowLabel}>Dragging</span>
-          <Segmented value={auto.on ? 'auto' : 'limb'} onChange={(v) => { const on = v === 'auto'; rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }}
-            options={[{ id: 'auto', label: 'Auto pose', disabled: auto.missing, title: auto.missing ? 'Not trained on this machine: run tools/autopose/train_pairs.py' : undefined }, { id: 'limb', label: 'One limb' }]} />
-          <span />
-          <span style={{ ...ui.note, marginTop: -3 }}>{auto.missing ? 'Auto pose is not set up on this machine.' : auto.on ? (auto.ready ? 'The body follows the hand or foot you drag.' : 'Loading…') : 'Only the limb you drag moves.'}</span>
-          <span style={rowLabel}>Show</span>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <Chip on={eng.propNodesOn()} onChange={(v) => { eng.setPropNodes(v); bump(); }} label="Item nodes" title="Nodes on held items" />
-            <Chip on={eng.fingerNodesOn()} onChange={(v) => { eng.setFingerNodes(v); bump(); }} label="Fingers" title="A node on each finger" />
-            {eng.propNodesOn() && <Chip on={eng.propPivotCentreOn()} onChange={(v) => { eng.setPropPivotCentre(v); bump(); }} label="Turn items on centre" title="R turns a held item around its centre, not its handle" />}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
+          <IconSegmented value={auto.on ? 'auto' : 'limb'} onChange={(v) => { const on = v === 'auto'; rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }} options={[
+            { id: 'auto', icon: <IcoAutoPose size={14} />, label: 'Auto', disabled: auto.missing, title: auto.missing ? 'Auto pose is not trained on this machine' : auto.ready || !auto.on ? 'Auto pose: the body follows the hand or foot you drag' : 'Auto pose (loading)' },
+            { id: 'limb', icon: <IcoLimb size={14} />, label: 'Limb', title: 'One limb: only the limb you drag moves' },
+          ]} />
+          <span style={{ flex: 1 }} />
+          <ToolGroup>
+            <Tool active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Nodes on held items"><IcoItemNodes /></Tool>
+            {eng.propNodesOn() && <Tool active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title="Turn held items around their centre"><IcoPivot /></Tool>}
+            <Tool active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Finger nodes"><IcoFingers /></Tool>
+          </ToolGroup>
+        </div>
+      )}
+      {primary && cur && eng ? (<>
+        <div style={{ borderRadius: 11, background: 'rgba(255,255,255,.03)', border: '1px solid var(--line)', overflow: 'hidden' }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, padding: '9px 11px 7px' }}>
+            <span style={{ width: 7, height: 7, borderRadius: 999, flex: 'none', background: edited.has(primary) ? 'var(--sel)' : 'transparent', border: edited.has(primary) ? 'none' : '1px solid var(--muted)' }} title={edited.has(primary) ? 'Edited' : 'Not edited'} />
+            {selectedBones.length > 1 && <span title={selectedBones.map(boneLabel).join(', ')} style={{ flex: 'none', fontSize: mobile ? 15 : 13.5, fontWeight: 600, color: 'var(--text)' }}>{selectedBones.length} nodes</span>}
+            <span style={{ flex: '0 1 auto', minWidth: 0, fontSize: selectedBones.length > 1 ? 12 : mobile ? 15 : 13.5, fontWeight: selectedBones.length > 1 ? 500 : 600, color: selectedBones.length > 1 ? 'var(--muted)' : 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{boneLabel(primary)}</span>
+            <span style={{ flex: 'none', color: 'var(--muted)', display: 'grid' }}><IcoChevron size={12} /></span>
+            <span style={{ flex: 1 }} />
+            <select value={primary} onChange={(e) => { if (e.target.value) { eng.selectBone(e.target.value); bump(); } }} aria-label="Selected bone" title="Switch bone"
+              style={{ position: 'absolute', inset: 0, width: '100%', opacity: 0, cursor: 'pointer' }}>
+              {[...editState.bones, ...selectedBones.filter((b) => !editState.bones.includes(b))].map((b) => <option key={b} value={b}>{boneLabel(b)}{[edited.has(b) && 'edited', eng.boneFreezeTick(b) != null && 'held'].filter(Boolean).map((t) => `  · ${t}`).join('')}</option>)}
+            </select>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 6px' }}>
+            <Tool disabled={!edited.has(primary)} onClick={() => { eng.resetBones(selectedBones.length ? selectedBones : [primary]); bump(); }} title="Reset to the animation's own pose"><IcoReset /></Tool>
+            <Tool disabled={!canMirror} onClick={() => { eng.copyBones(); eng.pasteMirror(); bump(); }} title={canMirror ? `Mirror onto the ${boneLabel(other!).toLowerCase()}` : other ? 'Mirror (pose this bone first)' : 'Mirror (no matching bone)'}><IcoMirror /></Tool>
+            <Tool disabled={!keyed} onClick={() => { eng.copyBones(); bump(); }} title={keyed ? 'Copy keys' : 'Copy keys (pose this bone first)'}><IcoCopy /></Tool>
+            <Tool disabled={!clip} onClick={() => { eng.pasteBones(); bump(); }} title={clip ? `Paste ${plural(clip, 'copied bone')}` : 'Paste (copy a bone first)'}><IcoPaste /></Tool>
+            <HoldTool eng={eng} nodes={selectedBones} bump={bump} />
+            <span style={{ flex: 1 }} />
+            <Tool active={tuneOpen} onClick={toggleTune} title="Exact rotation and offset"><IcoSliders /></Tool>
+          </div>
+          <HoldDetail eng={eng} nodes={selectedBones} bump={bump} />
+          {tuneOpen && (
+            <div style={{ display: 'grid', gridTemplateColumns: '18px repeat(3, 1fr)', alignItems: 'center', gap: 5, padding: '8px 10px 10px', borderTop: '1px solid var(--line)' }}>
+              <span title="Rotation (degrees)" style={{ color: 'var(--muted)', display: 'grid' }}><IcoReset size={13} /></span>
+              {[0, 1, 2].map((i) => <ScrubField key={`r${i}`} axis={'XYZ'[i]} value={cur.euler[i]} step={0.5} unit="°" min={-180} max={180} onChange={(v) => setRot(i, v)} />)}
+              <span title="Offset (metres)" style={{ color: 'var(--muted)', display: 'grid' }}><IcoMove size={13} /></span>
+              {[0, 1, 2].map((i) => <ScrubField key={`p${i}`} axis={'XYZ'[i]} value={cur.pos[i]} step={0.002} digits={3} min={-0.5} max={0.5} onChange={(v) => setPos(i, v)} />)}
+            </div>
+          )}
+        </div>
+        {eng.followPropFor(primary) && <FollowSection eng={eng} prop={eng.followPropFor(primary)!} bump={bump} />}
+        {eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} bump={bump} />}
+        {eng.contactFor(primary) && eng.pairPartnerName() && <ContactSection eng={eng} name={eng.contactFor(primary)!} partner={eng.pairPartnerName()!} bump={bump} />}
+      </>) : eng && (
+        <div style={{ padding: '16px 10px 14px', borderRadius: 10, border: '1px dashed var(--line)', textAlign: 'center' }}>
+          <div style={{ display: 'inline-grid', placeItems: 'center', width: 34, height: 34, borderRadius: 999, background: 'rgba(91,140,255,.12)', color: '#a9c1ff', marginBottom: 8 }}><IcoTarget size={16} /></div>
+          <div style={{ fontSize: 12.5, color: 'var(--text)', fontWeight: 600 }}>Pick a node on the body</div>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>Drag it to pose, or press {bindLabel(k.selectAll)} for all</div>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 12 }}>
+            {([['ik', 'Reach'], ['pole', 'Bend'], ['aim', 'Aim'], ['move', 'Hips']] as const).map(([r, l]) => (
+              <span key={r} title={{ ik: 'Hands and feet', pole: 'Elbows and knees', aim: 'Spine, shoulders, head', move: 'Hips: the whole body' }[r]} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--muted)' }}>
+                <span style={{ width: 7, height: 7, borderRadius: 999, background: roles[r] }} />{l}
+              </span>
+            ))}
           </div>
         </div>
       )}
-      <Zone label="Selected" right={selectedBones.length > 1 ? <span style={rowLabel}>{selectedBones.length} bones</span> : undefined}>
-        <select value={primary ?? ''} onChange={(e) => { if (e.target.value) { eng?.selectBone(e.target.value); bump(); } }} aria-label="Selected bone"
-          style={{ ...ui.field, width: '100%', height: fieldH, fontSize: mobile ? 14 : 12.5, marginBottom: 8 }}>
-          {!primary && <option value="">Nothing selected</option>}
-          {[...editState.bones, ...selectedBones.filter((b) => !editState.bones.includes(b))].map((b) => <option key={b} value={b}>{boneLabel(b)}{[edited.has(b) && 'edited', eng?.boneFreezeTick(b) != null && 'held'].filter(Boolean).map((t) => `  · ${t}`).join('')}</option>)}
-        </select>
-        {primary && cur && eng ? (<>
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-            <button className="secondary" onClick={() => { eng.resetBones(selectedBones.length ? selectedBones : [primary]); bump(); }} title="Back to the animation's own pose" style={small(edited.has(primary))}>Reset</button>
-            <button className="secondary" disabled={!canMirror} onClick={() => { eng.copyBones(); eng.pasteMirror(); bump(); }} title={canMirror ? `Copy this onto the ${boneLabel(other!).toLowerCase()}, mirrored` : other ? 'Pose this bone first' : 'No matching bone on the other side'} style={small(canMirror)}>
-              {other ? `Mirror to ${other.includes('_L_') ? 'left' : 'right'}` : 'Mirror'}
-            </button>
-            <button className="secondary" disabled={!keyed} onClick={() => { eng.copyBones(); bump(); }} title={keyed ? "Copy this bone's keys" : 'Pose this bone first'} style={small(keyed)}>Copy</button>
-            <button className="secondary" disabled={!clip} onClick={() => { eng.pasteBones(); bump(); }} title={clip ? `Paste ${clip} copied bone${clip === 1 ? '' : 's'}` : 'Copy a bone first'} style={small(!!clip)}>Paste</button>
-          </div>
-          <HoldRow eng={eng} nodes={selectedBones} bump={bump} />
-          {eng.followPropFor(primary) && <FollowSection eng={eng} prop={eng.followPropFor(primary)!} bump={bump} />}
-          {eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} bump={bump} />}
-          {eng.contactFor(primary) && eng.pairPartnerName() && <ContactSection eng={eng} name={eng.contactFor(primary)!} partner={eng.pairPartnerName()!} bump={bump} />}
-          <Section id="pose-finetune" label="Fine-tune" defaultOpen={false}>
-            <div style={{ ...rowLabel, margin: '0 0 2px' }}>Rotation (degrees)</div>
-            {[0, 1, 2].map((i) => <SliderRow key={`r${i}`} label={axis[i]} value={cur.euler[i]} min={-180} max={180} step={1} onChange={(v) => setRot(i, v)} />)}
-            <div style={{ ...rowLabel, margin: '8px 0 2px' }}>Offset (metres)</div>
-            {[0, 1, 2].map((i) => <SliderRow key={`p${i}`} label={axis[i]} value={cur.pos[i]} min={-0.5} max={0.5} step={0.005} digits={3} onChange={(v) => setPos(i, v)} />)}
-          </Section>
-        </>) : (
-          <div style={{ ...ui.note, marginBottom: 4 }}>
-            Drag a node on the body to pose it, or click one to edit it here.
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px 10px', marginTop: 9 }}>
-              {([['ik', 'Hands, feet'], ['pole', 'Elbows, knees'], ['aim', 'Spine, shoulders, head'], ['move', 'Hips']] as const).map(([r, l]) => (
-                <span key={r} style={{ display: 'flex', alignItems: 'center', gap: 7 }}><span style={{ width: 9, height: 9, borderRadius: 999, background: roles[r] }} />{l}</span>
-              ))}
-            </div>
-          </div>
-        )}
-      </Zone>
-      {eng && (
-        <Zone label="This animation" right={<span style={rowLabel}>{edited.size ? `${edited.size} bone${edited.size === 1 ? '' : 's'} edited` : 'no edits yet'}</span>}>
-          <button className="secondary" disabled={!copyable} onClick={() => { eng.copyNodeEdits(); bump(); onBrowseAnims(); }} title={copyable ? 'Pick the animations to paste these edits onto' : 'No edits to copy'}
-            style={{ ...small(!!copyable), width: '100%' }}>Copy edits to other animations…</button>
-          {xfer && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 11, color: 'var(--muted)' }}>
-              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${xfer.nodes.map((n) => n.label).join(', ')} from ${xfer.clip}`}>
-                Ready to paste: <span style={{ color: 'var(--text)' }}>{xfer.nodes.map((n) => n.label).join(', ')}</span>
-              </span>
-              <IconBtn small onClick={() => { eng.clearNodeXfer(); bump(); }} title="Forget the copied edits"><IcoX /></IconBtn>
-            </div>
-          )}
-          <button className="secondary" disabled={!edited.size} onClick={() => { if (!confirmReset) { setConfirmReset(true); return; } setConfirmReset(false); eng.clearBoneEdits(); bump(); }}
-            style={{ ...small(edited.size > 0), width: '100%', marginTop: 6, ...(confirmReset ? { border: '1px solid var(--danger)', color: 'var(--danger)' } : null) }}>
-            {confirmReset ? `Click again to reset ${edited.size} bone${edited.size === 1 ? '' : 's'}` : 'Reset all edits…'}
-          </button>
-        </Zone>
+      {xfer && eng && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '6px 6px 6px 10px', borderRadius: 9, background: 'rgba(91,140,255,.1)', border: '1px solid rgba(91,140,255,.28)', fontSize: 11.5 }}>
+          <span style={{ color: '#a9c1ff', display: 'grid' }}><IcoSpread size={13} /></span>
+          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text)' }} title={`${xfer.nodes.map((n) => n.label).join(', ')} from ${xfer.clip}`}>{xfer.nodes.map((n) => n.label).join(', ')}</span>
+          <Tool onClick={() => { eng.clearNodeXfer(); bump(); }} title="Forget the copied edits"><IcoX /></Tool>
+        </div>
       )}
       {saveOpen && (
         <ModalShell title={saveAsMode ? 'Save as new animation' : 'Save pose'} onClose={() => { setSaveOpen(false); setSaveAsMode(false); }}>
@@ -156,50 +166,6 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   );
 }
 
-function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string; bump: () => void }) {
-  const st = eng.followState(prop);
-  if (!st) return null;
-  const btn = (on = true): CSSProperties => ui.btn(on);
-  const mode = (freeze: boolean, label: string, title: string) => (
-    <button key={label} className="secondary" title={title} onClick={() => { eng.setFollowFreeze(prop, freeze); bump(); }}
-      style={{ flex: 1, padding: '4px 0', fontSize: 11, borderRadius: 6, border: `1px solid ${st.freeze === freeze ? 'var(--teal)' : 'var(--line)'}`, background: 'var(--panel)', color: st.freeze === freeze ? 'var(--teal)' : 'var(--text)', cursor: 'pointer' }}>{label}</button>
-  );
-  const status = st.w >= 0.999 ? (st.stay ? 'Riding the hand where it was picked up' : 'Following the hand') : st.w <= 0.001 ? (st.freeze ? 'Let go: frozen where released' : 'Let go: keeps the clip’s motion') : `Easing ${Math.round(st.w * 100)}%`;
-  return (
-    <Section id="pose-follow" label="Prop follows hand">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: 'var(--teal)', opacity: st.held ? 1 : 0.35 }} />
-            <span style={{ color: 'var(--text)' }}>{status}</span>
-            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }}>{st.label}</span>
-          </div>
-          <div style={{ display: 'flex', gap: 5 }}>
-            <button className="secondary" disabled={!st.held} onClick={() => { if (eng.followLetGo(prop)) bump(); }} style={btn(st.held)}
-              title="Let go at this frame">Let go</button>
-            <button className="secondary" disabled={st.held} onClick={() => { if (eng.followPickUp(prop)) bump(); }} style={btn(!st.held)}
-              title="Pick up at this frame">Pick up</button>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 10.5, color: 'var(--muted)' }}>
-            <span title="How many frames to ease over">Blend</span>
-            <input type="number" min={0} max={30} value={eng.followBlendFrames()} onChange={(e) => { eng.setFollowBlendFrames(Number(e.target.value)); bump(); }}
-              style={{ width: 40, fontSize: 11, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }} />
-            <span>frames</span>
-            <span style={{ flex: 1 }} />
-            {st.has && <span role="button" onClick={() => { eng.removeFollowLane(prop); bump(); }} title="Follow the hand for the whole clip" style={{ cursor: 'pointer', color: 'var(--muted)', textDecoration: 'underline' }}>remove</span>}
-          </div>
-          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '9px 0 4px' }}>{st.held ? 'Next let go' : 'This let go'}</div>
-          <div style={{ display: 'flex', gap: 4 }}>
-            {mode(false, 'Keep clip motion', 'Play the clip’s prop motion after letting go')}
-            {mode(true, 'Freeze', 'Stay put, move only where you key it')}
-          </div>
-          <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
-            Key the prop freely while it's let go.
-          </div>
-        </div>
-    </Section>
-  );
-}
-
 const PART: Record<string, string> = { Pelvis: 'Hips', Spine: 'Lower back', Spine1: 'Upper back', Neck: 'Neck', Head: 'Head', Clavicle: 'Shoulder', UpperArm: 'Upper arm', Forearm: 'Forearm', Hand: 'Hand', Thigh: 'Thigh', Calf: 'Shin', Foot: 'Foot', Toe0: 'Toes', Finger0: 'Thumb', Finger1: 'Fingers' };
 /** "Bip01_R_UpperArm" reads as "Right upper arm". */
 export function boneLabel(name: string): string {
@@ -211,39 +177,74 @@ export function boneLabel(name: string): string {
 }
 const mirrorOf = (name: string): string | null => (name.includes('_L_') ? name.replace('_L_', '_R_') : name.includes('_R_') ? name.replace('_R_', '_L_') : null);
 
-function Zone({ label, right, children }: { label: string; right?: ReactNode; children: ReactNode }) {
+/** Stops the animation moving the selection from a frame on; the bones' own keys still move them. */
+function HoldTool({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[]; bump: () => void }) {
+  const targets = eng.freezeTargets(nodes);
+  const on = targets.some((b) => eng.boneFreezeTick(b) != null), here = eng.currentTick();
   return (
-    <div style={{ borderTop: '1px solid var(--line)', margin: '0 -12px', padding: '10px 12px 12px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <span style={ui.label}>{label}</span><span style={{ flex: 1 }} />{right}
-      </div>
-      {children}
+    <Tool active={on} disabled={!targets.length} onClick={() => { eng.setBonesFrozen(targets, on ? null : here); bump(); }}
+      title={on ? 'Stop holding still' : `Hold still from frame ${eng.frameOfTick(here)}: the animation stops moving it, your keys still do`}><IcoPin /></Tool>
+  );
+}
+
+function HoldDetail({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[]; bump: () => void }) {
+  const targets = eng.freezeTargets(nodes);
+  const frozen = targets.map((b) => eng.boneFreezeTick(b)).filter((t): t is number => t != null);
+  if (!frozen.length) return null;
+  const same = frozen.length === targets.length && frozen.every((t) => t === frozen[0]);
+  const here = eng.currentTick(), atHere = same && eng.snapTick(here) === frozen[0];
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 6px 6px 12px', fontSize: 11.5, color: 'var(--muted)' }}>
+      <span style={{ color: '#a9c1ff', display: 'grid' }}><IcoPin size={12} /></span>
+      <span style={{ flex: 1 }}>{same ? `Held from frame ${eng.frameOfTick(frozen[0])}` : 'Held from mixed frames'}</span>
+      {!atHere && <Tool onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} title={`Hold from frame ${eng.frameOfTick(here)} instead`}><IcoHere size={14} /></Tool>}
+      <Tool active={eng.freezeChildrenOn()} onClick={() => { eng.setFreezeChildren(!eng.freezeChildrenOn()); bump(); }} title="Also hold the bones below it (fingers, or arms off the chest)"><IcoTree size={14} /></Tool>
     </div>
   );
 }
 
-/** Stops the animation moving the selection from a frame on; the bones' own keys still move them. */
-function HoldRow({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[]; bump: () => void }) {
-  const targets = eng.freezeTargets(nodes);
-  if (!targets.length) return null;
-  const frozen = targets.map((b) => eng.boneFreezeTick(b)).filter((t): t is number => t != null);
-  const on = frozen.length > 0, same = frozen.length === targets.length && frozen.every((t) => t === frozen[0]);
-  const here = eng.currentTick(), hereFrame = eng.frameOfTick(here), atHere = same && eng.snapTick(here) === frozen[0];
+function Status({ color, on, text, meta }: { color: string; on: boolean; text: string; meta?: string | null }) {
   return (
-    <div style={{ margin: '12px 0 4px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <Switch on={on} onChange={(v) => { eng.setBonesFrozen(targets, v ? here : null); bump(); }} title="The animation stops moving it from that frame on. Your own keys still move it."
-          label={on ? (same ? `Held still from frame ${eng.frameOfTick(frozen[0])}` : 'Held still (mixed frames)') : `Hold still from frame ${hereFrame}`} />
-        <span style={{ flex: 1 }} />
-        {on && !atHere && <button type="button" onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--accent)', fontSize: 11.5, cursor: 'pointer', whiteSpace: 'nowrap' }}>from frame {hereFrame}</button>}
-      </div>
-      {on && (
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, marginLeft: 36, fontSize: 11.5, color: 'var(--muted)', cursor: 'pointer' }} title="Fingers, or arms off the chest">
-          <input type="checkbox" checked={eng.freezeChildrenOn()} onChange={(e) => { eng.setFreezeChildren(e.target.checked); bump(); }} style={{ margin: 0, accentColor: 'var(--accent)' }} />
-          Also hold the bones below it
-        </label>
-      )}
+    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, marginBottom: 8 }}>
+      <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: on ? color : 'transparent', border: on ? 'none' : '1px solid var(--muted)' }} />
+      <span style={{ color: 'var(--text)', fontWeight: 600 }}>{text}</span>
+      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right', color: 'var(--muted)' }} title={meta ?? undefined}>{meta}</span>
     </div>
+  );
+}
+
+function Blend({ value, onChange, onRemove, removeTitle }: { value: number; onChange: (v: number) => void; onRemove?: () => void; removeTitle: string }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
+      <div style={{ width: 118 }} title="Frames to ease over"><ScrubField axis="Blend" value={value} step={0.2} unit="fr" min={0} max={30} onChange={(v) => onChange(Math.round(v))} /></div>
+      <span style={{ flex: 1 }} />
+      {onRemove && <Tool onClick={onRemove} title={removeTitle}><IcoTrash size={14} /></Tool>}
+    </div>
+  );
+}
+
+const Warn = ({ children }: { children: ReactNode }) => <div style={{ fontSize: 11, color: 'var(--warn)', lineHeight: 1.45, margin: '-2px 0 8px' }}>{children}</div>;
+
+function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string; bump: () => void }) {
+  const st = eng.followState(prop);
+  if (!st) return null;
+  const status = st.w >= 0.999 ? (st.stay ? 'Riding the hand' : 'Following the hand') : st.w <= 0.001 ? (st.freeze ? 'Let go, frozen' : 'Let go, clip motion') : `Easing ${Math.round(st.w * 100)}%`;
+  return (
+    <Section id="pose-follow" label="Prop follows hand">
+      <Status color="var(--teal)" on={st.held} text={status} meta={st.label} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <ToolGroup>
+          <Tool disabled={!st.held} onClick={() => { if (eng.followLetGo(prop)) bump(); }} title="Let go at this frame"><IcoHandOpen size={14} />Let go</Tool>
+          <Tool disabled={st.held} onClick={() => { if (eng.followPickUp(prop)) bump(); }} title="Pick up at this frame"><IcoHandGrab size={14} />Pick up</Tool>
+        </ToolGroup>
+        <span style={{ flex: 1 }} />
+        <IconSegmented value={st.freeze ? 'freeze' : 'clip'} onChange={(v) => { eng.setFollowFreeze(prop, v === 'freeze'); bump(); }} options={[
+          { id: 'clip', icon: <IcoPlay size={13} />, title: `${st.held ? 'Next' : 'This'} let go keeps the clip's prop motion` },
+          { id: 'freeze', icon: <IcoSnow size={13} />, title: `${st.held ? 'Next' : 'This'} let go freezes the prop where it was released (key it freely)` },
+        ]} />
+      </div>
+      <Blend value={eng.followBlendFrames()} onChange={(v) => { eng.setFollowBlendFrames(v); bump(); }} onRemove={st.has ? () => { eng.removeFollowLane(prop); bump(); } : undefined} removeTitle="Follow the hand for the whole clip" />
+    </Section>
   );
 }
 
@@ -251,47 +252,26 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
   const st = eng.contactState(name);
   const [pick, setPick] = useState('');
   if (!st) return null;
-  const btn = (on = true): CSSProperties => ui.btn(on);
   const status = !st.has ? 'Not holding' : st.w >= 0.999 ? `Holding ${st.targetLabel}` : st.w <= 0.001 ? 'Let go here' : `Easing ${Math.round(st.w * 100)}%`;
   const want = st.has ? st.target ?? '' : pick || st.options[0]?.bone || '';
   const options = st.target && !st.options.some((o) => o.bone === st.target) ? [{ bone: st.target, label: st.targetLabel ?? st.target, cm: -1 }, ...st.options] : st.options;
   return (
     <Section id="pose-contact" label={`Hold onto ${partner}`}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: st.has ? 'var(--warn)' : 'transparent', opacity: st.holding ? 1 : 0.35, border: st.has ? 'none' : '1px solid var(--line)' }} />
-            <span style={{ color: 'var(--text)' }}>{status}</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-            <span style={{ fontSize: 10.5, color: 'var(--muted)', width: 36 }}>Bone</span>
-            <select value={want} onChange={(e) => { if (st.has) { if (eng.setContactTarget(name, e.target.value)) bump(); } else setPick(e.target.value); }}
-              title={st.has ? 'Move the hold to another bone' : 'Nearest first'}
-              style={{ flex: 1, minWidth: 0, fontSize: 11, padding: '3px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }}>
-              {options.map((o) => <option key={o.bone} value={o.bone}>{o.label}{o.cm >= 0 ? ` (${o.cm} cm)` : ''}</option>)}
-            </select>
-          </div>
-          {st.short > 0.005 && <div style={{ fontSize: 10.5, color: 'var(--warn)', lineHeight: 1.45, marginBottom: 6 }}>Out of reach by {(st.short * 100).toFixed(1)} cm</div>}
-          <div style={{ display: 'flex', gap: 5 }}>
-            <button className="secondary" disabled={st.holding || !want} onClick={() => { if (eng.contactOn(name, want || undefined)) bump(); }} style={btn(!st.holding && !!want)}
-              title="Hold from this frame">Hold here</button>
-            <button className="secondary" disabled={!st.holding} onClick={() => { if (eng.contactOff(name)) bump(); }} style={btn(st.holding)}
-              title="Let go at this frame">Let go</button>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 10.5, color: 'var(--muted)' }}>
-            <span title="Frames to ease over">Blend</span>
-            <input type="number" min={0} max={30} value={eng.gripBlendFrames()} onChange={(e) => { eng.setGripBlendFrames(Number(e.target.value)); bump(); }}
-              style={{ width: 40, fontSize: 11, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }} />
-            <span>frames</span>
-            <span style={{ flex: 1 }} />
-            {st.has && <span role="button" onClick={() => { eng.removeContact(name); bump(); }} title="Remove this hold" style={{ cursor: 'pointer', color: 'var(--muted)', textDecoration: 'underline' }}>remove</span>}
-          </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 11, color: 'var(--text)', cursor: 'pointer' }}
-            title="Drags key only this frame">
-            <input type="checkbox" checked={eng.gripHereOnly()} onChange={(e) => { eng.setGripHereOnly(e.target.checked); bump(); }} style={{ accentColor: 'var(--accent)' }} />
-            This frame only
-          </label>
-
-        </div>
+      <Status color="var(--warn)" on={st.holding} text={status} />
+      <select value={want} onChange={(e) => { if (st.has) { if (eng.setContactTarget(name, e.target.value)) bump(); } else setPick(e.target.value); }}
+        title={st.has ? 'Move the hold to another bone' : 'Bone to hold, nearest first'} style={{ ...ui.field, width: '100%', height: 28, fontSize: 12, marginBottom: 8, borderRadius: 7 }}>
+        {options.map((o) => <option key={o.bone} value={o.bone}>{o.label}{o.cm >= 0 ? ` (${o.cm} cm)` : ''}</option>)}
+      </select>
+      {st.short > 0.005 && <Warn>Out of reach by {(st.short * 100).toFixed(1)} cm</Warn>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <ToolGroup>
+          <Tool disabled={st.holding || !want} onClick={() => { if (eng.contactOn(name, want || undefined)) bump(); }} title="Hold from this frame"><IcoHandGrab size={14} />Hold</Tool>
+          <Tool disabled={!st.holding} onClick={() => { if (eng.contactOff(name)) bump(); }} title="Let go at this frame"><IcoHandOpen size={14} />Let go</Tool>
+        </ToolGroup>
+        <span style={{ flex: 1 }} />
+        <Tool active={eng.gripHereOnly()} onClick={() => { eng.setGripHereOnly(!eng.gripHereOnly()); bump(); }} title="Drags key only this frame"><IcoFrame size={14} /></Tool>
+      </div>
+      <Blend value={eng.gripBlendFrames()} onChange={(v) => { eng.setGripBlendFrames(v); bump(); }} onRemove={st.has ? () => { eng.removeContact(name); bump(); } : undefined} removeTitle="Remove this hold" />
     </Section>
   );
 }
@@ -299,11 +279,9 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
 function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; bump: () => void }) {
   const st = eng.gripState(hand);
   if (!st) return null;
-  const btn = (on = true): CSSProperties => ui.btn(on);
   const status = !st.has ? 'Not gripping' : st.w >= 0.999 ? 'Holding on' : st.w <= 0.001 ? 'Let go here' : `Easing ${Math.round(st.w * 100)}%`;
   const follow = (k: keyof typeof st.follow, label: string, title: string) => (
-    <button key={k} className="secondary" title={title} disabled={!st.has} onClick={() => { eng.setGripFollow(hand, { [k]: !st.follow[k] }); bump(); }}
-      style={{ flex: 1, padding: '4px 0', fontSize: 11, borderRadius: 6, border: `1px solid ${st.follow[k] && st.has ? 'var(--teal)' : 'var(--line)'}`, background: 'var(--panel)', color: !st.has ? 'var(--muted)' : st.follow[k] ? 'var(--teal)' : 'var(--text)', cursor: st.has ? 'pointer' : 'default' }}>{label}</button>
+    <Tool key={k} active={st.has && st.follow[k]} disabled={!st.has} onClick={() => { eng.setGripFollow(hand, { [k]: !st.follow[k] }); bump(); }} title={title}>{label}</Tool>
   );
   const adjust = (op: 'slide' | 'orbit' | 'offset' | 'roll', label: string, step: number, perPx: number, title: string) => (
     <GripScrub key={op} label={label} title={title} disabled={!st.holding}
@@ -311,56 +289,37 @@ function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; 
   );
   const deg = Math.PI / 180;
   return (
-    <Section id="pose-grip" label="Grip the other hand’s item">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: 'var(--muted)', marginBottom: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 999, flexShrink: 0, background: st.has ? 'var(--teal)' : 'transparent', opacity: st.holding ? 1 : 0.35, border: st.has ? 'none' : '1px solid var(--line)' }} />
-            <span style={{ color: 'var(--text)' }}>{status}</span>
-            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }} title={st.item ?? undefined}>{st.item ?? `nothing in the ${st.otherLabel}`}</span>
-          </div>
-          {!st.blocked && st.short > 0.005 && <div style={{ fontSize: 10.5, color: 'var(--warn)', lineHeight: 1.45, marginBottom: 6 }}>Out of reach by {(st.short * 100).toFixed(1)} cm. Slide the grip closer or bring the item in.</div>}
-          {st.blocked ? <div style={{ fontSize: 10.5, color: 'var(--warn)', lineHeight: 1.45 }}>{st.blocked}</div> : (<>
-            <div style={{ display: 'flex', gap: 5 }}>
-              <button className="secondary" disabled={st.holding} onClick={() => { if (eng.gripOn(hand)) bump(); }} style={btn(!st.holding)}
-                title={st.has ? 'Grab again on the last held spot' : 'Hold the item for the whole clip'}>Grip</button>
-              <button className="secondary" disabled={st.holding || !st.has} onClick={() => { if (eng.gripOn(hand, true)) bump(); }} style={btn(!st.holding && st.has)}
-                title="Grab again where the hand is now">Grip here</button>
-              <button className="secondary" disabled={!st.holding} onClick={() => { if (eng.gripOff(hand)) bump(); }} style={btn(st.holding)}
-                title="Let go at this frame">Release</button>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 10.5, color: 'var(--muted)' }}>
-              <span title="How many frames to ease over">Blend</span>
-              <input type="number" min={0} max={30} value={eng.gripBlendFrames()} onChange={(e) => { eng.setGripBlendFrames(Number(e.target.value)); bump(); }}
-                style={{ width: 40, fontSize: 11, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }} />
-              <span>frames</span>
-              <span style={{ flex: 1 }} />
-              {st.has && <span role="button" onClick={() => { eng.removeGrip(hand); bump(); }} title="Remove this hand's grip" style={{ cursor: 'pointer', color: 'var(--muted)', textDecoration: 'underline' }}>remove</span>}
-            </div>
-            <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '9px 0 4px' }}>Follow the item's</div>
-            <div style={{ display: 'flex', gap: 4 }}>
-              {follow('x', 'Side', 'Follow side to side')}
-              {follow('y', 'Up/down', 'Follow up and down')}
-              {follow('z', 'Fwd/back', 'Follow forward and back')}
-              {follow('rot', 'Rotation', 'Turn the hand with the item')}
-            </div>
-            <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '9px 0 4px' }}>Place the hand on it</div>
-            {adjust('slide', 'Slide along', 0.005, 0.0005, 'Slide along the dashed line')}
-            {adjust('orbit', 'Around', 5 * deg, 0.6 * deg, 'Swing the hand around the item')}
-            {adjust('offset', 'Closer/farther', 0.0025, 0.00025, 'Move toward or away from the item')}
-            {adjust('roll', 'Roll', 5 * deg, 0.6 * deg, 'Roll the hand in place')}
-            <div style={{ display: 'flex', gap: 5, marginTop: 6 }}>
-              <button className="secondary" disabled={!st.holding || !st.item} onClick={() => { if (eng.snapGrip(hand)) bump(); }} style={btn(st.holding && !!st.item)} title="Put the palm on the item">Snap to surface</button>
-            </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: 11, color: 'var(--text)', cursor: 'pointer' }}
-              title="Edit this frame only, not the whole hold">
-              <input type="checkbox" checked={eng.gripHereOnly()} onChange={(e) => { eng.setGripHereOnly(e.target.checked); bump(); }} style={{ accentColor: 'var(--accent)' }} />
-              This frame only
-            </label>
-            <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 7, lineHeight: 1.5 }}>
-              Drag the hand node to slide the grip. Scroll or R turns it.
-            </div>
-          </>)}
+    <Section id="pose-grip" label="Two-handed grip">
+      <Status color="var(--teal)" on={st.holding} text={status} meta={st.item ?? `nothing in the ${st.otherLabel}`} />
+      {!st.blocked && st.short > 0.005 && <Warn>Out of reach by {(st.short * 100).toFixed(1)} cm. Slide the grip closer or bring the item in.</Warn>}
+      {st.blocked ? <Warn>{st.blocked}</Warn> : (<>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <ToolGroup>
+            <Tool disabled={st.holding} onClick={() => { if (eng.gripOn(hand)) bump(); }} title={st.has ? 'Grab again on the last held spot' : 'Hold the item for the whole clip'}><IcoHandGrab size={14} />Grip</Tool>
+            <Tool disabled={st.holding || !st.has} onClick={() => { if (eng.gripOn(hand, true)) bump(); }} title="Grab again where the hand is now"><IcoHere size={14} /></Tool>
+            <Tool disabled={!st.holding} onClick={() => { if (eng.gripOff(hand)) bump(); }} title="Let go at this frame"><IcoHandOpen size={14} />Release</Tool>
+          </ToolGroup>
+          <span style={{ flex: 1 }} />
+          <Tool disabled={!st.holding || !st.item} onClick={() => { if (eng.snapGrip(hand)) bump(); }} title="Put the palm on the item"><IcoMagnet size={14} /></Tool>
+          <Tool active={eng.gripHereOnly()} onClick={() => { eng.setGripHereOnly(!eng.gripHereOnly()); bump(); }} title="Edit this frame only, not the whole hold"><IcoFrame size={14} /></Tool>
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+          <span style={{ fontSize: 11, color: 'var(--muted)', width: 40 }} title="Which of the item's moves the hand follows">Follow</span>
+          <ToolGroup>
+            {follow('x', 'X', 'Follow side to side')}
+            {follow('y', 'Y', 'Follow up and down')}
+            {follow('z', 'Z', 'Follow forward and back')}
+            {follow('rot', 'Rot', 'Turn the hand with the item')}
+          </ToolGroup>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 8 }}>
+          {adjust('slide', 'Slide', 0.005, 0.0005, 'Slide along the dashed line')}
+          {adjust('orbit', 'Around', 5 * deg, 0.6 * deg, 'Swing the hand around the item')}
+          {adjust('offset', 'Distance', 0.0025, 0.00025, 'Move toward or away from the item')}
+          {adjust('roll', 'Roll', 5 * deg, 0.6 * deg, 'Roll the hand in place')}
+        </div>
+        <Blend value={eng.gripBlendFrames()} onChange={(v) => { eng.setGripBlendFrames(v); bump(); }} onRemove={st.has ? () => { eng.removeGrip(hand); bump(); } : undefined} removeTitle="Remove this hand's grip" />
+      </>)}
     </Section>
   );
 }
@@ -368,21 +327,18 @@ function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; 
 /** A value control with no value: click the arrows to step, or drag the label sideways to scrub (one undo step per drag). */
 function GripScrub({ label, title, disabled, onStep, onDrag, onBatch }: { label: string; title: string; disabled: boolean; onStep: (n: number) => void; onDrag: (px: number) => void; onBatch: (on: boolean) => void }) {
   const [drag, setDrag] = useState<number | null>(null);
-  const arrow = (dir: number, glyph: string) => (
-    <button className="secondary" disabled={disabled} onClick={(e) => onStep(dir * (e.shiftKey ? 4 : e.ctrlKey ? 0.25 : 1))} title={`${title} (Shift bigger, Ctrl finer)`}
-      style={{ width: 24, padding: '2px 0', fontSize: 11, borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: disabled ? 'var(--muted)' : 'var(--text)', cursor: disabled ? 'default' : 'pointer' }}>{glyph}</button>
+  const arrow = (dir: number, glyph: ReactNode) => (
+    <button type="button" className="pz-tool" disabled={disabled} onClick={(e) => onStep(dir * (e.shiftKey ? 4 : e.ctrlKey ? 0.25 : 1))} title={`${title} (Shift bigger, Ctrl finer)`} style={{ height: 24, minWidth: 22, padding: 0 }}>{glyph}</button>
   );
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4, opacity: disabled ? 0.5 : 1 }}>
-      {arrow(-1, '‹')}
-      <span title={title} style={{ flex: 1, textAlign: 'center', fontSize: 11, padding: '3px 0', borderRadius: 5, border: `1px dashed ${drag != null ? 'var(--teal)' : 'var(--line)'}`, color: 'var(--text)', cursor: disabled ? 'default' : 'ew-resize', userSelect: 'none', touchAction: 'none' }}
+    <div className="pz-field" style={{ opacity: disabled ? 0.45 : 1, borderColor: drag != null ? 'var(--teal)' : undefined }}>
+      {arrow(-1, <IcoChevron size={11} rot={90} />)}
+      <div title={title} style={{ flex: 1, textAlign: 'center', fontSize: 11.5, color: 'var(--text)', cursor: disabled ? 'default' : 'ew-resize', userSelect: 'none', touchAction: 'none' }}
         onPointerDown={(e) => { if (disabled || e.button !== 0) return; (e.currentTarget as Element).setPointerCapture(e.pointerId); onBatch(true); setDrag(e.clientX); }}
         onPointerMove={(e) => { if (drag == null) return; const dx = e.clientX - drag; if (!dx) return; onDrag(dx * (e.shiftKey ? 4 : e.ctrlKey ? 0.25 : 1)); setDrag(e.clientX); }}
         onPointerUp={() => { if (drag != null) { setDrag(null); onBatch(false); } }}
-        onLostPointerCapture={() => { if (drag != null) { setDrag(null); onBatch(false); } }}>
-        {label}
-      </span>
-      {arrow(1, '›')}
+        onLostPointerCapture={() => { if (drag != null) { setDrag(null); onBatch(false); } }}>{label}</div>
+      {arrow(1, <IcoChevron size={11} rot={-90} />)}
     </div>
   );
 }
@@ -501,4 +457,3 @@ function HelpModal({ onClose }: { onClose: () => void }) {
 }
 
 const IcoHelp = () => <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><circle cx={12} cy={12} r={10} /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 1.8-2.5 3.2" /><path d="M12 17.2h.01" /></svg>;
-const IcoX = () => <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>;

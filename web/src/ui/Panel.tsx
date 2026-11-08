@@ -273,6 +273,80 @@ export function Menu({ label, items }: { label: ReactNode; items: { label: strin
   );
 }
 
+export function Tool({ onClick, title, active, disabled, danger, primary, children }: { onClick: () => void; title: string; active?: boolean; disabled?: boolean; danger?: boolean; primary?: boolean; children: ReactNode }) {
+  const m = useMobileUI();
+  return (
+    <button type="button" className={`pz-tool${danger ? ' pz-danger' : ''}${primary ? ' pz-primary' : ''}${m ? ' pz-mobile' : ''}`} onClick={onClick} title={title} aria-label={title}
+      aria-pressed={active === undefined ? undefined : active} disabled={disabled}>{children}</button>
+  );
+}
+
+export function ToolGroup({ children }: { children: ReactNode }) { return <div className="pz-group">{children}</div>; }
+
+export function IconSegmented<T extends string>({ value, options, onChange }: { value: T; options: { id: T; icon: ReactNode; label?: string; title: string; disabled?: boolean }[]; onChange: (v: T) => void }) {
+  const m = useMobileUI();
+  return (
+    <div role="radiogroup" className="pz-group">
+      {options.map((o) => (
+        <button key={o.id} type="button" role="radio" aria-checked={o.id === value} title={o.title} aria-label={o.title} disabled={o.disabled}
+          className={`pz-seg${m ? ' pz-mobile' : ''}`} onClick={() => onChange(o.id)}>{o.icon}{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** A number field whose axis letter drags to scrub (Shift faster, Ctrl finer). */
+export function ScrubField({ axis, value, step, digits = 0, unit, min, max, onChange, onScrub }: { axis: string; value: number; step: number; digits?: number; unit?: string; min?: number; max?: number; onChange: (v: number) => void; onScrub?: (on: boolean) => void }) {
+  const m = useMobileUI();
+  const drag = useRef<{ x: number; v: number } | null>(null);
+  const clamp = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <label className={`pz-field${m ? ' pz-mobile' : ''}`}>
+      <span title={`Drag to change ${axis}`}
+        onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, v: value }; onScrub?.(true); }}
+        onPointerMove={(e) => { const d = drag.current; if (!d) return; const k = e.shiftKey ? 10 : e.ctrlKey ? 0.1 : 1; onChange(clamp(+(d.v + (e.clientX - d.x) * step * k).toFixed(Math.max(digits, 0) + 2))); }}
+        onPointerUp={() => { if (drag.current) { drag.current = null; onScrub?.(false); } }}
+        onLostPointerCapture={() => { if (drag.current) { drag.current = null; onScrub?.(false); } }}>{axis}</span>
+      <input inputMode="decimal" value={text ?? value.toFixed(digits)} onFocus={(e) => { setText(value.toFixed(digits)); e.currentTarget.select(); }}
+        onChange={(e) => { setText(e.target.value); const v = Number(e.target.value); if (e.target.value.trim() !== '' && Number.isFinite(v)) onChange(clamp(v)); }}
+        onBlur={() => setText(null)} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
+      {unit && <em>{unit}</em>}
+    </label>
+  );
+}
+
+/** A menu behind a toolbar icon; items carry an icon, an optional badge and a destructive tone. */
+export function IconMenu({ icon, title, items }: { icon: ReactNode; title: string; items: { label: string; icon?: ReactNode; onClick: () => void; badge?: string; disabled?: boolean; danger?: boolean }[] }) {
+  const [open, setOpen] = useState(false);
+  const m = useMobileUI();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('pointerdown', off); window.addEventListener('keydown', esc);
+    return () => { window.removeEventListener('pointerdown', off); window.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <Tool title={title} active={open} onClick={() => setOpen((v) => !v)}>{icon}</Tool>
+      {open && (
+        <div role="menu" style={{ position: 'absolute', right: 0, bottom: 'calc(100% + 8px)', minWidth: 236, padding: 5, borderRadius: 11, background: '#1b1b22', border: '1px solid var(--line)', boxShadow: '0 18px 40px -12px rgba(0,0,0,.85)', zIndex: 5 }}>
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" disabled={it.disabled} onClick={() => { setOpen(false); it.onClick(); }}
+              style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 10, padding: m ? '11px 10px' : '7px 9px', borderRadius: 7, border: 'none', background: 'transparent', color: it.danger ? 'var(--danger)' : 'var(--text)', fontSize: m ? 13.5 : 12.5, textAlign: 'left', cursor: it.disabled ? 'default' : 'pointer', opacity: it.disabled ? 0.4 : 1 }}
+              onPointerEnter={(e) => { if (!it.disabled) e.currentTarget.style.background = 'rgba(255,255,255,.06)'; }} onPointerLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
+              <span style={{ display: 'grid', placeItems: 'center', width: 16, color: it.danger ? 'var(--danger)' : 'var(--muted)' }}>{it.icon}</span>
+              <span style={{ flex: 1 }}>{it.label}</span>{it.badge && <span style={{ fontSize: 11, color: 'var(--muted)', padding: '1px 6px', borderRadius: 999, background: 'rgba(255,255,255,.06)' }}>{it.badge}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const ui = {
   label: { fontSize: 10.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted)' } as CSSProperties,
   note: { fontSize: 10.5, color: 'var(--muted)', lineHeight: 1.5 } as CSSProperties,
