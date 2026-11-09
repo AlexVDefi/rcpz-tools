@@ -4776,7 +4776,7 @@ export class CharacterEngine {
         if (Math.abs(rot.w) < 0.999999 || pos.lengthSq() > 1e-10) this.setKey(n, t, rot, pos, true);
       }
     });
-    this.seekTick(lo);
+    this.seekActiveTick(lo);
     this.applyBoneOverrides();
     this.onBoneEdit?.();
     return true;
@@ -4792,6 +4792,7 @@ export class CharacterEngine {
     // While editing (paused) sample on the exact frame line keys are written to (setKey snaps), so a just-committed
     // pose reads back its own key instead of interpolating toward the endpoint anchors. Playback keeps smooth sampling.
     const tick = this.playing ? this.currentTick() : this.snapTick(this.currentTick());
+    this.refreshSkeletonAncestors();
     if (!this.limbSampling) this.refreshLimbTargets();
     for (const [name, bone] of this.bodyBones) {
       const base = this.boneBase.get(name); if (!base) continue;
@@ -4805,6 +4806,13 @@ export class CharacterEngine {
     if (!this.contactDefer && this.applyContacts(tick)) this.posePropFollow();
     this.syncEditRigsToBody();
     if (!this.editActor || this.editActor === this.active) this.updateBoneHighlight(); // the overlay tracks one survivor only
+  }
+  /** The limb solve reads world matrices above the skeleton directly, so a facing or position change made since the last render must be in them first. */
+  private refreshSkeletonAncestors() {
+    const first = this.bodyBones.values().next().value as THREE.Object3D | undefined;
+    let top = first;
+    while (top?.parent && this.bodyBones.get(top.parent.name) === top.parent) top = top.parent;
+    top?.parent?.updateWorldMatrix(true, false);
   }
   /** Limbs positioned only by pins (every key hidden): their hand/foot belongs where the clip puts it on EVERY
    *  frame, not just on the keys, or the in-betweens slide as the driving bone eases. */
@@ -6354,7 +6362,7 @@ export class CharacterEngine {
     if (!this.rigs.clip) { for (const t of ticks) fn(t); return; }
     const back = this.samplingState(), wasPlaying = this.playing, wasSampling = this.limbSampling;
     this.playing = false; this.limbSampling = true; // only the clean clip pose is read here: no limb solve per frame
-    try { for (const t of ticks) { this.poseAtTick(t); fn(t); } } finally { this.playing = wasPlaying; this.limbSampling = wasSampling; back(); }
+    try { for (const t of ticks) { this.poseAtTick(t); fn(t); } } finally { this.playing = wasPlaying; this.limbSampling = wasSampling; back(); if (this.editMode || this.previewActive()) this.applyBoneOverrides(); }
   }
   /** Copies each key as the bone's pose relative to its parent at that frame, so a paste reproduces the pose itself
    *  on any frame or clip, not the offset it happened to have over this clip's own motion. */
