@@ -34,6 +34,13 @@ export const IcoPlay = ({ size }: P) => <I size={size}><path d="M7 4v16l13-8z" /
 export const IcoSnow = ({ size }: P) => <I size={size}><path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1 19.1 4.9" /><path d="M9 4l3 2 3-2M9 20l3-2 3 2M4 9l2 3-2 3M20 9l-2 3 2 3" /></I>;
 export const IcoFrame = ({ size }: P) => <I size={size}><rect x={6} y={3} width={12} height={18} rx={2} /><path d="M10 9h4M10 13h4" /></I>;
 export const IcoMagnet = ({ size }: P) => <I size={size}><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15" /><path d="m5 8 4 4M12 15l4 4" /></I>;
-export const IcoMove = ({ size }: P) => <I size={size}><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" /></I>;
+export const IcoUser = ({ size }: P) => <I size={size}><circle cx={12} cy={7.5} r={4} /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" /></I>;
+export const IcoShirt = ({ size }: P) => <I size={size}><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" /></I>;
+export const IcoSword = ({ size }: P) => <I size={size}><path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="m13 19 6-6M16 16l4 4M19 21l2-2" /></I>;
+export const IcoBlocks = ({ size }: P) => <I size={size}><rect x={3} y={13} width={8} height={8} rx={1} /><rect x={13} y={13} width={8} height={8} rx={1} /><rect x={8} y={3} width={8} height={8} rx={1} /></I>;
+export const IcoFilm = ({ size }: P) => <I size={size}><rect x={3} y={3} width={18} height={18} rx={2} /><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4" /></I>;
+export const IcoSideCollapse = ({ size }: P) => <I size={size}><rect x={3} y={3} width={18} height={18} rx={2} /><path d="M15 3v18M8 9l3 3-3 3" /></I>;
+export const IcoSideExpand = ({ size }: P) => <I size={size}><rect x={3} y={3} width={18} height={18} rx={2} /><path d="M15 3v18M11 9l-3 3 3 3" /></I>;
+export const IcoMove =({ size }: P) => <I size={size}><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" /></I>;
 export const IcoTarget =({ size }: P) => <I size={size}><path d="M5 3l14 9-6 1.5L10 20z" /></I>;
 export const IcoX = ({ size = 12 }: P) => <I size={size}><path d="M6 6l12 12M18 6 6 18" /></I>;

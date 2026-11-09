@@ -10,7 +10,8 @@ import { usePoseEditor, type PoseData } from './usePoseEditor';
 import { PoseEditorPanel } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
 import { PhysicsPanel } from './physics/PhysicsSection';
-import { PanelLayoutContext, Panel, usePanelLayout, type PanelId } from './ui/Panel';
+import { PanelLayoutContext, Panel, Tool, usePanelLayout, type PanelId } from './ui/Panel';
+import { IcoBlocks, IcoExport, IcoFilm, IcoShirt, IcoSideCollapse, IcoSideExpand, IcoSword, IcoUser } from './ui/icons';
 import BodyTypePanel from './BodyTypePanel';
 import type { BodyRig } from './body/plz-body';
 import { readScene, writeScene, type SceneDoc, type ActorSave, type CharPreset, type ScenePreset } from './scene-doc';
@@ -42,7 +43,7 @@ import { VehiclePaint } from './VehiclePaint';
 type AttachSlot = { slot: string; options: AttachOption[] };
 import { ThumbnailProvider } from './render/thumbnail-provider';
 import { ClipPreview, type PreviewEdit } from './render/clip-preview';
-import { getSettings, subscribeSettings, matchBind, hexToInt, type Settings } from './settings';
+import { getSettings, subscribeSettings, matchBind, bindLabel, hexToInt, type Settings } from './settings';
 import { FloorLibrary } from './render/floor';
 import { TileLibrary, type TileCategory, type TileSet, type TilePiece } from './render/tiles-lib';
 import { parseMod, resolveIconAssets } from '@shared/icon-core.js';
@@ -360,6 +361,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [equipTick, setEquipTick] = useState(0);
   const [, setBusy] = useState('');
   const [panelW, setPanelW] = useState(() => Number(localStorage.getItem('pz-panel-w')) || 480);
+  const [sideCollapsed, setSideCollapsed] = useState(() => { try { return localStorage.getItem('pz-side-collapsed') === '1'; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem('pz-side-collapsed', sideCollapsed ? '1' : '0'); } catch { /* per-viewer convenience only */ } }, [sideCollapsed]);
   // mobile: the tabbed panel is a bottom drawer over a full-height canvas; keep the latest isMobile in
   // a ref so the async body-load can frame the camera for the current form factor without re-running.
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -846,6 +849,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       const hasSel = kb.current.hasSel, tiles = kb.current.tilesActive, editing = kb.current.editing;
       const kbd = settingsRef.current.keys; // user-configurable binds
+      if (matchBind(e, kbd.toggleSidebar)) { e.preventDefault(); setSideCollapsed((v) => !v); return; }
       // Clip transport (animate tab or pose editor): space play/pause, arrows step a frame, shift+arrows to the ends.
       if ((kb.current.anim || editing) && !eng.boneModalActive()) {
         if (matchBind(e, kbd.playPause)) { e.preventDefault(); setPlaying(eng.togglePlay()); return; }
@@ -3224,11 +3228,12 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         </div>
       </div>
 
-      {!isMobile && (
-        <div onMouseDown={startDrag} title="Drag to resize" style={{ width: proMode ? 6 : 12, cursor: 'col-resize', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+      {!isMobile && !sideCollapsed && (
+        <div onMouseDown={startDrag} onDoubleClick={() => setSideCollapsed(true)} title="Drag to resize, double-click to collapse" style={{ width: proMode ? 6 : 12, cursor: 'col-resize', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           <div style={{ width: 4, height: 44, borderRadius: 2, background: 'var(--line)' }} />
         </div>
       )}
+      {!isMobile && sideCollapsed && <div style={{ width: proMode ? 6 : 12, flexShrink: 0 }} />}
 
       {isMobile ? (
         // bottom tab bar: tapping a tab opens the drawer with that tab's content
@@ -3238,9 +3243,17 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               style={{ flex: 1, minWidth: 0, padding: '9px 2px', fontSize: 11.5, fontWeight: 600, borderRadius: 7, background: 'transparent', color: 'var(--text)', border: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</button>
           ))}
         </div>
+      ) : sideCollapsed ? (
+        <div data-tour="tabs" style={{ width: 44, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '6px 0', background: 'var(--panel)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8 }}>
+          <Tool onClick={() => setSideCollapsed(false)} title={`Show the side panel (${bindLabel(settingsRef.current.keys.toggleSidebar)})`}><IcoSideExpand size={16} /></Tool>
+          <span style={{ width: 22, height: 1, background: 'var(--line)', margin: '4px 0' }} />
+          {tabs.map(([t, label]) => (
+            <Tool key={t} active={tab === t} onClick={() => { setTab(t); setSideCollapsed(false); }} title={label}>{TAB_ICON[t]}</Tool>
+          ))}
+        </div>
       ) : (
         <div style={{ width: panelW, flexShrink: 0, minWidth: 300, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--panel)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8 }}>
-          <TabStrip tabs={tabs} active={tab} onSelect={setTab} />
+          <TabStrip tabs={tabs} active={tab} onSelect={setTab} onCollapse={() => setSideCollapsed(true)} collapseTitle={`Hide the side panel (${bindLabel(settingsRef.current.keys.toggleSidebar)})`} />
           {panelBody}
         </div>
       )}
@@ -3499,7 +3512,9 @@ function ViewerTour({ steps, step, onNext, onSkip }: { steps: TourStep[]; step: 
 // Panel tab bar. Tabs grow to fill the panel when it's wide enough; when the panel is narrower
 // than all tabs they keep their size and the row scrolls horizontally, with a fade + chevron on
 // each overflowing edge (click to scroll) so it's obvious there are more tabs off-screen.
-function TabStrip({ tabs, active, onSelect }: { tabs: [Tab, string][]; active: Tab; onSelect: (t: Tab) => void }) {
+const TAB_ICON: Record<Tab, ReactNode> = { character: <IcoUser size={16} />, clothing: <IcoShirt size={16} />, held: <IcoSword size={16} />, build: <IcoBlocks size={16} />, animate: <IcoFilm size={16} />, export: <IcoExport size={16} /> };
+
+function TabStrip({ tabs, active, onSelect, onCollapse, collapseTitle }: { tabs: [Tab, string][]; active: Tab; onSelect: (t: Tab) => void; onCollapse: () => void; collapseTitle: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const update = useCallback(() => {
@@ -3518,7 +3533,8 @@ function TabStrip({ tabs, active, onSelect }: { tabs: [Tab, string][]; active: T
   useEffect(() => { ref.current?.querySelector<HTMLButtonElement>(`[data-tab="${active}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [active]);
   const nudge = (dir: -1 | 1) => { const el = ref.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: 'smooth' }); };
   return (
-    <div data-tour="tabs" style={{ position: 'relative', borderBottom: '1px solid var(--line)' }}>
+    <div data-tour="tabs" style={{ position: 'relative', display: 'flex', alignItems: 'stretch', borderBottom: '1px solid var(--line)' }}>
+      <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
       <div ref={ref} className="tabstrip" style={{ display: 'flex', overflowX: 'auto' }}>
         {tabs.map(([t, label]) => (
           <button key={t} data-tab={t} onClick={() => onSelect(t)} className="secondary"
@@ -3527,6 +3543,10 @@ function TabStrip({ tabs, active, onSelect }: { tabs: [Tab, string][]; active: T
       </div>
       {edges.left && <button className="tabfade tabfade-l" title="More tabs" aria-label="scroll tabs left" onClick={() => nudge(-1)}>‹</button>}
       {edges.right && <button className="tabfade tabfade-r" title="More tabs" aria-label="scroll tabs right" onClick={() => nudge(1)}>›</button>}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', padding: '0 4px', borderLeft: '1px solid var(--line)' }}>
+        <Tool onClick={onCollapse} title={collapseTitle}><IcoSideCollapse size={16} /></Tool>
+      </div>
     </div>
   );
 }

@@ -23,6 +23,7 @@ export const KEY_ACTIONS: { id: string; label: string; def: Bind }[] = [
   { id: 'pasteKeys', label: 'Paste keyframes', def: { key: 'v', ctrl: true } },
   { id: 'delete', label: 'Delete selection', def: { key: 'Delete' } },
   { id: 'deselect', label: 'Deselect / cancel', def: { key: 'Escape' } },
+  { id: 'toggleSidebar', label: 'Show / hide the side panel', def: { key: 'b', ctrl: true } },
   { id: 'selectAll', label: 'Select all nodes / keys under the mouse', def: { key: 'a' } },
   { id: 'deselectAll', label: 'Deselect all under the mouse', def: { key: 'a', alt: true } },
   { id: 'playPause', label: 'Play / pause clip', def: { key: ' ' } },
