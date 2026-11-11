@@ -63,6 +63,9 @@ code { background: #00000055; padding: 1px 5px; border-radius: 4px; }
 .pz-field > input::-webkit-inner-spin-button, .pz-field > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .pz-field > em { flex: none; padding-right: 7px; font-style: normal; font-size: 10.5px; color: var(--muted); }
 .pz-field.pz-mobile { height: 38px; }
+.pz-row:hover { background: rgba(255,255,255,.04); }
+.pz-card { transition: border-color .12s ease; }
+.pz-card:hover { border-color: #5a5a68 !important; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
 details > summary { list-style: none; cursor: pointer; }
 details > summary::-webkit-details-marker { display: none; }

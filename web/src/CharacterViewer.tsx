@@ -2707,6 +2707,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           onClose={() => setAnimBrowser(false)}
           initialQuery={gwJob?.task === 'grip' ? gwJob.clips[0]?.animName.replace(/[^_]+$/, '') : undefined}
           project={animProject}
+          renderThumb={(it) => <ClipThumb clip={it} thumbs={thumbs} preview={preview} />}
           bump={() => setBoneTick((t) => t + 1)}
           toast={setNowPlaying}
         />

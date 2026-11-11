@@ -46,7 +46,7 @@ export class ClipPreview {
   constructor(ctx: Ctx) {
     this.ctx = ctx;
     this.canvas.width = SIZE; this.canvas.height = SIZE;
-    this.canvas.style.cssText = 'position:fixed;display:none;z-index:60;pointer-events:none;border-radius:8px;';
+    this.canvas.style.cssText = 'position:fixed;display:none;z-index:480;pointer-events:none;border-radius:8px;';
     document.body.appendChild(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false });
     this.renderer.setClearColor(0x101014, 1);

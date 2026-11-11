@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { CharacterEngine } from './render/character-engine';
 import { agoLabel, type AnimProjectApi } from './useAnimProject';
 import { nativeBridge } from './platform/native-fs';
 import { isEditableClipFormat } from './anim-edit/xwrite';
+import { IconSegmented, Segmented, Switch, Tool, ToolGroup } from './ui/Panel';
+import { IcoCheckAll, IcoCopy, IcoFilm, IcoFolderDown, IcoFolderOpen, IcoGrid, IcoList, IcoPaste, IcoPencil, IcoReset, IcoSave, IcoSearch, IcoTrash, IcoUndo, IcoX } from './ui/icons';
 
 // One animation in the browser. Carries everything both the engine (id/name/format/rel) and the
 // viewer's playClip (actor/isMod) need, so a row can be handed straight to either.
@@ -21,10 +23,13 @@ type Props = {
   toast: (msg: string) => void;
   /** Starts the list filtered, e.g. to the clips of a Gunworks grip session. */
   initialQuery?: string;
+  renderThumb?: (c: AnimRow) => ReactNode;
 };
 
-const ROW_H = 34;
-const input = { background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '6px 8px', fontSize: 12 } as const;
+const ROW_H = 36, GAP = 8, PAD = 10, LABEL_H = 44;
+const CARD_TARGET = [116, 152, 204];
+const VIEW_KEY = 'pz-grid-view:animBrowser', SIZE_KEY = 'pz-anim-browser-size';
+const field = { height: 30, boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 7, fontSize: 12.5 } as const;
 
 /** Name tokens worth offering as a one-click filter: CamelCase / underscore words, minus the actor
  *  prefix and bare numbers. PZ names the weapon in the middle or at the end (Bob_AttackFloorRifle,
@@ -43,7 +48,7 @@ function nameTokens(name: string): string[] {
 /** Browse every animation, hop between them, and bulk-paste the copied node edits onto a chosen set.
  *  Deliberately one surface: picking which animations to paste onto is the same act as finding the
  *  animation you want to look at, and doing both in one list means you can check the result in place. */
-export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen, onClose, project, bump, toast, initialQuery }: Props) {
+export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen, onClose, project, bump, toast, initialQuery, renderThumb }: Props) {
   void boneTick; // bumped on every edit: re-reads the engine's clipboard / badge / undo state below
   const [q, setQ] = useState(initialQuery ?? '');
   const [facet, setFacet] = useState('');
@@ -57,6 +62,15 @@ export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen,
   const [result, setResult] = useState<{ clips: number; bones: number; skipped: number; errors: string[] } | null>(null);
   const lastRow = useRef<number | null>(null); // anchor for shift-range ticking
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<'grid' | 'list'>(() => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } });
+  const [size, setSize] = useState(() => { try { const n = Number(localStorage.getItem(SIZE_KEY)); return n >= 1 && n <= 3 ? n : 2; } catch { return 2; } });
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = scrollRef.current; if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el); setWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
 
   const xfer = engine.nodeXferInfo();
   const editMap = useMemo(() => engine.clipEditMap(), [engine, boneTick]); // rel -> edited bones, refreshed on every edit
@@ -87,7 +101,13 @@ export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen,
       .filter((x) => x.n > 1).sort((a, b) => a.n - b.n).slice(0, 4);
   }, [xfer?.clip, items]);
 
-  const rowVirt = useVirtualizer({ count: shown.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW_H, overscan: 8 });
+  const list = view === 'list';
+  const inner = Math.max(0, width - PAD * 2);
+  const cols = list ? 1 : Math.max(2, Math.round((inner + GAP) / (CARD_TARGET[size - 1] + GAP)));
+  const cardW = inner ? Math.floor((inner - (cols - 1) * GAP) / cols) : CARD_TARGET[size - 1];
+  const rowH = list ? ROW_H : cardW + LABEL_H;
+  const rowVirt = useVirtualizer({ count: Math.ceil(shown.length / cols), getScrollElement: () => scrollRef.current, estimateSize: () => rowH + (list ? 0 : GAP), overscan: list ? 8 : 3 });
+  useEffect(() => { rowVirt.measure(); }, [rowH, cols, list, rowVirt]);
   useEffect(() => { rowVirt.scrollToOffset(0); }, [q, facet, source, editedOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
@@ -123,143 +143,173 @@ export function AnimEditsModal({ engine, items, currentClipId, boneTick, onOpen,
     } finally { setBusy(false); }
   };
 
+  const setViewMode = (v: 'grid' | 'list') => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* per-viewer convenience only */ } };
+  const setSizePref = (n: number) => { setSize(n); try { localStorage.setItem(SIZE_KEY, String(n)); } catch { /* per-viewer convenience only */ } };
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
   const chip = (key: string, active: boolean, onClick: () => void, title: string, children: React.ReactNode) => (
-    <button key={key} className="secondary" onClick={onClick} title={title}
-      style={{ padding: '3px 9px', fontSize: 11.5, borderRadius: 999, cursor: 'pointer', whiteSpace: 'nowrap', border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`, background: active ? 'var(--accent)' : 'var(--panel)', color: active ? '#fff' : 'var(--text)' }}>{children}</button>
+    <button key={key} type="button" className="pz-tool" aria-pressed={active} onClick={onClick} title={title} style={{ height: 26, padding: '0 10px', borderRadius: 999, border: `1px solid ${active ? 'transparent' : 'var(--line)'}`, fontWeight: 500 }}>{children}</button>
+  );
+  const editedBadge = (labels: string[]) => (
+    <span title={`Edited: ${labels.join(', ')}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 600, color: 'var(--ok)', background: '#0e0e13d9', border: '1px solid #33cc6655', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap', flexShrink: 0 }}><IcoPencil size={10} />{labels.length}</span>
+  );
+  const clearEdits = (it: AnimRow) => { engine.clearClipEdits([it]); bump(); setResult(null); };
+  const tickBox = (it: AnimRow, idx: number, ticked: boolean, canPaste: boolean) => (
+    <span role="checkbox" aria-checked={ticked} title={canPaste ? 'Tick to paste onto (Shift for a range)' : 'Only .x clips can be edited'}
+      onClick={(e) => { e.stopPropagation(); if (canPaste) toggle(it.id, idx, e.shiftKey); }}
+      style={{ width: 16, height: 16, borderRadius: 4, display: 'grid', placeItems: 'center', flexShrink: 0, boxSizing: 'border-box', cursor: canPaste ? 'pointer' : 'default', opacity: canPaste ? 1 : 0.3, border: `1px solid ${ticked ? 'var(--accent)' : '#ffffff55'}`, background: ticked ? 'var(--accent)' : '#00000099', color: '#fff' }}>
+      {ticked && <svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>}
+    </span>
   );
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#000000aa', zIndex: 460, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(940px, 94vw)', height: 'min(760px, 88vh)', display: 'flex', flexDirection: 'column', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, overflow: 'hidden' }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(1120px, 94vw)', height: 'min(840px, 90vh)', display: 'flex', flexDirection: 'column', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 24px 60px -16px rgba(0,0,0,.85)' }}>
 
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '14px 16px 10px' }}>
-          <span style={{ fontWeight: 600, fontSize: 15 }}>Animations</span>
-          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>click to open · tick to paste onto</span>
-          <span style={{ flex: 1 }} />
-          <span role="button" onClick={onClose} title="Close (Esc)" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px', fontSize: 15 }}>✕</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 10px 10px 16px', borderBottom: '1px solid var(--line)' }}>
+          <div style={{ minWidth: 0, marginRight: 'auto' }}>
+            <div style={{ fontWeight: 600, fontSize: 15, lineHeight: 1.25 }}>Animations</div>
+            <div style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {stats.clips ? `${plural(stats.clips, 'animation')} edited, ${plural(stats.bones, 'bone')}` : 'Nothing edited yet'}{stats.worklist ? ` · ${stats.worklist}-clip worklist` : ''}
+              {project.savedAt ? <span title="Autosaves in this browser"> · autosaved {agoLabel(project.savedAt)}</span> : null}
+              {missing > 0 && <span title="Their mod isn't loaded, but the edits are kept" style={{ color: 'var(--sel)' }}> · {missing} not in this install</span>}
+            </div>
+          </div>
+          {project.restorable && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 1, padding: 2, borderRadius: 9, background: 'rgba(91,140,255,.14)', border: '1px solid rgba(91,140,255,.3)' }}>
+              <button type="button" className="pz-tool" onClick={project.restore} title={`Autosaved ${agoLabel(project.restorable.savedAt) || 'earlier'}`} style={{ color: '#c4d5ff', padding: '0 9px', height: 24 }}>
+                <IcoReset size={13} />Restore {project.restorable.clips || project.restorable.items} from last session
+              </button>
+              <button type="button" className="pz-tool" onClick={() => project.forget()} title="Discard the autosave" aria-label="Discard the autosave" style={{ height: 24, minWidth: 24, padding: 0 }}><IcoX size={11} /></button>
+            </span>
+          )}
+          <ToolGroup>
+            <Tool onClick={project.saveFile} disabled={!hasProject} title="Save project as .json"><IcoSave /></Tool>
+            {!!nativeBridge()?.writeFile && <Tool onClick={() => void project.saveToFolder()} disabled={!hasProject} title="Save project .json to a folder"><IcoFolderDown /></Tool>}
+            <Tool onClick={project.pickFile} title="Open a project (replaces current edits)"><IcoFolderOpen /></Tool>
+            <Tool disabled={!stats.clips} onClick={() => { const n = engine.clearProject(); project.forget(true); bump(); setResult(null); toast(n ? `cleared ${plural(n, 'animation')} - Undo to bring them back` : 'nothing to clear'); }} title="Clear all edits (undoable)"><IcoTrash /></Tool>
+          </ToolGroup>
+          <Tool onClick={onClose} title="Close (Esc)"><IcoX size={14} /></Tool>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '8px 16px', margin: '0 0 10px', background: '#00000033', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
-          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-            <b style={{ color: 'var(--text)' }}>Project</b>{stats.clips ? ` · ${stats.clips} animation${stats.clips === 1 ? '' : 's'}, ${stats.bones} bone${stats.bones === 1 ? '' : 's'}` : ' · nothing edited yet'}{stats.worklist ? ` · ${stats.worklist}-clip worklist` : ''}
-            {project.savedAt ? <span title="Autosaves in this browser"> · autosaved {agoLabel(project.savedAt)}</span> : null}
-            {missing > 0 && <span title="Their mod isn't loaded, but the edits are kept" style={{ color: '#ffd23f' }}> · {missing} not in this install</span>}
-          </span>
-          <span style={{ flex: 1 }} />
-          {project.restorable && (<>
-            {chip('restore', true, project.restore, `Autosaved ${agoLabel(project.restorable.savedAt) || 'earlier'}`, `↻ restore ${project.restorable.clips || project.restorable.items} from last session`)}
-            <span role="button" onClick={() => project.forget()} title="Discard autosave" style={{ cursor: 'pointer', color: 'var(--muted)', fontSize: 12, padding: '0 2px' }}>✕</span>
-          </>)}
-          <button className="secondary" onClick={project.saveFile} disabled={!hasProject} title="Save project as .json"
-            style={{ padding: '3px 9px', fontSize: 11.5, borderRadius: 6, border: '1px solid var(--line)', opacity: hasProject ? 1 : 0.5, cursor: hasProject ? 'pointer' : 'default' }}>save…</button>
-          {!!nativeBridge()?.writeFile && <button className="secondary" onClick={() => void project.saveToFolder()} disabled={!hasProject} title="Save project .json to a folder"
-            style={{ padding: '3px 9px', fontSize: 11.5, borderRadius: 6, border: '1px solid var(--line)', opacity: hasProject ? 1 : 0.5, cursor: hasProject ? 'pointer' : 'default' }}>to folder…</button>}
-          <button className="secondary" onClick={project.pickFile} title="Open project (replaces current edits)" style={{ padding: '3px 9px', fontSize: 11.5, borderRadius: 6, border: '1px solid var(--line)' }}>load…</button>
-          {!!stats.clips && <button className="secondary" onClick={() => { const n = engine.clearProject(); project.forget(true); bump(); setResult(null); toast(n ? `cleared ${n} animation${n === 1 ? '' : 's'} - Undo to bring them back` : 'nothing to clear'); }}
-            title="Clear all edits (undoable)" style={{ padding: '3px 9px', fontSize: 11.5, borderRadius: 6, border: '1px solid var(--line)' }}>clear all</button>}
-        </div>
-
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '0 16px 10px' }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${items.length} animations…`} autoFocus style={{ ...input, flex: '1 1 180px', minWidth: 140 }} />
-          <select value={facet} onChange={(e) => setFacet(e.target.value)} style={input}>
-            <option value="">all kinds</option>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px' }}>
+          <label style={{ ...field, flex: '1 1 220px', minWidth: 160, display: 'flex', alignItems: 'center', gap: 7, padding: '0 9px', cursor: 'text' }}>
+            <span style={{ color: 'var(--muted)', display: 'grid' }}><IcoSearch size={14} /></span>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${items.length} animations`} autoFocus
+              style={{ flex: 1, minWidth: 0, height: '100%', border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: 12.5 }} />
+            {q && <button type="button" className="pz-tool" onClick={() => setQ('')} title="Clear search" aria-label="Clear search" style={{ height: 20, minWidth: 20, padding: 0 }}><IcoX size={10} /></button>}
+          </label>
+          <select value={facet} onChange={(e) => setFacet(e.target.value)} title="Kind" style={{ ...field, padding: '0 8px', maxWidth: 150 }}>
+            <option value="">All kinds</option>
             {facets.map((f) => <option key={f} value={f}>{f}</option>)}
           </select>
-          <select value={source} onChange={(e) => setSource(e.target.value)} style={input}>
-            <option value="">all sources</option>
+          <select value={source} onChange={(e) => setSource(e.target.value)} title="Source" style={{ ...field, padding: '0 8px', maxWidth: 220 }}>
+            <option value="">All sources</option>
             {sources.map((f) => <option key={f} value={f}>{f}</option>)}
           </select>
-          {chip('edited', editedOnly, () => setEditedOnly((v) => !v), 'Show edited only', `edited (${editMap.size})`)}
+          <Tool active={editedOnly} onClick={() => setEditedOnly((v) => !v)} title="Show edited only"><IcoPencil size={14} />{editMap.size}</Tool>
+          <IconSegmented value={view} onChange={setViewMode} options={[{ id: 'grid', icon: <IcoGrid size={14} />, title: 'Thumbnails' }, { id: 'list', icon: <IcoList size={14} />, title: 'List' }]} />
+          {!list && <IconSegmented value={String(size)} onChange={(v) => setSizePref(Number(v))} options={[{ id: '1', icon: 'S', title: 'Small thumbnails' }, { id: '2', icon: 'M', title: 'Medium thumbnails' }, { id: '3', icon: 'L', title: 'Large thumbnails' }]} />}
         </div>
 
         {!!tokens.length && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '0 16px 10px', fontSize: 11.5, color: 'var(--muted)' }}>
-            <span>from <b style={{ color: 'var(--text)' }}>{xfer!.clip}</b>:</span>
-            {tokens.map(({ t, n }) => chip(t, q.trim().toLowerCase() === t.toLowerCase(), () => pickToken(t), `Show names with "${t}"`, `${t} (${n})`))}
+            <span>Like <b style={{ color: 'var(--text)', fontWeight: 600 }}>{xfer!.clip}</b></span>
+            {tokens.map(({ t, n }) => chip(t, q.trim().toLowerCase() === t.toLowerCase(), () => pickToken(t), `Show names with "${t}"`, `${t} ${n}`))}
           </div>
         )}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px 6px', fontSize: 11, color: 'var(--muted)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 10px 6px 16px', minHeight: 28, fontSize: 11.5, color: 'var(--muted)' }}>
           <span>{shown.length} shown{sel.size ? ` · ${sel.size} ticked` : ''}</span>
           <span style={{ flex: 1 }} />
-          {!!pastable.length && <button className="secondary" onClick={selectShown} style={{ padding: '2px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)' }}>tick all {pastable.length} shown</button>}
-          {!!sel.size && <button className="secondary" onClick={() => { setSel(new Set()); setResult(null); }} style={{ padding: '2px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--line)' }}>clear ticks</button>}
+          {!!pastable.length && <Tool onClick={selectShown} title={`Tick all ${pastable.length} shown`}><IcoCheckAll size={14} />Tick all</Tool>}
+          {!!sel.size && <Tool onClick={() => { setSel(new Set()); setResult(null); }} title="Clear ticks"><IcoX size={11} />Clear</Tool>}
         </div>
 
-        <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
-          {!shown.length && <div style={{ padding: '40px 16px', textAlign: 'center', color: 'var(--muted)', fontSize: 12.5 }}>No animations match.</div>}
+        <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)', background: '#00000026', padding: list ? 0 : PAD }}>
+          {!shown.length && <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--muted)', fontSize: 12.5 }}>No animations match.</div>}
           <div style={{ height: rowVirt.getTotalSize(), position: 'relative' }}>
             {rowVirt.getVirtualItems().map((v) => {
-              const it = shown[v.index]; if (!it) return null;
-              const labels = editMap.has(it.rel) ? engine.nodeLabelsFor(editMap.get(it.rel)!) : null;
-              const isCur = it.id === currentClipId;
-              const canPaste = isEditableClipFormat(it.format);
-              const ticked = sel.has(it.id);
-              return (
-                <div key={it.id} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: ROW_H, transform: `translateY(${v.start}px)`, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px', boxSizing: 'border-box', background: isCur ? '#5b8cff1f' : ticked ? '#ffffff08' : 'transparent', borderLeft: `2px solid ${isCur ? 'var(--accent)' : 'transparent'}` }}>
-                  <input type="checkbox" checked={ticked} disabled={!canPaste} title={canPaste ? 'Tick to paste onto' : 'Only .x clips can be edited'}
-                    onClick={(e) => { e.stopPropagation(); if (canPaste) toggle(it.id, v.index, e.shiftKey); }} onChange={() => { /* handled on click, for shift */ }}
-                    style={{ accentColor: 'var(--accent)', cursor: canPaste ? 'pointer' : 'default', opacity: canPaste ? 1 : 0.3, flexShrink: 0 }} />
-                  <div onClick={() => { if (!isCur) onOpen(it); }} title={isCur ? 'Already open' : 'Open in pose editor'} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', height: '100%' }}>
-                    <span style={{ fontSize: 12.5, color: isCur ? '#fff' : 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.name}</span>
-                    <span style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>{it.facet}{it.source !== 'Vanilla' ? ` · ${it.source}` : ''}</span>
-                    <span style={{ flex: 1 }} />
-                    {labels && <span title={`edited nodes: ${labels.join(', ')}`} style={{ fontSize: 10.5, color: '#33cc66', border: '1px solid #33cc6655', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap', flexShrink: 0 }}>{labels.length} node{labels.length === 1 ? '' : 's'}</span>}
+              const start = v.index * cols;
+              if (list) {
+                const it = shown[start]; if (!it) return null;
+                const labels = editMap.has(it.rel) ? engine.nodeLabelsFor(editMap.get(it.rel)!) : null;
+                const isCur = it.id === currentClipId, canPaste = isEditableClipFormat(it.format), ticked = sel.has(it.id);
+                return (
+                  <div key={it.id} className="pz-row" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: ROW_H, transform: `translateY(${v.start}px)`, display: 'flex', alignItems: 'center', gap: 10, padding: '0 10px 0 14px', boxSizing: 'border-box', borderBottom: '1px solid #ffffff0a', background: isCur ? '#5b8cff1f' : ticked ? '#ffffff08' : undefined, borderLeft: `2px solid ${isCur ? 'var(--accent)' : 'transparent'}` }}>
+                    {tickBox(it, start, ticked, canPaste)}
+                    <div onClick={() => { if (!isCur) onOpen(it); }} title={isCur ? 'Already open' : 'Open in the pose editor'} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', height: '100%' }}>
+                      <span style={{ fontSize: 12.5, color: isCur ? '#fff' : 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.name}</span>
+                      <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 2 }}>{it.facet}{it.source !== 'Vanilla' ? ` · ${it.source}` : ''}</span>
+                      <span style={{ flex: 1 }} />
+                      {labels && editedBadge(labels)}
+                    </div>
+                    {labels && <Tool onClick={() => clearEdits(it)} title="Clear this animation's edits"><IcoReset size={13} /></Tool>}
                   </div>
-                  {labels && <span role="button" title="Clear this animation's edits" onClick={(e) => { e.stopPropagation(); engine.clearClipEdits([it]); bump(); setResult(null); }}
-                    style={{ cursor: 'pointer', color: 'var(--muted)', fontSize: 12, padding: '0 4px', flexShrink: 0 }}>↺</span>}
+                );
+              }
+              return (
+                <div key={v.key} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: rowH, transform: `translateY(${v.start}px)`, display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: GAP }}>
+                  {shown.slice(start, start + cols).map((it, ci) => {
+                    const idx = start + ci;
+                    const labels = editMap.has(it.rel) ? engine.nodeLabelsFor(editMap.get(it.rel)!) : null;
+                    const isCur = it.id === currentClipId, canPaste = isEditableClipFormat(it.format), ticked = sel.has(it.id);
+                    return (
+                      <div key={it.id} className="pz-card" onClick={() => { if (!isCur) onOpen(it); }} title={isCur ? `${it.name} (open)` : `${it.name}: open in the pose editor`}
+                        style={{ cursor: 'pointer', border: `1px solid ${isCur ? 'var(--accent)' : ticked ? '#ffffff66' : 'var(--line)'}`, background: isCur ? '#5b8cff22' : '#14141a', borderRadius: 9, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: rowH, boxSizing: 'border-box', minWidth: 0 }}>
+                        <div style={{ flex: 1, minHeight: 0, position: 'relative', background: '#101014', display: 'grid', placeItems: 'center' }}>
+                          {renderThumb ? renderThumb(it) : <span style={{ color: '#3a3a44' }}><IcoFilm size={26} /></span>}
+                          <span style={{ position: 'absolute', top: 6, left: 6, zIndex: 1 }}>{tickBox(it, idx, ticked, canPaste)}</span>
+                          {labels && <span style={{ position: 'absolute', top: 5, right: 5, zIndex: 1 }}>{editedBadge(labels)}</span>}
+                          {labels && <span style={{ position: 'absolute', bottom: 4, right: 4, zIndex: 1, borderRadius: 7, background: '#0e0e13d9' }} onClick={(e) => e.stopPropagation()}><Tool onClick={() => clearEdits(it)} title="Clear this animation's edits"><IcoReset size={13} /></Tool></span>}
+                        </div>
+                        <div style={{ padding: '6px 8px', borderTop: '1px solid var(--line)', height: LABEL_H, boxSizing: 'border-box' }}>
+                          <div style={{ fontSize: 11.5, color: isCur ? '#fff' : 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.name}</div>
+                          <div style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.facet}{it.source !== 'Vanilla' ? ` · ${it.source}` : ''}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}
           </div>
         </div>
 
-        <div style={{ padding: '10px 16px 14px', display: 'flex', flexDirection: 'column', gap: 9 }}>
+        <div style={{ padding: '10px 16px 12px', display: 'flex', flexDirection: 'column', gap: 9 }}>
           {xfer ? (<>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Copied from <b style={{ color: 'var(--text)' }}>{xfer.clip || 'this animation'}</b>:</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ color: '#a9c1ff', display: 'grid' }}><IcoCopy size={14} /></span>
+              <span style={{ fontSize: 12, color: 'var(--text)', fontWeight: 600 }}>{xfer.clip || 'This animation'}</span>
               {xfer.nodes.map((n) => chip(n.bone, !nodesOff.has(n.bone), () => { setNodesOff((p) => { const s = new Set(p); if (s.has(n.bone)) s.delete(n.bone); else s.add(n.bone); return s; }); setResult(null); },
-                `${n.bones} bone${n.bones === 1 ? '' : 's'}${n.animated ? ', animated' : ''} (click to toggle)`, n.label))}
+                `${plural(n.bones, 'bone')}${n.animated ? ', animated' : ''} (click to toggle)`, n.label))}
               <span style={{ flex: 1 }} />
-              <span role="button" onClick={() => { engine.clearNodeXfer(); bump(); setResult(null); }} title="Clear copied edits" style={{ cursor: 'pointer', color: 'var(--muted)', fontSize: 12 }}>✕</span>
+              <Tool onClick={() => { engine.clearNodeXfer(); bump(); setResult(null); }} title="Forget the copied edits"><IcoX size={11} /></Tool>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: 11.5 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }} title="Hold the pose for the whole clip">
-                <input type="radio" checked={mode === 'offset'} onChange={() => { setMode('offset'); setResult(null); }} style={{ accentColor: 'var(--accent)' }} />pose offset
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: xfer.animated ? 'pointer' : 'default', opacity: xfer.animated ? 1 : 0.4 }}
-                title={xfer.animated ? 'Copy the keys, stretched to each clip' : 'Nothing copied moves over time'}>
-                <input type="radio" disabled={!xfer.animated} checked={mode === 'timeline'} onChange={() => { setMode('timeline'); setResult(null); }} style={{ accentColor: 'var(--accent)' }} />full timeline
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: 'var(--muted)' }}>
-                <input type="checkbox" checked={skipEdited} onChange={(e) => { setSkipEdited(e.target.checked); setResult(null); }} style={{ accentColor: 'var(--accent)' }} />keep edits already on the target
-              </label>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: 11.5, color: 'var(--muted)', flex: 1, minWidth: 0 }}>
-                {result
-                  ? <span style={{ color: result.clips ? '#33cc66' : 'var(--muted)' }}>{result.clips ? `✓ pasted onto ${result.clips} animation${result.clips === 1 ? '' : 's'} (${result.bones} bones)${result.skipped ? ` · ${result.skipped} kept` : ''}` : (result.errors[0] || 'nothing changed')}</span>
-                  : null}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ width: 230 }}>
+                <Segmented value={mode} onChange={(v) => { setMode(v); setResult(null); }} options={[
+                  { id: 'offset', label: 'Pose offset', title: 'Hold the pose for the whole clip' },
+                  { id: 'timeline', label: 'Full timeline', disabled: !xfer.animated, title: xfer.animated ? 'Copy the keys, stretched to each clip' : 'Nothing copied moves over time' },
+                ]} />
+              </div>
+              <Switch on={skipEdited} onChange={(v) => { setSkipEdited(v); setResult(null); }} label="Keep edits on the target" title="Animations that already have edits on these nodes keep theirs" />
+              <span style={{ fontSize: 11.5, flex: 1, minWidth: 0, textAlign: 'right', color: result?.clips ? 'var(--ok)' : 'var(--muted)' }}>
+                {result ? (result.clips ? `Pasted onto ${plural(result.clips, 'animation')} (${result.bones} bones)${result.skipped ? ` · ${result.skipped} kept` : ''}` : (result.errors[0] || 'Nothing changed')) : null}
               </span>
-              {undoLabel && <button className="secondary" onClick={() => { engine.undoLastBulk(); bump(); setResult(null); toast('undone'); }} title={`Undo: ${undoLabel}`} style={{ padding: '6px 12px', fontSize: 12, borderRadius: 6, border: '1px solid var(--line)' }}>Undo</button>}
-              <button disabled={!selected.length || !activeNodes.length || busy} onClick={apply}
-                title={!activeNodes.length ? 'Pick at least one node' : !selected.length ? 'Tick animations first' : undefined}
-                style={{ padding: '8px 16px', fontSize: 12.5, borderRadius: 6, whiteSpace: 'nowrap', cursor: selected.length && activeNodes.length && !busy ? 'pointer' : 'default', border: `1px solid ${selected.length && activeNodes.length ? 'var(--accent)' : 'var(--line)'}`, background: selected.length && activeNodes.length ? 'var(--accent)' : 'var(--panel)', color: selected.length && activeNodes.length ? '#fff' : 'var(--muted)' }}>
-                {busy ? 'Pasting…' : `Paste ${activeNodes.length} node${activeNodes.length === 1 ? '' : 's'} onto ${selected.length}`}
+              {undoLabel && <Tool onClick={() => { engine.undoLastBulk(); bump(); setResult(null); toast('undone'); }} title={`Undo: ${undoLabel}`}><IcoUndo /></Tool>}
+              <button type="button" className="pz-tool pz-primary" disabled={!selected.length || !activeNodes.length || busy} onClick={apply} style={{ height: 32 }}
+                title={!activeNodes.length ? 'Pick at least one node' : !selected.length ? 'Tick animations first' : undefined}>
+                <IcoPaste size={14} />{busy ? 'Pasting' : `Paste ${plural(activeNodes.length, 'node')} onto ${selected.length}`}
               </button>
             </div>
           </>) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: 11.5, color: 'var(--muted)', flex: 1, lineHeight: 1.5 }}>
-                Nothing copied yet. Copy edited nodes to paste them onto other animations.
-              </span>
-              {undoLabel && <button className="secondary" onClick={() => { engine.undoLastBulk(); bump(); toast('undone'); }} title={`Undo: ${undoLabel}`} style={{ padding: '6px 12px', fontSize: 12, borderRadius: 6, border: '1px solid var(--line)' }}>Undo</button>}
-              <button disabled={!copyable} onClick={() => { const n = engine.copyNodeEdits(); bump(); toast(n ? `copied ${n} node${n === 1 ? '' : 's'}` : 'nothing to copy'); }}
-                title={copyable ? undefined : 'Edit a node first'}
-                style={{ padding: '8px 16px', fontSize: 12.5, borderRadius: 6, whiteSpace: 'nowrap', cursor: copyable ? 'pointer' : 'default', border: `1px solid ${copyable ? 'var(--accent)' : 'var(--line)'}`, background: copyable ? 'var(--accent)' : 'var(--panel)', color: copyable ? '#fff' : 'var(--muted)' }}>
-                Copy {copyable || ''} edited node{copyable === 1 ? '' : 's'}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 11.5, color: 'var(--muted)', flex: 1 }}>Copy your edited nodes, then tick the animations to paste them onto.</span>
+              {undoLabel && <Tool onClick={() => { engine.undoLastBulk(); bump(); toast('undone'); }} title={`Undo: ${undoLabel}`}><IcoUndo /></Tool>}
+              <button type="button" className="pz-tool pz-primary" disabled={!copyable} style={{ height: 32 }} title={copyable ? undefined : 'Edit a node first'}
+                onClick={() => { const n = engine.copyNodeEdits(); bump(); toast(n ? `copied ${plural(n, 'node')}` : 'nothing to copy'); }}>
+                <IcoCopy size={14} />Copy {copyable ? plural(copyable, 'edited node') : 'edited nodes'}
               </button>
             </div>
           )}
