@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { AuthState } from './auth';
+import { IconBtn } from '../ui/Panel';
+import { IcoX } from '../ui/icons';
 
 // Email + password sign-in / sign-up dialog for the optional online sharing feature, plus a
 // "forgot password" mode that emails a reset link.
@@ -35,46 +37,47 @@ export function AuthModal({ auth, onClose }: { auth: AuthState; onClose: () => v
     finally { setBusy(false); }
   };
 
-  const input = { background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '9px 11px', fontSize: 13, width: '100%' } as const;
+  const input = { background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, minHeight: 28, padding: '5px 10px', fontSize: 12, width: '100%' } as const;
+  const label = { fontSize: 11, color: 'var(--muted)' } as const;
   const title = mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create an account' : 'Reset your password';
-  const cta = busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send reset link';
+  const hint = mode === 'reset' ? "We'll email you a link to set a new password." : 'Only needed to share renders online.';
+  const cta = busy ? 'Please wait' : mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send reset link';
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#000000aa', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
       <form onClick={(e) => e.stopPropagation()} onSubmit={submit}
-        style={{ width: 380, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 20, boxShadow: '0 24px 70px #000000aa' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+        style={{ width: 360, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16, boxShadow: '0 24px 70px var(--scrim)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
           <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
-          <span role="button" onClick={onClose} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
-        </div>
-        <div style={{ color: 'var(--muted)', fontSize: 12.5, marginBottom: 14 }}>
-          {mode === 'reset' ? "We'll email you a link to set a new password." : 'Only needed to share renders online.'}
+          <span className="infoi">i<span className="tip">{hint}</span></span>
+          <span style={{ flex: 1 }} />
+          <IconBtn small title="Close" onClick={onClose}><IcoX /></IconBtn>
         </div>
 
-        <label style={{ fontSize: 12, color: 'var(--muted)' }}>Email</label>
-        <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ ...input, margin: '4px 0 10px' }} />
+        <label style={label}>Email</label>
+        <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ ...input, margin: '4px 0 8px' }} />
 
         {mode !== 'reset' && (
           <>
-            <label style={{ fontSize: 12, color: 'var(--muted)' }}>Password</label>
-            <input type="password" required minLength={6} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={(e) => setPw(e.target.value)} style={{ ...input, margin: '4px 0 6px' }} />
+            <label style={label}>Password</label>
+            <input type="password" required minLength={6} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={(e) => setPw(e.target.value)} style={{ ...input, margin: '4px 0 4px' }} />
           </>
         )}
 
         {mode === 'in' && (
           <div style={{ textAlign: 'right', marginTop: 4 }}>
-            <a role="button" onClick={() => swap('reset')} style={{ cursor: 'pointer', fontSize: 12 }}>Forgot password?</a>
+            <a role="button" onClick={() => swap('reset')} style={{ cursor: 'pointer', fontSize: 11 }}>Forgot password?</a>
           </div>
         )}
 
-        {err && <div style={{ color: '#ff8a8a', fontSize: 12.5, margin: '8px 0 0' }}>{err}</div>}
-        {info && <div style={{ color: '#6fd08a', fontSize: 12.5, margin: '8px 0 0' }}>{info}</div>}
+        {err && <div style={{ color: 'var(--danger-soft)', fontSize: 12, margin: '8px 0 0' }}>{err}</div>}
+        {info && <div style={{ color: 'var(--ok)', fontSize: 12, margin: '8px 0 0' }}>{info}</div>}
 
-        <button type="submit" disabled={busy} style={{ width: '100%', padding: '10px', marginTop: 14, fontWeight: 600, opacity: busy ? 0.6 : 1 }}>
+        <button type="submit" disabled={busy} style={{ width: '100%', height: 28, marginTop: 12, fontSize: 12, fontWeight: 600 }}>
           {cta}
         </button>
 
-        <div style={{ textAlign: 'center', marginTop: 12, fontSize: 12.5, color: 'var(--muted)' }}>
+        <div style={{ textAlign: 'center', marginTop: 12, fontSize: 12, color: 'var(--muted)' }}>
           {mode === 'in' ? (
             <>No account? <a role="button" onClick={() => swap('up')} style={{ cursor: 'pointer' }}>Create one</a></>
           ) : mode === 'up' ? (

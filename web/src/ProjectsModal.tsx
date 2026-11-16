@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { nativeBridge } from './platform/native-fs';
 import { agoLabel } from './useAnimProject';
 import { newProjectId, parseProjectFile, projectFileName, projectLibrary, projectStats, statsLine, uniqueName, type CurrentProject, type ProjectRecord } from './projects';
+import { IconBtn, Tool } from './ui/Panel';
+import { IcoCopy, IcoDownload, IcoFolderOpen, IcoPencil, IcoPlus, IcoSave, IcoSaveAs, IcoTrash, IcoUser, IcoX } from './ui/icons';
 
 export type ProjectInfo = { name: string | null; dirty: boolean };
 
@@ -17,8 +19,8 @@ type Props = {
   toast: (msg: string) => void;
 };
 
-const input = { background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '7px 9px', fontSize: 13 } as const;
-const small = { padding: '5px 10px', fontSize: 12, borderRadius: 6, whiteSpace: 'nowrap' as const };
+const input = { background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, height: 28, padding: '0 8px', fontSize: 12 } as const;
+const btn = { height: 28, padding: '0 12px', fontSize: 12, borderRadius: 6, whiteSpace: 'nowrap' as const, display: 'inline-flex', alignItems: 'center', gap: 6 };
 
 const whenLabel = (t: number) => (Date.now() - t < 86_400_000 ? agoLabel(t) : new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }));
 
@@ -120,88 +122,86 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
 
   const locked = !!busy;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#000000aa', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => { if (!busy) onClose(); }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ position: 'relative', width: 760, maxWidth: '96vw', maxHeight: '88vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'baseline', gap: 10 }}>
-          <span style={{ fontWeight: 600, fontSize: 15 }}>Projects</span>
-          <span style={{ flex: 1 }} />
-          <span role="button" onClick={() => { if (!busy) onClose(); }} title="Close (Esc)" style={{ cursor: 'pointer', color: 'var(--muted)' }}>✕</span>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => { if (!busy) onClose(); }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ position: 'relative', width: 760, maxWidth: '96vw', maxHeight: '88vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 70px var(--scrim)' }}>
+        <div style={{ padding: '12px 12px 12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Projects</span>
+          <IconBtn small title="Close (Esc)" onClick={() => { if (!busy) onClose(); }}><IcoX /></IconBtn>
         </div>
 
-        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', background: '#00000033', display: 'flex', flexDirection: 'column', gap: 9 }}>
+        <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--line)', background: 'var(--well)', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {current ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>Open project</span>
-              <span style={{ fontWeight: 600, fontSize: 14, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={current.name}>{current.name}</span>
-              <span style={{ fontSize: 11.5, color: dirty ? '#ffd23f' : '#33cc66' }}>{dirty ? '● unsaved changes' : 'all changes saved'}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 600, fontSize: 13, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`Open project: ${current.name}`}>{current.name}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--muted)' }}>
+                <span style={{ width: 7, height: 7, borderRadius: 999, background: dirty ? 'var(--sel)' : 'var(--ok)' }} />{dirty ? 'Unsaved changes' : 'Saved'}
+              </span>
               <span style={{ flex: 1 }} />
-              <button disabled={locked} onClick={() => void doSave()} title="Save over this project" style={{ padding: '7px 16px', fontSize: 12.5 }}>Save</button>
-              <button className="secondary" disabled={locked} onClick={() => setSaveAs(saveAs == null ? uniqueName(`${current.name} copy`, names) : null)} style={{ padding: '7px 14px', fontSize: 12.5 }}>Save as new…</button>
+              <Tool title="Save as a new project" active={saveAs != null} disabled={locked} onClick={() => setSaveAs(saveAs == null ? uniqueName(`${current.name} copy`, names) : null)}><IcoSaveAs /></Tool>
+              <button disabled={locked} onClick={() => void doSave()} title="Save over this project" style={{ ...btn, fontWeight: 600 }}><IcoSave size={14} />Save</button>
             </div>
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12.5, color: 'var(--muted)', flex: '1 1 220px' }}>Not saved as a project yet.</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <input value={saveAs ?? ''} onChange={(e) => setSaveAs(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && saveAs?.trim()) void doSave(saveAs.trim()); }}
-                placeholder="Project name" style={{ ...input, flex: '1 1 200px' }} />
-              <button disabled={locked || !saveAs?.trim()} onClick={() => void doSave(saveAs!.trim())} style={{ padding: '7px 16px', fontSize: 12.5 }}>Save as project</button>
+                placeholder="Project name" title="Not saved as a project yet" style={{ ...input, flex: '1 1 200px' }} />
+              <button disabled={locked || !saveAs?.trim()} onClick={() => void doSave(saveAs!.trim())} style={{ ...btn, fontWeight: 600 }}><IcoSave size={14} />Save project</button>
             </div>
           )}
           {current && saveAs != null && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input autoFocus value={saveAs} onChange={(e) => setSaveAs(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && saveAs.trim()) void doSave(saveAs.trim()); if (e.key === 'Escape') { e.stopPropagation(); setSaveAs(null); } }}
                 placeholder="New project name" style={{ ...input, flex: 1 }} />
-              <button disabled={locked || !saveAs.trim()} onClick={() => void doSave(saveAs.trim())} style={{ padding: '7px 14px', fontSize: 12.5 }}>Save copy</button>
+              <button className="secondary" disabled={locked || !saveAs.trim()} onClick={() => void doSave(saveAs.trim())} style={btn}>Save copy</button>
             </div>
           )}
         </div>
 
-        <div style={{ padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontWeight: 600, fontSize: 13 }}>Your projects{records?.length ? ` (${records.length})` : ''}</span>
+        <div style={{ padding: '8px 12px 8px 16px', display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ fontWeight: 600, fontSize: 13 }}>Your projects</span>
+          {!!records?.length && <span style={{ fontSize: 11, color: 'var(--muted)', marginLeft: 4 }}>{records.length}</span>}
           <span style={{ flex: 1 }} />
-          <button className="secondary" disabled={locked} onClick={() => guarded('starting a new project', onNew)} title="Start over with one blank survivor" style={small}>New project</button>
-          <button className="secondary" disabled={locked} onClick={importFile} title="Import and open a .pzproject.json file" style={small}>Import file…</button>
+          <Tool title="New project: start over with one blank survivor" disabled={locked} onClick={() => guarded('starting a new project', onNew)}><IcoPlus /></Tool>
+          <Tool title="Import a .pzproject.json file" disabled={locked} onClick={importFile}><IcoFolderOpen /></Tool>
         </div>
 
-        <div style={{ flex: 1, minHeight: 120, overflow: 'auto', padding: '0 16px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {records == null ? <div style={{ color: 'var(--muted)', fontSize: 13, padding: 24, textAlign: 'center' }}>Loading…</div>
+        <div style={{ flex: 1, minHeight: 120, overflow: 'auto', padding: '0 16px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {records == null ? <div style={{ color: 'var(--muted)', padding: 24, textAlign: 'center' }}><span className="spinner" /></div>
             : !records.length ? (
-              <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '36px 12px', lineHeight: 1.6 }}>
-                No projects yet.
-              </div>
+              <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '36px 12px' }}>No projects yet.</div>
             ) : records.map((r) => {
               const isCurrent = current?.id === r.id;
               return (
-                <div key={r.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 8, borderRadius: 8, border: `1px solid ${isCurrent ? 'var(--accent)' : 'var(--line)'}`, background: isCurrent ? '#5b8cff14' : 'transparent' }}>
+                <div key={r.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 8, borderRadius: 8, border: `1px solid ${isCurrent ? 'var(--accent)' : 'var(--line)'}`, background: isCurrent ? 'var(--accent-soft)' : 'transparent' }}>
                   <button className="secondary" disabled={locked} onClick={() => guarded(`opening "${r.name}"`, () => onOpen(r))} title={`Open ${r.name}`}
-                    style={{ width: 54, height: 70, padding: 0, flexShrink: 0, overflow: 'hidden', borderRadius: 6, display: 'grid', placeItems: 'center', background: '#1b1d24' }}>
-                    {r.thumb ? <img src={r.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ color: 'var(--muted)', fontSize: 18 }}>◈</span>}
+                    style={{ width: 54, height: 70, padding: 0, flexShrink: 0, overflow: 'hidden', borderRadius: 6, display: 'grid', placeItems: 'center', background: 'var(--well)', color: 'var(--muted)' }}>
+                    {r.thumb ? <img src={r.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <IcoUser size={20} />}
                   </button>
-                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                     {renaming?.id === r.id ? (
                       <input autoFocus value={renaming.name} onChange={(e) => setRenaming({ id: r.id, name: e.target.value })}
                         onKeyDown={(e) => { if (e.key === 'Enter') void rename(r, renaming.name); if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }}
-                        onBlur={() => void rename(r, renaming.name)} style={{ ...input, padding: '4px 7px' }} />
+                        onBlur={() => void rename(r, renaming.name)} style={{ ...input, height: 24 }} />
                     ) : (
                       <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', minWidth: 0 }}>
-                        <span style={{ fontWeight: 600, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.name}>{r.name}</span>
-                        {isCurrent && <span style={{ fontSize: 10.5, color: 'var(--accent)', whiteSpace: 'nowrap' }}>open{dirty ? ' · unsaved changes' : ''}</span>}
+                        <span style={{ fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.name}>{r.name}</span>
+                        {isCurrent && <span style={{ fontSize: 11, color: 'var(--accent-text)', whiteSpace: 'nowrap' }}>Open{dirty ? ' · unsaved' : ''}</span>}
                       </div>
                     )}
-                    <span style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.45 }}>saved {whenLabel(r.savedAt)} · {statsLine(r.stats)}</span>
+                    <span style={{ fontSize: 11, color: 'var(--muted)', lineHeight: 1.45 }}>Saved {whenLabel(r.savedAt)} · {statsLine(r.stats)}</span>
                   </div>
                   {deleting === r.id ? (
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
-                      <span style={{ fontSize: 12, color: '#ff8a8a' }}>Delete for good?</span>
-                      <button className="secondary" onClick={() => setDeleting(null)} style={small}>Keep</button>
-                      <button onClick={() => void remove(r)} style={{ ...small, background: '#c0392b', borderColor: '#c0392b' }}>Delete</button>
+                      <span style={{ fontSize: 12, color: 'var(--danger-soft)' }}>Delete for good?</span>
+                      <button className="secondary" onClick={() => setDeleting(null)} style={btn}>Keep</button>
+                      <button onClick={() => void remove(r)} style={{ ...btn, background: 'var(--danger)', color: 'var(--on-accent)' }}>Delete</button>
                     </div>
                   ) : (
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0, maxWidth: '46%' }}>
-                      <button disabled={locked} onClick={() => guarded(`opening "${r.name}"`, () => onOpen(r))} title={isCurrent ? 'Reload last save' : `Open ${r.name}`} style={small}>{isCurrent ? 'Reopen' : 'Open'}</button>
-                      <button className="secondary" disabled={locked} onClick={() => setRenaming({ id: r.id, name: r.name })} style={small}>Rename</button>
-                      <button className="secondary" disabled={locked} onClick={() => void duplicate(r)} style={small}>Duplicate</button>
-                      <button className="secondary" disabled={locked} onClick={() => void exportFile(r)} title="Export as .pzproject.json" style={small}>Export</button>
-                      <button className="secondary" disabled={locked} onClick={() => setDeleting(r.id)} style={{ ...small, color: '#ff8a8a' }}>Delete</button>
+                    <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0 }}>
+                      <Tool title="Rename" disabled={locked} onClick={() => setRenaming({ id: r.id, name: r.name })}><IcoPencil /></Tool>
+                      <Tool title="Duplicate" disabled={locked} onClick={() => void duplicate(r)}><IcoCopy /></Tool>
+                      <Tool title="Export as .pzproject.json" disabled={locked} onClick={() => void exportFile(r)}><IcoDownload /></Tool>
+                      <Tool title="Delete" disabled={locked} onClick={() => setDeleting(r.id)}><IcoTrash /></Tool>
+                      <button className="secondary" disabled={locked} onClick={() => guarded(`opening "${r.name}"`, () => onOpen(r))} title={isCurrent ? 'Reload last save' : `Open ${r.name}`} style={{ ...btn, marginLeft: 4 }}>{isCurrent ? 'Reopen' : 'Open'}</button>
                     </div>
                   )}
                 </div>
@@ -210,23 +210,23 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
         </div>
 
         {(ask || busy) && (
-          <div style={{ position: 'absolute', inset: 0, background: '#000000bb', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'var(--scrim)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
             {busy ? (
-              <div style={{ fontSize: 14, color: 'var(--text)' }}>{busy.charAt(0).toUpperCase() + busy.slice(1)}{busy.endsWith('…') ? '' : '…'}</div>
+              <div style={{ fontSize: 13, color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 8 }}><span className="spinner" />{busy.charAt(0).toUpperCase() + busy.slice(1).replace(/…$/, '')}</div>
             ) : ask && (
-              <div style={{ width: 440, maxWidth: '100%', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 18 }}>
-                <div style={{ fontWeight: 600, marginBottom: 6 }}>{current ? 'Unsaved changes' : 'Keep the current workspace?'}</div>
-                <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>
+              <div style={{ width: 440, maxWidth: '100%', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
+                <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{current ? 'Unsaved changes' : 'Keep the current workspace?'}</div>
+                <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 12 }}>
                   {current ? <>Save the changes to <b style={{ color: 'var(--text)' }}>{current.name}</b> before {ask.label}?</> : <>It isn't saved as a project. Save it before {ask.label}, or it is replaced.</>}
                 </div>
                 {!current && (
                   <input autoFocus value={askName} onChange={(e) => setAskName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void saveThen(); }}
-                    placeholder="Project name" style={{ ...input, width: '100%', boxSizing: 'border-box', marginBottom: 14 }} />
+                    placeholder="Project name" style={{ ...input, width: '100%', boxSizing: 'border-box', marginBottom: 12 }} />
                 )}
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                  <button className="secondary" onClick={() => setAsk(null)} style={{ padding: '8px 14px' }}>Cancel</button>
-                  <button className="secondary" onClick={() => void run(ask.label, ask.run)} style={{ padding: '8px 14px' }}>{current ? "Don't save" : 'Discard it'}</button>
-                  <button onClick={() => void saveThen()} style={{ padding: '8px 14px' }}>{current ? 'Save first' : 'Save as project'}</button>
+                  <button className="secondary" onClick={() => setAsk(null)} style={btn}>Cancel</button>
+                  <button className="secondary" onClick={() => void run(ask.label, ask.run)} style={btn}>{current ? "Don't save" : 'Discard it'}</button>
+                  <button onClick={() => void saveThen()} style={{ ...btn, fontWeight: 600 }}>{current ? 'Save first' : 'Save as project'}</button>
                 </div>
               </div>
             )}

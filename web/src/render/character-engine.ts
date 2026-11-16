@@ -2420,6 +2420,7 @@ export class CharacterEngine {
   private sameAttach(a: PropAttach | null, b: PropAttach | null) { if (!a && !b) return true; if (!a || !b) return false; return a.kind === b.kind && a.boneName === b.boneName && a.itemName === b.itemName && a.actorId === b.actorId && a.targetObj === b.targetObj && a.offset.equals(b.offset); }
   private capturePropState(p: PlacedProp): PropState { return { kind: 'prop', xform: this.captureXform(p.obj), attach: this.cloneAttach(p.attach) }; }
   private selProps(): PlacedProp[] { return this.selection.filter((o) => o.kind === 'prop').map((o) => (o as { prop: PlacedProp }).prop); }
+  selectedActorCount(): number { return this.selActors().length; }
   private selActors(): Actor[] { return this.selection.filter((o) => o.kind === 'actor').map((o) => (o as { actor: Actor }).actor); }
   private sameObj(a: SceneObject, b: SceneObject) { return a.kind === b.kind && (a.kind === 'actor' ? a.actor === (b as { actor: Actor }).actor : a.prop === (b as { prop: PlacedProp }).prop); }
   private inSel(o: SceneObject) { return this.selection.some((x) => this.sameObj(x, o)); }

@@ -52,7 +52,6 @@ export function statsLine(s: ProjectStats): string {
   const n = (v: number, one: string, many = one + 's') => `${v} ${v === 1 ? one : many}`;
   const parts = [n(s.survivors, 'survivor')];
   if (s.edited) parts.push(n(s.edited, 'edited clip'));
-  if (s.saved) parts.push(n(s.saved, 'saved animation'));
   if (s.worklist) parts.push(`${s.worklist}-clip worklist`);
   if (s.tiles) parts.push(n(s.tiles, 'tile'));
   if (s.props) parts.push(n(s.props, 'prop'));

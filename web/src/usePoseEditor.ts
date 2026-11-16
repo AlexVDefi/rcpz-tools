@@ -22,7 +22,6 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
   const [posePresets, setPosePresets] = useState<Record<string, PoseData>>(() => { try { return JSON.parse(localStorage.getItem('pz-pose-presets') || '{}'); } catch { return {}; } }); // saved animation-edit "poses"
   useEffect(() => { localStorage.setItem('pz-pose-presets', JSON.stringify(posePresets)); }, [posePresets]);
   const [poseName, setPoseName] = useState('');
-  const [posesOpen, setPosesOpen] = useState(false); // saved-poses browser modal
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ bones: true }); // collapsed pose-panel sections (Bones list starts collapsed)
   const [dirty, setDirty] = useState(false);                      // unsaved pose edits since the last save
   const [savedName, setSavedName] = useState<string | null>(null); // the pose name this session's edits were saved under (Ctrl+S overwrites it without re-prompting)
@@ -71,9 +70,18 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     setPosePresets((p) => { const n = { ...p }; delete n[name]; return n; });
     if (savedName === name) resetSession();
   };
-  /** Swap in another project's saved animations. Every save session pointed into the old library. */
-  const replaceLibrary = (next: Record<string, PoseData>) => {
-    setPosePresets(next);
+  /** Add a project's saved poses to the browser-wide library; nothing already in it is replaced or removed. */
+  const mergeLibrary = (incoming: Record<string, PoseData>) => {
+    setPosePresets((p) => {
+      const n = { ...p };
+      for (const [name, data] of Object.entries(incoming)) {
+        if (n[name] && JSON.stringify(n[name]) === JSON.stringify(data)) continue;
+        let key = name, i = 2;
+        while (n[key]) key = `${name} ${i++}`;
+        n[key] = data;
+      }
+      return n;
+    });
     sessionsRef.current.clear(); setSavedName(null); setDirty(false);
   };
   // Ctrl+S / the floppy button. First save of an edited pose prompts for a name; after that it overwrites silently.
@@ -104,7 +112,7 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     catch (e) { toast('save failed: ' + (e instanceof Error ? e.message : String(e))); }
   };
 
-  return { posePresets, poseName, setPoseName, posesOpen, setPosesOpen, collapsed, setCollapsed, dirty, markDirty, resetSession, savedName, saveOpen, setSaveOpen, saveName, setSaveName, saveAsMode, setSaveAsMode, commitSave, requestSaveAs, savePose, loadPose, deletePose, replaceLibrary, quickSave, requestSave, downloadEditedX, saveToFolder };
+  return { posePresets, poseName, setPoseName, collapsed, setCollapsed, dirty, markDirty, resetSession, savedName, saveOpen, setSaveOpen, saveName, setSaveName, saveAsMode, setSaveAsMode, commitSave, requestSaveAs, savePose, loadPose, deletePose, mergeLibrary, quickSave, requestSave, downloadEditedX, saveToFolder };
 }
 
 export type PoseEditor = ReturnType<typeof usePoseEditor>;

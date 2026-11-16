@@ -4,6 +4,8 @@ import { KIND_TONE } from './render/physics-overlay';
 import type { Interp } from './anim-edit/fcurve';
 import { GraphEditor } from './GraphEditor';
 import { getSettings, matchBind } from './settings';
+import { ToolGroup } from './ui/Panel';
+import { IcoCamera, IcoChevron, IcoCopy, IcoFilter, IcoHere, IcoKey, IcoLoop, IcoMinus, IcoMove, IcoPaste, IcoPause, IcoPin, IcoPlay, IcoPlus, IcoRecord, IcoReset, IcoRestart, IcoSearch, IcoSliders, IcoSnow, IcoTrash, IcoUser, IcoX, Svg } from './ui/icons';
 
 export const keyId = (b: string, t: number) => b + '@' + t; // dopesheet keyframe selection id
 export const parseKeySel = (s: Set<string>) => [...s].map((id) => { const i = id.lastIndexOf('@'); return { bone: id.slice(0, i), tick: +id.slice(i + 1) }; });
@@ -40,43 +42,55 @@ function NumField({ value, display, onCommit, integer, min, max, title, width = 
   );
   return <button type="button" className="ds-val" style={{ width }} title={title ?? 'Click to type'} onClick={() => { setDraft(integer ? String(Math.round(value)) : String(value)); setEditing(true); }}>{display}</button>;
 }
-// compact functional icons (currentColor, ~15px)
-const ico = (children: ReactNode, opts?: { fill?: string; sw?: number }) => (
-  <svg width={15} height={15} viewBox="0 0 16 16" fill={opts?.fill ?? 'none'} stroke="currentColor" strokeWidth={opts?.sw ?? 1.5} strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>{children}</svg>
-);
-const IcoMinus = () => ico(<line x1="3.5" y1="8" x2="12.5" y2="8" />, { sw: 1.7 });
-const IcoPlus = () => ico(<><line x1="8" y1="3.5" x2="8" y2="12.5" /><line x1="3.5" y1="8" x2="12.5" y2="8" /></>, { sw: 1.7 });
-const IcoDiamond = () => (<svg width={13} height={13} viewBox="0 0 16 16" style={{ display: 'block' }}><rect x="4.2" y="4.2" width="7.6" height="7.6" rx="1" transform="rotate(45 8 8)" fill="currentColor" /></svg>);
-const IcoRecord = ({ on }: { on: boolean }) => (<svg width={15} height={15} viewBox="0 0 16 16" style={{ display: 'block' }}><circle cx="8" cy="8" r="5" fill={on ? '#ff3b3b' : 'none'} stroke={on ? '#ff3b3b' : 'currentColor'} strokeWidth="1.5" /></svg>);
+// One-off icons drawn on a 16-unit grid, scaled into the shared 24-unit icon at the same stroke weight.
+const ico = (children: ReactNode) => <Svg><g transform="scale(1.5)" strokeWidth={1.2}>{children}</g></Svg>;
 const IcoEnds = () => ico(<><line x1="3" y1="3.5" x2="3" y2="12.5" /><line x1="13" y1="3.5" x2="13" y2="12.5" /><rect x="6.4" y="6.4" width="3.2" height="3.2" transform="rotate(45 8 8)" fill="currentColor" stroke="none" /></>);
+const IcoClipEnd = () => ico(<><path d="M12.5 3 V13" /><path d="M2.5 8 H9.5" /><path d="M7 5.5 L9.5 8 L7 10.5" /></>);
+const IcoStretch = () => ico(<><path d="M2 8 H14" /><path d="M5 5 L2 8 L5 11" /><path d="M11 5 L14 8 L11 11" /></>);
 const IcoFit = () => ico(<><path d="M3 6 V3 H6" /><path d="M13 6 V3 H10" /><path d="M3 10 V13 H6" /><path d="M13 10 V13 H10" /></>);
-const IcoFilter = () => ico(<path d="M2.5 3.5 H13.5 L9.3 8.3 V12.5 L6.7 11 V8.3 Z" />);
-const IcoReset = () => ico(<><path d="M12.8 8 a4.8 4.8 0 1 1 -1.4 -3.4" /><path d="M13.6 2.6 V4.8 H11.4" /></>);
-const IcoSliders = () => ico(<><line x1="3" y1="5" x2="13" y2="5" /><circle cx="6" cy="5" r="1.6" fill="currentColor" stroke="none" /><line x1="3" y1="11" x2="13" y2="11" /><circle cx="10" cy="11" r="1.6" fill="currentColor" stroke="none" /></>);
-const IcoCopy = () => ico(<><rect x="5.5" y="5.5" width="7" height="7" rx="1.3" /><path d="M3.5 10.5 V4 A1.3 1.3 0 0 1 4.8 2.7 H10.5" /></>);
-const IcoPaste = () => ico(<><rect x="3.5" y="3" width="9" height="10.5" rx="1.3" /><path d="M6 3 V2.2 H10 V3" /><line x1="6" y1="7.2" x2="10" y2="7.2" /><line x1="6" y1="9.8" x2="10" y2="9.8" /></>);
-const IcoTrash = () => ico(<><path d="M3.5 4.5 H12.5" /><path d="M5.5 4.5 V3.2 H10.5 V4.5" /><path d="M4.7 4.5 L5.2 12.4 A1 1 0 0 0 6.2 13.3 H9.8 A1 1 0 0 0 10.8 12.4 L11.3 4.5" /></>);
-const IcoClose = () => ico(<><line x1="4" y1="4" x2="12" y2="12" /><line x1="12" y1="4" x2="4" y2="12" /></>);
-const IcoPlay = () => (<svg width={12} height={12} viewBox="0 0 16 16" style={{ display: 'block' }}><path d="M4.5 3 L12.5 8 L4.5 13 Z" fill="currentColor" /></svg>);
-const IcoPause = () => (<svg width={12} height={12} viewBox="0 0 16 16" style={{ display: 'block' }}><rect x="4" y="3.3" width="3" height="9.4" rx="1" fill="currentColor" /><rect x="9" y="3.3" width="3" height="9.4" rx="1" fill="currentColor" /></svg>);
-const IcoReplay = () => ico(<><path d="M12.8 8 a4.8 4.8 0 1 1 -1.4 -3.4" /><path d="M13.6 2.6 V4.8 H11.4" /></>);
-const IcoPin = () => ico(<><path d="M8 2 L8 9" /><circle cx="8" cy="11" r="2.2" fill="currentColor" stroke="none" /></>);
-const IcoCamera = () => ico(<><rect x="2" y="5" width="9" height="7" rx="1.3" /><path d="M11 7.5 L14 5.8 V11.2 L11 9.5" /></>);
 const IcoPath = () => ico(<><path d="M2.5 12 C5 12 4 5 7 5 S11 11 13.5 11" /><circle cx="2.5" cy="12" r="1.3" fill="currentColor" stroke="none" /><circle cx="13.5" cy="11" r="1.3" fill="currentColor" stroke="none" /></>);
-const IcoConstant = () => ico(<><path d="M2.5 12 H7.5 V5 H13.5" /></>);
-const IcoLinear = () => ico(<><path d="M2.5 12 L7 5 L13.5 10" /></>);
-const IcoBezier = () => ico(<><path d="M2.5 12 C6 12 5 5 8 5 S10.5 10 13.5 10" /></>);
+const IcoConstant = () => ico(<path d="M2.5 12 H7.5 V5 H13.5" />);
+const IcoLinear = () => ico(<path d="M2.5 12 L7 5 L13.5 10" />);
+const IcoBezier = () => ico(<path d="M2.5 12 C6 12 5 5 8 5 S10.5 10 13.5 10" />);
 const IcoSmooth = () => ico(<><path d="M2 12.5 C4.5 12.5 5 6 8 6 S11.5 3.5 14 3.5" /><circle cx="5.2" cy="9" r="1" /><circle cx="8" cy="6" r="1" /><circle cx="11" cy="4.6" r="1" /></>);
-const IcoGraph = () => ico(<><path d="M2.5 12.5 C5.5 12.5 6 3.5 9 3.5 S11.5 9 13.5 9" /><line x1="2.5" y1="14" x2="13.5" y2="14" strokeWidth={1} /></>);
-function SecHead({ h, label, open, onClick, extra }: { h: number; label: string; open: boolean; onClick: () => void; extra?: ReactNode }) {
+const IcoGraph = () => ico(<><path d="M2.5 12.5 C5.5 12.5 6 3.5 9 3.5 S11.5 9 13.5 9" /><line x1="2.5" y1="14" x2="13.5" y2="14" strokeWidth={0.8} /></>);
+const IcoDope = () => ico(<path d="M5 2.8 L7.2 5 L5 7.2 L2.8 5 Z M11 2.8 L13.2 5 L11 7.2 L8.8 5 Z M8 8.8 L10.2 11 L8 13.2 L5.8 11 Z" />);
+const IcoFlag = () => ico(<path d="M4 14 V2.5 M4 3 H11.5 L9.7 5.8 L11.5 8.5 H4" />);
+const IcoSwap = () => ico(<path d="M3 5.5 H13 M10.5 3 L13 5.5 L10.5 8 M13 10.5 H3 M5.5 8 L3 10.5 L5.5 13" />);
+
+/** The timeline sits outside the panel layout context, so its tools take the phone flag directly. */
+export function SheetTool({ m, title, on, rec, disabled, onClick, children }: { m?: boolean; title: string; on?: boolean; rec?: boolean; disabled?: boolean; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; children: ReactNode }) {
   return (
-    <div onClick={onClick} title={open ? 'Collapse' : 'Expand'}
-      style={{ height: h, display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', userSelect: 'none', fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.12em', color: 'var(--muted)', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-      <span style={{ fontSize: 7, display: 'inline-block', width: 8, transform: open ? 'none' : 'rotate(-90deg)' }}>{'\u25bc'}</span>{label}{extra}
+    <button type="button" className={`pz-tool${rec && on ? ' pz-danger' : ''}${m ? ' pz-mobile' : ''}`} title={title} aria-label={title} aria-pressed={on} disabled={disabled} onClick={onClick}>{children}</button>
+  );
+}
+function Seg<T extends string>({ m, value, options, onChange }: { m?: boolean; value: T | null; options: { id: T; icon: ReactNode; title: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div role="radiogroup" className="pz-group">
+      {options.map((o) => (
+        <button key={o.id} type="button" role="radio" aria-checked={o.id === value} title={o.title} aria-label={o.title} className={`pz-seg${m ? ' pz-mobile' : ''}`} style={{ padding: m ? '0 10px' : '0 6px' }} onClick={() => onChange(o.id)}>{o.icon}</button>
+      ))}
     </div>
   );
 }
-const IcoLoop = () => ico(<><path d="M3.5 7.2 V6.4 A2.7 2.7 0 0 1 6.2 3.7 H10.6" /><path d="M9 2.2 L11 3.7 L9 5.2" /><path d="M12.5 8.8 V9.6 A2.7 2.7 0 0 1 9.8 12.3 H5.4" /><path d="M7 10.8 L5 12.3 L7 13.8" /></>);
+function Stepper({ icon, title, minus, plus, onMinus, onPlus, children }: { icon: ReactNode; title: string; minus: string; plus: string; onMinus: () => void; onPlus: () => void; children: ReactNode }) {
+  return (
+    <span className="pz-group ds-stepper" title={title}>
+      <span className="ds-pre">{icon}</span>
+      <RepeatButton className="pz-tool ds-step" title={minus} onStep={onMinus}><IcoMinus size={13} /></RepeatButton>
+      {children}
+      <RepeatButton className="pz-tool ds-step" title={plus} onStep={onPlus}><IcoPlus size={13} /></RepeatButton>
+    </span>
+  );
+}
+function SecHead({ h, label, open, onClick, extra }: { h: number; label: string; open: boolean; onClick: () => void; extra?: ReactNode }) {
+  return (
+    <div onClick={onClick} title={open ? 'Collapse' : 'Expand'}
+      style={{ height: h, display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', userSelect: 'none', fontSize: 11, fontWeight: 600, lineHeight: 1, color: 'var(--muted)', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+      <IcoChevron size={9} rot={open ? 0 : -90} />{label}{extra}
+    </div>
+  );
+}
 
 /** A lane of named events placed as fractions of the clip, e.g. a linked app's markers. */
 export type EventLane = {
@@ -262,7 +276,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const pxPerFrame = usable / SF;                                                   // px between scene-frame lines
   const gridStep = Math.max(1, Math.ceil(6 / Math.max(0.01, pxPerFrame)));           // keep >= ~6px between drawn lines
   const labelStep = gridStep * Math.max(1, Math.round(48 / (pxPerFrame * gridStep))); // a frame number roughly every 48px
-  const HEAD = 19, LANE = 15, SUM = 15, SECH = 14;  // ruler header, lane, summary and section-header heights (px)
+  const HEAD = 19, LANE = 15, SUM = 15, SECH = 16;  // ruler header, lane, summary and section-header heights (px)
   const sceneRows = sections.scene ? 0 : sceneLanes.length + (partner ? 1 : 0);
   const sceneBlockH = SECH + sceneRows * LANE;      // the SCENE section, pinned above the scrolling bone lanes
   const EVL = 20, evBlockH = events ? SECH + (evOpen ? EVL : 0) : 0;
@@ -346,211 +360,178 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
     return () => window.removeEventListener('keydown', onKey, true);
   }, [freezeSel, eng, bump]);
   const endTickFromX = (clientX: number) => { const t = fToTick(fracAtFree(clientX) * SF); const g = frameStep > 0 ? lo + Math.round((t - lo) / frameStep) * frameStep : Math.round(t); return Math.round(Math.max(lo + frameStep * 1.5, g)); }; // cursor -> clip end tick (unclamped, so dragging right extends)
+  const m = !!isMobile;
+  const toggleAutoKey = () => { const n = !autoKey; setAutoKey(n); eng.setAutoKey(n); };
+  const toggleAutoEnds = () => { const n = !autoEnds; setAutoEnds(n); eng.setAutoEndpoints(n); };
+  const keyPose = () => { eng.addKeyAtCurrent(); bump(); };
+  const lengthCtl = (
+    <Stepper icon={<IcoStretch />} title="Clip speed: stretch or squash" minus="Shorter" plus="Longer"
+      onMinus={() => { eng.setLengthScale(eng.lengthScaleOf() / 1.06); bump(); }} onPlus={() => { eng.setLengthScale(eng.lengthScaleOf() * 1.06); bump(); }}>
+      <NumField value={tl.lengthScale} display={`${tl.lengthScale.toFixed(2)}x`} width={m ? 52 : 44} title="Length multiplier" onCommit={(n) => { eng.setLengthScale(n); bump(); }} />
+    </Stepper>
+  );
+  const endCtl = (<>
+    <Stepper icon={<IcoClipEnd />} title="Clip end: trim or extend" minus="Trim a frame" plus="Extend a frame" onMinus={() => { eng.nudgeClipEnd(-1); bump(); }} onPlus={() => { eng.nudgeClipEnd(1); bump(); }}>
+      <NumField value={endFrames} display={String(endFrames)} integer min={2} width={m ? 48 : 36} title="End frame" onCommit={setEndFrames} />
+    </Stepper>
+    {tl.clipEnd != null && <SheetTool m={m} title="Reset to full length" onClick={() => { eng.setClipEnd(null); bump(); }}><IcoReset /></SheetTool>}
+  </>);
+  const freezeCtl = (
+    <ToolGroup>
+      <SheetTool m={m} on={tl.freezeAt != null} title={freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}, click to move here` : 'Freeze whole body at playhead'} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}><IcoSnow /></SheetTool>
+      {tl.freezeAt != null && <SheetTool m={m} title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></SheetTool>}
+      <SheetTool m={m} on={selFrozen} disabled={!selTargets.length} title={selFreezeTitle} onClick={freezeHere}><IcoPin /></SheetTool>
+      {selFrozen && <SheetTool m={m} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoReset /></SheetTool>}
+    </ToolGroup>
+  );
+  const eventCtl = events && <SheetTool m={m} on={evMenu} title="Add an event at the playhead" onClick={(e) => toggleEvMenu(e.currentTarget)}><IcoFlag /></SheetTool>;
+  const zoomCtl = (
+    <Stepper icon={<IcoSearch size={13} />} title="Zoom (or scroll)" minus="Zoom out" plus="Zoom in" onMinus={() => setZoom((z) => clampZoom(z / 1.15))} onPlus={() => setZoom((z) => clampZoom(z * 1.15))}>
+      <span className="ds-val" style={{ width: m ? 46 : 40, cursor: 'default' }}>{zoom < 1 ? zoom.toFixed(2) : zoom.toFixed(1)}x</span>
+    </Stepper>
+  );
+  const speedCtl = (
+    <select value={speed} onChange={(e) => onSpeed(Number(e.target.value))} title="Playback speed" style={{ height: m ? 40 : 28, boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '0 6px', fontSize: 12, fontFamily: mono, cursor: 'pointer' }}>
+      {[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s}>{s}x</option>)}
+    </select>
+  );
   return (
-    <div ref={rootRef} style={{ position: 'relative', padding: '8px 10px 9px', borderBottom: '1px solid rgba(255,255,255,.07)', userSelect: 'none', WebkitUserSelect: 'none' }} onPointerEnter={() => { hoverRef.current = true; }} onPointerLeave={() => { hoverRef.current = false; }}>
+    <div ref={rootRef} style={{ position: 'relative', padding: '8px 10px 9px', borderBottom: '1px solid var(--line)', userSelect: 'none', WebkitUserSelect: 'none' }} onPointerEnter={() => { hoverRef.current = true; }} onPointerLeave={() => { hoverRef.current = false; }}>
       <style>{`
-        .ds-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.15em;color:var(--muted)}
-        .ds-chip{flex-shrink:0;white-space:nowrap;font-size:9.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;font-family:${mono};padding:2px 7px;border:1px solid rgba(255,255,255,.1);border-radius:20px}
-        .ds-ico{box-sizing:border-box;width:26px;height:26px;padding:0;margin:0;line-height:0;font-size:0;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.02);color:var(--text);cursor:pointer;transition:background .12s,border-color .12s,transform .05s,color .12s}
-        .ds-ico:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.24)}
-        .ds-ico:active{transform:translateY(1px)}
-        .ds-ico[data-on]{background:var(--accent);border-color:transparent;color:#fff}
-        .ds-ico[data-on]:hover{filter:brightness(1.12)}
-        .ds-ico[data-rec]{background:rgba(255,59,59,.14);border-color:rgba(255,59,59,.5)}
-        .ds-ico:disabled{opacity:.38;cursor:default;transform:none}
-        .ds-seg{box-sizing:border-box;display:inline-flex;align-items:stretch;height:26px;border:1px solid rgba(255,255,255,.1);border-radius:7px;overflow:hidden;background:rgba(255,255,255,.02)}
-        .ds-step{box-sizing:border-box;border:0;padding:0;margin:0;line-height:0;font-size:0;background:transparent;color:var(--text);cursor:pointer;width:23px;display:inline-flex;align-items:center;justify-content:center;transition:background .12s,transform .05s}
-        .ds-step:hover{background:rgba(255,255,255,.1)}
-        .ds-step:active{transform:translateY(1px)}
-        .ds-val{box-sizing:border-box;padding:0 2px;margin:0;border:0;border-left:1px solid rgba(255,255,255,.09);border-right:1px solid rgba(255,255,255,.09);background:transparent;color:var(--text);font-size:11px;font-variant-numeric:tabular-nums;font-family:${mono};display:inline-flex;align-items:center;justify-content:center;cursor:text;transition:background .12s}
-        .ds-val:hover{background:rgba(255,255,255,.07)}
-        .ds-val-edit{display:inline-block;text-align:center;outline:none;background:rgba(91,140,255,.18);color:#fff}
+        .ds-lbl{font-size:11px;font-weight:600;color:var(--muted)}
+        .ds-chip{flex-shrink:0;white-space:nowrap;font-size:11px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;padding:2px 8px;border:1px solid var(--line);border-radius:999px}
+        .ds-bar .pz-group>.pz-tool{height:24px;min-width:24px;padding:0 4px;border-radius:6px}
+        .ds-pre{display:grid;place-items:center;padding:0 2px 0 5px;color:var(--muted)}
+        .ds-stepper .ds-step{height:24px;min-width:22px;padding:0;border-radius:6px}
+        .ds-val{box-sizing:border-box;height:24px;padding:0 2px;margin:0;border:0;border-radius:4px;background:transparent;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;font-family:${mono};display:inline-flex;align-items:center;justify-content:center;cursor:text;transition:background .12s}
+        .ds-val:hover{background:var(--raised)}
+        .ds-val-edit{display:inline-block;text-align:center;outline:none;background:var(--accent-soft)}
         .ds-key{transition:transform .08s ease}
-        .ds-mode{box-sizing:border-box;border:0;margin:0;padding:0 9px;white-space:nowrap;background:transparent;color:var(--muted);font-size:10.5px;font-weight:600;cursor:pointer;transition:background .12s,color .12s}
-        .ds-mode:hover{background:rgba(255,255,255,.07);color:var(--text)}
-        .ds-mode[data-on]{background:var(--accent);color:#fff}
-        .ds-mode:disabled{opacity:.38;cursor:default;background:transparent;color:var(--muted)}
         .ds-frz{position:absolute;top:0;bottom:0;width:11px;margin-left:-5.5px;cursor:ew-resize;touch-action:none;z-index:3}
-        .ds-frz>div{position:absolute;left:50%;top:2px;bottom:2px;width:3px;margin-left:-1.5px;border-radius:2px;background:#96e6ff;transition:width .1s,margin-left .1s}
+        .ds-frz>div{position:absolute;left:50%;top:2px;bottom:2px;width:3px;margin-left:-1.5px;border-radius:4px;background:#96e6ff;transition:width .1s,margin-left .1s}
         .ds-frz:hover>div{width:5px;margin-left:-2.5px}
-        .ds-frz[data-sel]>div{background:#ffd23f}
-        .ds-frzx{flex-shrink:0;width:13px;height:13px;line-height:12px;text-align:center;border-radius:3px;font-size:12px;color:rgba(150,230,255,.55);cursor:pointer}
-        .ds-frzx:hover{background:rgba(255,90,90,.2);color:#ff7a7a}
+        .ds-frz[data-sel]>div{background:var(--sel)}
+        .ds-frzx{flex-shrink:0;width:13px;height:13px;display:grid;place-items:center;border-radius:4px;color:rgba(150,230,255,.55);cursor:pointer}
+        .ds-frzx:hover{color:var(--danger)}
         .ds-key:hover{transform:rotate(45deg) scale(1.3)!important;z-index:2}
-        .ds-mob .ds-ico{width:31px;height:31px;border-radius:8px}
-        .ds-mob .ds-seg{height:31px;border-radius:8px}
-        .ds-mob .ds-step{width:28px}
-        .ds-mob .ds-val{font-size:12px}
+        .ds-mob .ds-stepper .ds-step{height:36px;min-width:32px}
+        .ds-mob .ds-val{height:36px}
         .ds-scroll::-webkit-scrollbar{display:none}
-        .ds-lanes{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.28) transparent}
+        .ds-lanes{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
         .ds-lanes::-webkit-scrollbar{width:9px;height:0}
-        .ds-lanes::-webkit-scrollbar-thumb{background:rgba(255,255,255,.24);border-radius:5px;border:2px solid transparent;background-clip:content-box}
-        .ds-lanes::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.4);background-clip:content-box}
+        .ds-lanes::-webkit-scrollbar-thumb{background:var(--line);border-radius:999px;border:2px solid transparent;background-clip:content-box}
+        .ds-lanes::-webkit-scrollbar-thumb:hover{background:var(--muted);background-clip:content-box}
         .ds-lanes::-webkit-scrollbar-track{background:transparent}
         .ds-grip{display:flex;align-items:center;justify-content:center;cursor:ns-resize;touch-action:none}
-        .ds-grip>div{width:34px;height:3px;border-radius:3px;background:rgba(255,255,255,.2);transition:background .12s}
-        .ds-grip:hover>div{background:rgba(255,255,255,.42)}
+        .ds-grip>div{width:34px;height:3px;border-radius:999px;background:var(--line);transition:background .12s}
+        .ds-grip:hover>div{background:var(--muted)}
       `}</style>
-      <div className="ds-grip" title="Drag to resize" style={{ height: isMobile ? 16 : 9, margin: isMobile ? '-8px -10px 5px' : '-8px -10px 4px', borderTopLeftRadius: 10, borderTopRightRadius: 10 }}
+      <div className="ds-grip" title="Drag to resize" style={{ height: isMobile ? 16 : 9, margin: isMobile ? '-8px -10px 4px' : '-8px -10px 4px', borderTopLeftRadius: 8, borderTopRightRadius: 8 }}
         onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); resizeRef.current = { startY: e.clientY, startH: lanesShown }; }}
         onPointerMove={(e) => { const r = resizeRef.current; if (!r) return; setLanesH(Math.max(60, Math.min(600, room, r.startH + (r.startY - e.clientY)))); }}
         onPointerUp={(e) => { if (!resizeRef.current) return; resizeRef.current = null; try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ } }}
         onPointerCancel={() => { resizeRef.current = null; }}><div /></div>
       {!isMobile && (
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-        <button type="button" className="ds-ico" title={playing ? 'Pause' : 'Play'} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</button>
-        <button type="button" className="ds-ico" title="Play from the start" onClick={onReplay}><IcoReplay /></button>
-        <span style={{ width: 1, height: 18, background: 'rgba(255,255,255,.1)', margin: '0 1px' }} />
-        <span className="ds-seg" style={{ flexShrink: 0 }} title="Dope sheet or graph (Ctrl+Tab)">
-          <button type="button" className="ds-mode" data-on={mode === 'dope' || undefined} onClick={() => setMode('dope')}>Dope Sheet</button>
-          <button type="button" className="ds-mode" data-on={mode === 'graph' || undefined} onClick={() => setMode('graph')}>Graph</button>
-        </span>
-        <span className="ds-chip">{frames.length} fr</span>
-        <span className="ds-lbl" style={{ marginLeft: 4 }}>len</span>
-        <span className="ds-seg" style={{ flexShrink: 0 }} title="Stretch or squash the clip">
-          <RepeatButton className="ds-step" title="Shorter" onStep={() => { eng.setLengthScale(eng.lengthScaleOf() / 1.06); bump(); }}><IcoMinus /></RepeatButton>
-          <NumField value={tl.lengthScale} display={`${tl.lengthScale.toFixed(2)}x`} width={48} title="Length multiplier" onCommit={(n) => { eng.setLengthScale(n); bump(); }} />
-          <RepeatButton className="ds-step" title="Longer" onStep={() => { eng.setLengthScale(eng.lengthScaleOf() * 1.06); bump(); }}><IcoPlus /></RepeatButton>
-        </span>
-        <span className="ds-lbl">end</span>
-        <span className="ds-seg" style={{ flexShrink: 0 }} title="Trim or extend the clip end">
-          <RepeatButton className="ds-step" title="Trim a frame" onStep={() => { eng.nudgeClipEnd(-1); bump(); }}><IcoMinus /></RepeatButton>
-          <NumField value={endFrames} display={`${endFrames} fr`} integer min={2} width={48} title="End frame" onCommit={setEndFrames} />
-          <RepeatButton className="ds-step" title="Extend a frame" onStep={() => { eng.nudgeClipEnd(1); bump(); }}><IcoPlus /></RepeatButton>
-        </span>
-        {tl.clipEnd != null && <button type="button" className="ds-ico" title="Reset to full length" onClick={() => { eng.setClipEnd(null); bump(); }}><IcoReset /></button>}
-        <span className="ds-lbl">freeze</span>
-        <span className="ds-seg" style={{ flexShrink: 0 }}>
-          <button type="button" className="ds-mode" data-on={tl.freezeAt != null || undefined} title={freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}, click to move here` : 'Freeze whole body at playhead'} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}>all</button>
-          <button type="button" className="ds-mode" data-on={selFrozen || undefined} disabled={!selTargets.length} title={selFreezeTitle} onClick={freezeHere}>selected</button>
-        </span>
-        {tl.freezeAt != null && <button type="button" className="ds-ico" title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></button>}
-        {selFrozen && <button type="button" className="ds-ico" style={{ color: '#96e6ff' }} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoReset /></button>}
-        {events && <span className="ds-seg" style={{ flexShrink: 0 }} title="Add an event at the playhead"><button type="button" className="ds-mode" data-on={evMenu || undefined} onClick={(e) => toggleEvMenu(e.currentTarget)}>+ event</button></span>}
+      <div className="ds-bar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <ToolGroup>
+          <SheetTool title={playing ? 'Pause' : 'Play'} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</SheetTool>
+          <SheetTool title="Play from the start" onClick={onReplay}><IcoRestart /></SheetTool>
+          <SheetTool on={loop} title={`Loop ${loop ? 'on' : 'off'}`} onClick={onToggleLoop}><IcoLoop /></SheetTool>
+        </ToolGroup>
+        {speedCtl}
+        <Seg value={mode} onChange={setMode} options={[{ id: 'dope', icon: <IcoDope />, title: 'Dope sheet (Ctrl+Tab)' }, { id: 'graph', icon: <IcoGraph />, title: 'Graph editor (Ctrl+Tab)' }]} />
+        {lengthCtl}
+        {endCtl}
+        {freezeCtl}
+        {eventCtl}
         <span style={{ flex: 1 }} />
-        <button type="button" className="ds-ico" data-rec={autoKey || undefined} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={() => { const n = !autoKey; setAutoKey(n); eng.setAutoKey(n); }}><IcoRecord on={autoKey} /></button>
-        <button type="button" className="ds-ico" data-on={autoEnds || undefined} title={`Auto-ends ${autoEnds ? 'on' : 'off'}, first edit also keys both ends`} onClick={() => { const n = !autoEnds; setAutoEnds(n); eng.setAutoEndpoints(n); }}><IcoEnds /></button>
-        <button type="button" className="ds-ico" style={{ color: '#3ec96b' }} title="Key the pose" onClick={() => { eng.addKeyAtCurrent(); bump(); }}><IcoDiamond /></button>
-        <button type="button" className="ds-ico" style={{ color: '#cc66ff' }} title="Key survivor position" onClick={() => { eng.addSceneKeyAtPlayhead(); bump(); }}><IcoPin /></button>
-        <button type="button" className="ds-ico" style={{ color: '#ffb034' }} title="Key the camera" onClick={() => { const f = eng.keyCameraAtPlayhead(); bump(); onToast(`camera keyed at frame ${f}`); }}><IcoCamera /></button>
-        <button type="button" className="ds-ico" data-on={showPaths || undefined} title={`Survivor paths ${showPaths ? 'on' : 'off'}`} onClick={() => { const n = !showPaths; setShowPaths(n); eng.setShowPaths(n); }}><IcoPath /></button>
-        <span style={{ width: 1, height: 18, background: 'rgba(255,255,255,.1)', margin: '0 1px' }} />
-        <button type="button" className="ds-ico" data-on={selOnly || undefined} title={selOnly ? 'Show all edited bones' : 'Show selected bone only'} onClick={() => setSelOnly((v) => !v)}><IcoFilter /></button>
-        <button type="button" className="ds-ico" title="Fit to view" onClick={doFit}><IcoFit /></button>
-        <span className="ds-seg" title="Zoom (or scroll)">
-          <RepeatButton className="ds-step" title="Zoom out" onStep={() => setZoom((z) => clampZoom(z / 1.15))}><IcoMinus /></RepeatButton>
-          <span className="ds-val" style={{ width: 42, cursor: 'default' }}>{zoom < 1 ? zoom.toFixed(2) : zoom.toFixed(1)}x</span>
-          <RepeatButton className="ds-step" title="Zoom in" onStep={() => setZoom((z) => clampZoom(z * 1.15))}><IcoPlus /></RepeatButton>
-        </span>
-        <span style={{ width: 1, height: 18, background: 'rgba(255,255,255,.1)', margin: '0 1px' }} />
-        <button type="button" className="ds-ico" data-on={loop || undefined} title={`Loop ${loop ? 'on' : 'off'}`} onClick={onToggleLoop}><IcoLoop /></button>
-        <select value={speed} onChange={(e) => onSpeed(Number(e.target.value))} title="Playback speed" style={{ height: 26, boxSizing: 'border-box', background: 'rgba(255,255,255,.02)', color: 'var(--text)', border: '1px solid rgba(255,255,255,.1)', borderRadius: 7, padding: '0 4px', fontSize: 11, fontFamily: mono, cursor: 'pointer' }}>
-          {[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s}>{s}x</option>)}
-        </select>
-        {onClose && <button type="button" className="ds-ico" title="Close the timeline" onClick={onClose}><IcoClose /></button>}
+        <ToolGroup>
+          <SheetTool rec on={autoKey} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={toggleAutoKey}><IcoRecord /></SheetTool>
+          <SheetTool on={autoEnds} title={`Auto-ends ${autoEnds ? 'on' : 'off'}, first edit also keys both ends`} onClick={toggleAutoEnds}><IcoEnds /></SheetTool>
+        </ToolGroup>
+        <ToolGroup>
+          <SheetTool title="Key the pose" onClick={keyPose}><IcoKey /></SheetTool>
+          <SheetTool title="Key survivor position" onClick={() => { eng.addSceneKeyAtPlayhead(); bump(); }}><IcoMove /></SheetTool>
+          <SheetTool title="Key the camera" onClick={() => { const f = eng.keyCameraAtPlayhead(); bump(); onToast(`camera keyed at frame ${f}`); }}><IcoCamera /></SheetTool>
+        </ToolGroup>
+        <ToolGroup>
+          <SheetTool on={showPaths} title={`Survivor paths ${showPaths ? 'on' : 'off'}`} onClick={() => { const n = !showPaths; setShowPaths(n); eng.setShowPaths(n); }}><IcoPath /></SheetTool>
+          <SheetTool on={selOnly} title={selOnly ? 'Show all edited bones' : 'Show selected bone only'} onClick={() => setSelOnly((v) => !v)}><IcoFilter /></SheetTool>
+          <SheetTool title="Fit to view" onClick={doFit}><IcoFit /></SheetTool>
+        </ToolGroup>
+        {zoomCtl}
+        {onClose && <SheetTool title="Close the timeline" onClick={onClose}><IcoX size={14} /></SheetTool>}
       </div>
       )}
-      {isMobile && (() => {
-        const optLbl: React.CSSProperties = { fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted)' };
-        const grp: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8 };
-        const tog = (on: boolean, rec = false): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 31, padding: '0 12px', fontSize: 12, fontWeight: 500, borderRadius: 999, cursor: 'pointer', border: `1px solid ${on ? (rec ? 'rgba(255,59,59,.55)' : 'var(--accent)') : 'var(--line)'}`, background: on ? (rec ? 'rgba(255,59,59,.16)' : 'var(--accent)') : '#16161d', color: on ? (rec ? '#ff7a6b' : '#fff') : 'var(--text)' });
-        const dot = (on: boolean, rec = false) => <span style={{ width: 10, height: 10, borderRadius: 999, flexShrink: 0, background: on ? (rec ? '#ff5b5b' : '#fff') : 'transparent', border: `2px solid ${on ? (rec ? '#ff5b5b' : '#fff') : 'var(--muted)'}` }} />;
-        return (
-        <div className="ds-mob" style={{ display: 'flex', flexDirection: 'column', gap: 9, marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <button type="button" className="ds-ico" title={playing ? 'Pause' : 'Play'} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</button>
-            <button type="button" className="ds-ico" title="Play from the start" onClick={onReplay}><IcoReplay /></button>
-            <button type="button" className="ds-ico" style={{ color: '#3ec96b' }} title="Key the pose" onClick={() => { eng.addKeyAtCurrent(); bump(); }}><IcoDiamond /></button>
-            <button type="button" className="ds-ico" data-rec={autoKey || undefined} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={() => { const n = !autoKey; setAutoKey(n); eng.setAutoKey(n); }}><IcoRecord on={autoKey} /></button>
-            <button type="button" className="ds-ico" data-on={mode === 'graph' || undefined} title={mode === 'graph' ? 'Dope sheet' : 'Graph editor'} onClick={toggleMode}><IcoGraph /></button>
-            <span className="ds-chip" style={{ marginLeft: 2 }}>{frames.length} fr</span>
+      {isMobile && (
+        <div className="ds-mob" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <SheetTool m title={playing ? 'Pause' : 'Play'} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</SheetTool>
+            <SheetTool m title="Play from the start" onClick={onReplay}><IcoRestart /></SheetTool>
+            <SheetTool m title="Key the pose" onClick={keyPose}><IcoKey /></SheetTool>
+            <SheetTool m rec on={autoKey} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={toggleAutoKey}><IcoRecord /></SheetTool>
+            <SheetTool m on={mode === 'graph'} title={mode === 'graph' ? 'Dope sheet' : 'Graph editor'} onClick={toggleMode}><IcoGraph /></SheetTool>
+            <span className="ds-chip">{frames.length} fr</span>
             <span style={{ flex: 1 }} />
-            <button type="button" className="ds-ico" data-on={mobMore || undefined} title="More options" onClick={() => setMobMore((v) => !v)}><IcoSliders /></button>
+            <SheetTool m on={mobMore} title="More options" onClick={() => setMobMore((v) => !v)}><IcoSliders /></SheetTool>
           </div>
           {mobMore && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 11, padding: '10px 2px 3px', borderTop: '1px solid rgba(255,255,255,.08)' }}>
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span style={grp}><span style={optLbl}>Length</span>
-                  <span className="ds-seg">
-                    <RepeatButton className="ds-step" title="Shorter" onStep={() => { eng.setLengthScale(eng.lengthScaleOf() / 1.06); bump(); }}><IcoMinus /></RepeatButton>
-                    <NumField value={tl.lengthScale} display={`${tl.lengthScale.toFixed(2)}x`} width={52} title="Length multiplier" onCommit={(n) => { eng.setLengthScale(n); bump(); }} />
-                    <RepeatButton className="ds-step" title="Longer" onStep={() => { eng.setLengthScale(eng.lengthScaleOf() * 1.06); bump(); }}><IcoPlus /></RepeatButton>
-                  </span>
-                </span>
-                <span style={grp}><span style={optLbl}>End</span>
-                  <span className="ds-seg">
-                    <RepeatButton className="ds-step" title="Trim a frame" onStep={() => { eng.nudgeClipEnd(-1); bump(); }}><IcoMinus /></RepeatButton>
-                    <NumField value={endFrames} display={`${endFrames} fr`} integer min={2} width={52} title="End frame" onCommit={setEndFrames} />
-                    <RepeatButton className="ds-step" title="Extend a frame" onStep={() => { eng.nudgeClipEnd(1); bump(); }}><IcoPlus /></RepeatButton>
-                  </span>
-                  {tl.clipEnd != null && <button type="button" className="ds-ico" title="Reset to full length" onClick={() => { eng.setClipEnd(null); bump(); }}><IcoReset /></button>}
-                </span>
-                <span style={grp}><span style={optLbl}>Freeze</span>
-                  <span className="ds-seg" style={{ flexShrink: 0 }}>
-                    <button type="button" className="ds-mode" data-on={tl.freezeAt != null || undefined} title={freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}, click to move here` : 'Freeze whole body at playhead'} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}>all</button>
-                    <button type="button" className="ds-mode" data-on={selFrozen || undefined} disabled={!selTargets.length} title={selFreezeTitle} onClick={freezeHere}>selected</button>
-                  </span>
-                  {tl.freezeAt != null && <button type="button" className="ds-ico" title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></button>}
-                  {selFrozen && <button type="button" className="ds-ico" style={{ color: '#96e6ff' }} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoReset /></button>}
-                </span>
-                {events && <span style={grp}><span className="ds-seg" style={{ flexShrink: 0 }} title="Add an event at the playhead"><button type="button" className="ds-mode" data-on={evMenu || undefined} onClick={(e) => toggleEvMenu(e.currentTarget)}>+ event</button></span></span>}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '8px 0 4px', borderTop: '1px solid var(--line)' }}>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                {lengthCtl}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{endCtl}</span>
+                {freezeCtl}
+                {eventCtl}
               </div>
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span style={grp}><span style={optLbl}>Zoom</span>
-                  <span className="ds-seg">
-                    <RepeatButton className="ds-step" title="Zoom out" onStep={() => setZoom((z) => clampZoom(z / 1.15))}><IcoMinus /></RepeatButton>
-                    <span className="ds-val" style={{ width: 46, cursor: 'default' }}>{zoom < 1 ? zoom.toFixed(2) : zoom.toFixed(1)}x</span>
-                    <RepeatButton className="ds-step" title="Zoom in" onStep={() => setZoom((z) => clampZoom(z * 1.15))}><IcoPlus /></RepeatButton>
-                  </span>
-                </span>
-                <button type="button" onClick={doFit} style={tog(false)}>Fit</button>
-                <span style={grp}><span style={optLbl}>Speed</span>
-                  <select value={speed} onChange={(e) => onSpeed(Number(e.target.value))} style={{ height: 31, boxSizing: 'border-box', background: '#16161d', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 8, padding: '0 6px', fontSize: 12, fontFamily: mono, cursor: 'pointer' }}>
-                    {[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s}>{s}x</option>)}
-                  </select>
-                </span>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                {zoomCtl}
+                <SheetTool m title="Fit to view" onClick={doFit}><IcoFit /></SheetTool>
+                {speedCtl}
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" onClick={() => { const n = !autoEnds; setAutoEnds(n); eng.setAutoEndpoints(n); }} style={tog(autoEnds)} title="First edit also keys both ends">{dot(autoEnds)}Auto-ends</button>
-                <button type="button" onClick={() => setSelOnly((v) => !v)} style={tog(selOnly)} title="Show selected bone only">{dot(selOnly)}Selected only</button>
-                {objLanes > 1 && <button type="button" onClick={toggleSolo} style={tog(solo)} title="Show selected survivor only">{dot(solo)}Selected survivor only</button>}
-                <button type="button" onClick={onToggleLoop} style={tog(loop)} title="Loop playback">{dot(loop)}Loop</button>
+                <SheetTool m on={autoEnds} title="First edit also keys both ends" onClick={toggleAutoEnds}><IcoEnds />Auto-ends</SheetTool>
+                <SheetTool m on={selOnly} title="Show selected bone only" onClick={() => setSelOnly((v) => !v)}><IcoFilter />Selected only</SheetTool>
+                {objLanes > 1 && <SheetTool m on={solo} title="Show selected survivor only" onClick={toggleSolo}><IcoUser />Selected survivor</SheetTool>}
+                <SheetTool m on={loop} title="Loop playback" onClick={onToggleLoop}><IcoLoop />Loop</SheetTool>
               </div>
             </div>
           )}
         </div>
-        );
-      })()}
+      )}
       {keySel.size > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-          <span className="ds-chip" style={{ borderColor: 'rgba(255,210,63,.45)', color: '#ffd23f' }}>{keySel.size} key{keySel.size === 1 ? '' : 's'} selected</span>
+        <div className={m ? undefined : 'ds-bar'} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+          <span className="ds-chip" style={{ borderColor: 'var(--sel)', color: 'var(--sel)' }}>{keySel.size} key{keySel.size === 1 ? '' : 's'}</span>
           {!isMobile && <span style={{ flex: 1 }} />}
-          <button type="button" className="ds-ico" title="Copy keys" onClick={() => { const n = eng.copyKeys(parseSel(keySel)); onToast(`copied ${n} keyframe${n === 1 ? '' : 's'}`); }}><IcoCopy /></button>
-          <button type="button" className="ds-ico" disabled={!eng.keyClipboardSize()} title="Paste at playhead" onClick={() => { const p = eng.pasteKeysAt(eng.currentTick()); setKeySel(new Set(p.map((m) => kid(m.bone, m.tick)))); bump(); }}><IcoPaste /></button>
-          <button type="button" className="ds-ico" title="Delete keys" onClick={() => { eng.deleteKeys(parseSel(keySel)); setKeySel(new Set()); bump(); }}><IcoTrash /></button>
-          <button type="button" className="ds-ico" data-on={interpNow === 'constant' || undefined} title="Constant (hold until next key)" onClick={() => setInterp('constant')}><IcoConstant /></button>
-          <button type="button" className="ds-ico" data-on={interpNow === 'linear' || undefined} title="Linear (even speed)" onClick={() => setInterp('linear')}><IcoLinear /></button>
-          <button type="button" className="ds-ico" data-on={interpNow === 'bezier' || undefined} title="Bezier (ease in and out)" onClick={() => setInterp('bezier')}><IcoBezier /></button>
-          <button type="button" className="ds-ico" title="Smooth (don't stop at each key)" onClick={() => { eng.smoothKeys(selRefs); bump(); onToast('smoothed the selected keys'); }}><IcoSmooth /></button>
-          <button type="button" className="ds-ico" title="Clear selection" onClick={() => setKeySel(new Set())}><IcoClose /></button>
+          <ToolGroup>
+            <SheetTool m={m} title="Copy keys" onClick={() => { const n = eng.copyKeys(parseSel(keySel)); onToast(`copied ${n} keyframe${n === 1 ? '' : 's'}`); }}><IcoCopy /></SheetTool>
+            <SheetTool m={m} disabled={!eng.keyClipboardSize()} title="Paste at playhead" onClick={() => { const p = eng.pasteKeysAt(eng.currentTick()); setKeySel(new Set(p.map((mv) => kid(mv.bone, mv.tick)))); bump(); }}><IcoPaste /></SheetTool>
+            <SheetTool m={m} title="Delete keys" onClick={() => { eng.deleteKeys(parseSel(keySel)); setKeySel(new Set()); bump(); }}><IcoTrash /></SheetTool>
+          </ToolGroup>
+          <Seg<Interp> m={m} value={interpNow as Interp | null} onChange={setInterp} options={[
+            { id: 'constant', icon: <IcoConstant />, title: 'Constant (hold until next key)' },
+            { id: 'linear', icon: <IcoLinear />, title: 'Linear (even speed)' },
+            { id: 'bezier', icon: <IcoBezier />, title: 'Bezier (ease in and out)' },
+          ]} />
+          <SheetTool m={m} title="Smooth (don't stop at each key)" onClick={() => { eng.smoothKeys(selRefs); bump(); onToast('smoothed the selected keys'); }}><IcoSmooth /></SheetTool>
+          <SheetTool m={m} title="Clear selection" onClick={() => setKeySel(new Set())}><IcoX size={14} /></SheetTool>
         </div>
       )}
       {selFreeze && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-          <span className="ds-chip" style={{ borderColor: 'rgba(150,230,255,.5)', color: '#96e6ff' }}>{selFreeze.label} frozen from frame {frameNo(selFreeze.tick)}</span>
+        <div className={m ? undefined : 'ds-bar'} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <span className="ds-chip" style={{ color: 'var(--text)' }}>{selFreeze.label} frozen from frame {frameNo(selFreeze.tick)}</span>
           {!isMobile && <span style={{ flex: 1 }} />}
-          <span className="ds-seg" style={{ flexShrink: 0 }}>
-            <button type="button" className="ds-mode" title="Freeze from the playhead instead" onClick={() => { eng.setBonesFrozen(selFreeze.bones, eng.currentTick()); bump(); }}>move here</button>
-            <button type="button" className="ds-mode" title="Unfreeze (Delete)" onClick={() => { unfreezeGroup(selFreeze.bones); setFreezeSel(null); }}>unfreeze</button>
-          </span>
-          <button type="button" className="ds-ico" title="Clear selection" onClick={() => setFreezeSel(null)}><IcoClose /></button>
+          <ToolGroup>
+            <SheetTool m={m} title="Freeze from the playhead instead" onClick={() => { eng.setBonesFrozen(selFreeze.bones, eng.currentTick()); bump(); }}><IcoHere /></SheetTool>
+            <SheetTool m={m} title="Unfreeze (Delete)" onClick={() => { unfreezeGroup(selFreeze.bones); setFreezeSel(null); }}><IcoReset /></SheetTool>
+          </ToolGroup>
+          <SheetTool m={m} title="Clear selection" onClick={() => setFreezeSel(null)}><IcoX size={14} /></SheetTool>
         </div>
       )}
       {events && evMenu && (
-        <div onPointerDown={(e) => e.stopPropagation()} style={{ position: 'fixed', left: evAt.current.left, bottom: evAt.current.bottom, zIndex: 60, minWidth: 240, maxHeight: Math.max(160, Math.min(420, window.innerHeight - evAt.current.bottom - 16)), overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: 6, boxShadow: '0 8px 24px #0009' }}>
+        <div onPointerDown={(e) => e.stopPropagation()} style={{ position: 'fixed', left: evAt.current.left, bottom: evAt.current.bottom, zIndex: 60, minWidth: 240, maxHeight: Math.max(160, Math.min(420, window.innerHeight - evAt.current.bottom - 16)), overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: 6, boxShadow: '0 8px 24px var(--scrim)' }}>
           <div style={{ display: 'flex', alignItems: 'center', padding: '2px 6px 6px' }}>
             <span style={{ flex: 1, fontSize: 11, color: 'var(--muted)' }}>Add at the playhead</span>
-            <button type="button" className="ds-ico" title="Close" onClick={() => setEvMenu(false)}><IcoClose /></button>
+            <SheetTool title="Close" onClick={() => setEvMenu(false)}><IcoX /></SheetTool>
           </div>
           {[...new Set(events.palette.map((m) => m.group))].map((g) => (
             <div key={g} style={{ marginBottom: 4 }}>
@@ -571,31 +552,31 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         <div style={{ width: gutterW, flexShrink: 0 }}>
           <div style={{ height: HEAD }} />
           <SecHead h={SECH} label="Scene" open={!sections.scene} onClick={() => setSections((v) => ({ ...v, scene: !v.scene }))}
-            extra={objLanes > 1 && <span role="button" onClick={(e) => { e.stopPropagation(); toggleSolo(); }} title={solo ? `Show all ${objLanes}` : 'Show selected survivor only'} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 999, letterSpacing: 0, border: `1px solid ${solo ? 'var(--accent)' : 'var(--line)'}`, color: solo ? '#fff' : 'var(--muted)', background: solo ? 'var(--accent)' : 'transparent' }}>{solo ? `1/${objLanes}` : 'all'}</span>} />
+            extra={objLanes > 1 && <span role="button" aria-pressed={solo} onClick={(e) => { e.stopPropagation(); toggleSolo(); }} title={solo ? `Show all ${objLanes}` : 'Show selected survivor only'} style={{ marginLeft: 6, padding: '1px 5px', borderRadius: 999, fontSize: 10, border: `1px solid ${solo ? 'transparent' : 'var(--line)'}`, color: solo ? 'var(--accent-text)' : 'var(--muted)', background: solo ? 'var(--accent-soft)' : 'transparent' }}>{solo ? `1/${objLanes}` : 'All'}</span>} />
           {!sections.scene && sceneLanes.map((L) => (
             <div key={L.kind + L.id} title={`${L.label}${L.follow ? ' (follows another)' : ''}`}
-              style={{ height: LANE, fontSize: 10.5, color: L.hidden ? 'rgba(255,255,255,.28)' : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{L.label}</div>
+              style={{ height: LANE, fontSize: 11, color: 'var(--muted)', opacity: L.hidden ? 0.45 : 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{L.label}</div>
           ))}
           {!sections.scene && partner && (
             <div role="button" onClick={() => { eng.setActiveActorId(partner.id); bump(); }} title={`Pose ${partner.label}`}
-              style={{ height: LANE, fontSize: 10.5, color: '#aab3c5', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px`, cursor: 'pointer' }}>{'⇄'} {partner.label}</div>
+              style={{ height: LANE, display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text)', overflow: 'hidden', whiteSpace: 'nowrap', cursor: 'pointer' }}><span style={{ display: 'grid', flexShrink: 0, color: 'var(--muted)' }}><IcoSwap /></span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{partner.label}</span></div>
           )}
           {events && (<>
             <SecHead h={SECH} label={events.label} open={evOpen} onClick={() => setEvOpen((v) => !v)}
               extra={<span role="button" title="Add an event at the playhead" onClick={(e) => { e.stopPropagation(); toggleEvMenu(e.currentTarget); }}
-                style={{ marginLeft: 6, padding: '0 5px', borderRadius: 999, letterSpacing: 0, border: '1px solid var(--line)', color: 'var(--text)' }}>+</span>} />
+                style={{ marginLeft: 6, display: 'grid', placeItems: 'center', width: 14, height: 14, borderRadius: 999, border: '1px solid var(--line)', color: 'var(--text)' }}><IcoPlus size={10} /></span>} />
             {evOpen && <div style={{ height: EVL }} />}
           </>)}
-          <SecHead h={SECH} label={`Bones${tl.frameCount ? ` (${tl.frameCount} fr)` : ''}`} open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
-          {summaryTicks.length > 0 && <div title="Every keyed frame" style={{ height: SUM, fontSize: 10, fontWeight: 600, letterSpacing: '.03em', color: 'var(--muted)', lineHeight: `${SUM}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isMobile ? 'all' : 'summary'}</div>}
+          <SecHead h={SECH} label="Bones" open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
+          {summaryTicks.length > 0 && <div title="Every keyed frame" style={{ height: SUM, fontSize: 11, color: 'var(--muted)', lineHeight: `${SUM}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isMobile ? 'All' : 'Summary'}</div>}
           <div ref={gutterVpRef} style={{ height: sections.bones ? 0 : lanesShown, overflowY: 'hidden', paddingBottom: sections.bones ? 0 : 2 }}>
             {tracks.map((t) => t.freeze ? (
               <div key={t.bone} className="ds-frzlbl" role="button" onClick={() => pickFreeze(t.bone)} title={`${t.freeze.label} frozen from frame ${frameNo(t.freeze.tick)}`}
-                style={{ height: LANE, display: 'flex', alignItems: 'center', gap: 2, fontSize: 10.5, color: '#96e6ff', lineHeight: `${LANE}px`, cursor: 'pointer', fontWeight: freezeSel === t.bone ? 700 : undefined }}>
+                style={{ height: LANE, display: 'flex', alignItems: 'center', gap: 2, fontSize: 11, color: '#96e6ff', lineHeight: `${LANE}px`, cursor: 'pointer', fontWeight: freezeSel === t.bone ? 700 : undefined }}>
                 <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.freeze.label}</span>
-                <span role="button" className="ds-frzx" title="Unfreeze" onClick={(e) => { e.stopPropagation(); unfreezeGroup(t.freeze!.bones); if (freezeSel === t.bone) setFreezeSel(null); }}>×</span>
+                <span role="button" className="ds-frzx" title="Unfreeze" onClick={(e) => { e.stopPropagation(); unfreezeGroup(t.freeze!.bones); if (freezeSel === t.bone) setFreezeSel(null); }}><IcoX size={10} /></span>
               </div>
-            ) :<div key={t.bone} title={t.grip ? `${t.grip.label} (filled holds, hollow lets go)` : t.bone} style={{ height: LANE, fontSize: 10.5, color: t.grip ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{t.grip ? t.grip.label : t.bone.replace(/^Bip01_?/, '')}</div>)}
+            ) :<div key={t.bone} title={t.grip ? `${t.grip.label} (filled holds, hollow lets go)` : t.bone} style={{ height: LANE, fontSize: 11, color: t.grip ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{t.grip ? t.grip.label : t.bone.replace(/^Bip01_?/, '')}</div>)}
           </div>
         </div>
         )}
@@ -635,7 +616,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
             onLostPointerCapture={() => { panRef.current = null; boxRef.current = null; setKeyBox(null); }}>
             {gridLines.map((g) => (
               <div key={g.key} style={{ position: 'absolute', left: `${g.x}px`, top: g.major ? 0 : HEAD, bottom: 0, width: 1, marginLeft: -0.5, background: g.beyond ? 'rgba(255,255,255,.04)' : g.major ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,.05)', pointerEvents: 'none', zIndex: 0 }}>
-                {g.major && <span style={{ position: 'absolute', top: 4, left: 3, fontSize: 9, color: g.beyond ? 'rgba(255,255,255,.22)' : 'var(--muted)', fontFamily: mono, fontVariantNumeric: 'tabular-nums', pointerEvents: 'none' }}>{g.label}</span>}
+                {g.major && <span style={{ position: 'absolute', top: 4, left: 3, fontSize: 10, color: g.beyond ? 'rgba(255,255,255,.22)' : 'var(--muted)', fontFamily: mono, fontVariantNumeric: 'tabular-nums', pointerEvents: 'none' }}>{g.label}</span>}
               </div>
             ))}
             {fullW > lastX + 1 && <div title="Past the end of the scene" style={{ position: 'absolute', left: `${lastX}px`, top: 0, width: `${fullW - lastX}px`, bottom: 0, background: 'rgba(0,0,0,.4)', pointerEvents: 'none', zIndex: 1 }} />}
@@ -651,7 +632,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               onPointerMove={(e) => { if (!endDragRef.current) return; const t = endTickFromX(e.clientX); if (t !== tl.clipEnd) { eng.setClipEnd(t); bump(); } }}
               onPointerUp={(e) => { endDragRef.current = false; try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ } }}
               onPointerCancel={() => { endDragRef.current = false; }} onLostPointerCapture={() => { endDragRef.current = false; }}>
-              <div style={{ position: 'absolute', left: '50%', top: 3, width: 8, height: 8, marginLeft: -4, transform: 'rotate(45deg)', background: '#ffb034', border: '1px solid rgba(0,0,0,.5)', pointerEvents: 'none' }} />
+              <div style={{ position: 'absolute', left: '50%', top: 3, width: 8, height: 8, marginLeft: -4, transform: 'rotate(45deg)', background: 'var(--warn)', border: '1px solid rgba(0,0,0,.5)', pointerEvents: 'none' }} />
             </div>
             {physics?.intervals.map((iv, i) => (
               <div key={'ph' + i} aria-label={PHYS_LABEL[iv.kind]} style={{ position: 'absolute', left: `${xOfTick(iv.from)}px`, width: `${Math.max(1, xOfTick(iv.to) - xOfTick(iv.from))}px`, top: HEAD - 4, height: 3, background: `var(--${KIND_TONE[iv.kind]})`, opacity: 0.9, pointerEvents: 'none', zIndex: 2 }} />
@@ -688,18 +669,18 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                         onPointerUp={(e) => { e.stopPropagation(); if (primary) commitKeyDrag(keyDrag!); }}
                         onPointerCancel={() => setKeyDrag(null)} onLostPointerCapture={() => { if (primary) setKeyDrag(null); }}
                         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); eng.deleteSceneKeys([{ kind: L.kind, id: L.id, frame: k.frame }]); setKeySel((prev) => { const n = new Set(prev); n.delete(id); return n; }); bump(); }}
-                        style={{ position: 'absolute', left: `${PAD + shown * usable}px`, top: 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: selected ? '#ffd23f' : k.interp === 'bezier' ? '#cc66ff' : '#5b8cff', border: '1px solid rgba(0,0,0,.55)', boxShadow: selected ? '0 0 0 1.5px #ffd23f, 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.07)', zIndex: selected ? 2 : 1, cursor: 'grab' }} />
+                        style={{ position: 'absolute', left: `${PAD + shown * usable}px`, top: 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: selected ? 'var(--sel)' : k.interp === 'bezier' ? '#cc66ff' : 'var(--accent)', border: '1px solid rgba(0,0,0,.55)', boxShadow: selected ? '0 0 0 1.5px var(--sel), 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.07)', zIndex: selected ? 2 : 1, cursor: 'grab' }} />
                     );
                   })}
                 </div>
               ))}
               {!sections.scene && partner && (
                 <div style={{ height: LANE, position: 'relative', background: 'rgba(170,179,197,.05)' }}>
-                  <div title={`${partner.label}'s clip`} style={{ position: 'absolute', left: xOfF(partner.start), width: Math.max(2, xOfF(partner.start + partner.len) - xOfF(partner.start)), top: 6, height: 3, borderRadius: 2, background: 'rgba(170,179,197,.22)', pointerEvents: 'none' }} />
+                  <div title={`${partner.label}'s clip`} style={{ position: 'absolute', left: xOfF(partner.start), width: Math.max(2, xOfF(partner.start + partner.len) - xOfF(partner.start)), top: 6, height: 3, borderRadius: 4, background: 'rgba(170,179,197,.22)', pointerEvents: 'none' }} />
                   {partner.frames.map((f) => (
                     <div key={f} className="ds-key" title={`Go to frame ${Math.round(f)}`}
                       onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); eng.seekScene(f); bump(); }}
-                      style={{ position: 'absolute', left: `${xOfF(f)}px`, top: 4, width: 7, height: 7, marginLeft: -4, transform: 'rotate(45deg)', background: '#14141a', border: '1.5px solid #aab3c5', zIndex: 1, cursor: 'pointer' }} />
+                      style={{ position: 'absolute', left: `${xOfF(f)}px`, top: 4, width: 7, height: 7, marginLeft: -4, transform: 'rotate(45deg)', background: 'var(--well)', border: '1.5px solid #aab3c5', zIndex: 1, cursor: 'pointer' }} />
                   ))}
                 </div>
               )}
@@ -717,12 +698,12 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                           onPointerUp={(e) => { e.stopPropagation(); const d = evDrag; setEvDrag(null); if (d && d.i === i && d.moved && d.tp !== it.timePc) events.onMove(i, d.tp); }}
                           onPointerCancel={() => setEvDrag(null)}
                           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); events.onRemove(i); setEvSel(null); }}
-                          style={{ position: 'absolute', left: `${evX(tp)}px`, top: 2, height: EVL - 4, maxWidth: 150, display: 'flex', alignItems: 'center', gap: 4, paddingRight: 6, borderLeft: `2px solid ${on ? '#ffd23f' : '#ffb034'}`, background: on ? 'rgba(255,210,63,.22)' : 'rgba(255,176,52,.16)', borderRadius: '0 4px 4px 0', fontSize: 9.5, lineHeight: 1, color: on ? '#fff' : 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'grab', zIndex: on ? 3 : 2, touchAction: 'none' }}>
+                          style={{ position: 'absolute', left: `${evX(tp)}px`, top: 2, height: EVL - 4, maxWidth: 150, display: 'flex', alignItems: 'center', gap: 4, paddingRight: 6, borderLeft: `2px solid ${on ? 'var(--sel)' : 'var(--warn)'}`, background: on ? 'rgba(255,210,63,.22)' : 'rgba(255,176,52,.16)', borderRadius: '0 4px 4px 0', fontSize: 10, lineHeight: 1, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'grab', zIndex: on ? 3 : 2, touchAction: 'none' }}>
                           <span style={{ paddingLeft: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.label}</span>
                         </div>
                       );
                     })}
-                    {!events.items.length && <span style={{ position: 'absolute', left: PAD + 4, top: 4, fontSize: 9.5, color: 'rgba(255,255,255,.3)', pointerEvents: 'none', whiteSpace: 'nowrap' }}>none yet: + adds one at the playhead</span>}
+                    {!events.items.length && <span style={{ position: 'absolute', left: PAD + 4, top: 4, fontSize: 10, color: 'var(--muted)', pointerEvents: 'none', whiteSpace: 'nowrap' }}>No events</span>}
                   </div>
                 )}
               </>)}
@@ -740,7 +721,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                         onPointerUp={(e) => { e.stopPropagation(); if (primary) commitKeyDrag(keyDrag!); }}
                         onPointerCancel={() => setKeyDrag(null)} onLostPointerCapture={() => { if (primary) setKeyDrag(null); }}
                         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); eng.deleteKeys(parseSel(new Set(ids))); setKeySel((prev) => { const n = new Set(prev); ids.forEach((id) => n.delete(id)); return n; }); bump(); }}
-                        style={{ position: 'absolute', left: `${PAD + shownFrac * usable}px`, top: 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: allSel ? '#ffd23f' : anySel ? '#ffe6a0' : '#c3ccdd', border: '1px solid rgba(0,0,0,.6)', boxShadow: allSel ? '0 0 0 1.5px #ffd23f, 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.14)', zIndex: allSel || anySel ? 2 : 1, cursor: 'grab' }} />
+                        style={{ position: 'absolute', left: `${PAD + shownFrac * usable}px`, top: 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: allSel ? 'var(--sel)' : anySel ? '#ffe6a0' : '#c3ccdd', border: '1px solid rgba(0,0,0,.6)', boxShadow: allSel ? '0 0 0 1.5px var(--sel), 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.14)', zIndex: allSel || anySel ? 2 : 1, cursor: 'grab' }} />
                     );
                   })}
                 </div>
@@ -755,7 +736,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                     return (<>
                       <div title={`${g.label} frozen from frame ${frameNo(at)}. Click to select, Delete unfreezes`} onContextMenu={off}
                         onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); pickFreeze(t.bone); }}
-                        style={{ position: 'absolute', left: x0, width: Math.max(0, clipEndX - x0), top: 3, height: LANE - 6, borderRadius: '0 3px 3px 0', background: 'linear-gradient(90deg, rgba(150,230,255,.3), rgba(150,230,255,.12))', boxShadow: sel ? 'inset 0 0 0 1px #ffd23f' : undefined, fontSize: 9, lineHeight: `${LANE - 6}px`, paddingLeft: 7, boxSizing: 'border-box', color: '#d6f5ff', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' }}>{isMobile ? g.label : null}</div>
+                        style={{ position: 'absolute', left: x0, width: Math.max(0, clipEndX - x0), top: 3, height: LANE - 6, borderRadius: '0 3px 3px 0', background: 'linear-gradient(90deg, rgba(150,230,255,.3), rgba(150,230,255,.12))', boxShadow: sel ? 'inset 0 0 0 1px var(--sel)' : undefined, fontSize: 10, lineHeight: `${LANE - 6}px`, paddingLeft: 7, boxSizing: 'border-box', color: '#d6f5ff', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' }}>{isMobile ? g.label : null}</div>
                       <div className="ds-frz" data-sel={sel || undefined} title={dragging ? `Frame ${frameNo(at)}` : 'Drag to move'} style={{ left: x0 }} onContextMenu={off}
                         onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); pickFreeze(t.bone); setFreezeDrag({ key: t.bone, tick: g.tick }); }}
                         onPointerMove={(e) => { if (!dragging) return; const tk = freezeTickAt(e.clientX); if (tk !== freezeDrag!.tick) setFreezeDrag({ key: t.bone, tick: tk }); }}
@@ -770,7 +751,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                     for (let i = 0; i < ks.length - 1; i++) { const a = on.has(ks[i]) ? 1 : 0, b = on.has(ks[i + 1]) ? 1 : 0; if (a || b) segs.push({ x0: xOfTick(ks[i]), x1: xOfTick(ks[i + 1]), a, b }); }
                     if (ks.length && on.has(ks[ks.length - 1])) segs.push({ x0: xOfTick(ks[ks.length - 1]), x1: xOfTick(hi), a: 1, b: 1 });
                     const rgb = t.grip.contact ? '255,159,67' : '46,230,200';
-                    return segs.map((s, i) => <div key={'g' + i} style={{ position: 'absolute', left: edge(s.x0), width: Math.max(0, edge(s.x1) - edge(s.x0)), top: 5, height: 5, borderRadius: 3, pointerEvents: 'none', background: `linear-gradient(90deg, rgba(${rgb},${0.08 + 0.32 * s.a}), rgba(${rgb},${0.08 + 0.32 * s.b}))` }} />);
+                    return segs.map((s, i) => <div key={'g' + i} style={{ position: 'absolute', left: edge(s.x0), width: Math.max(0, edge(s.x1) - edge(s.x0)), top: 5, height: 5, borderRadius: 4, pointerEvents: 'none', background: `linear-gradient(90deg, rgba(${rgb},${0.08 + 0.32 * s.a}), rgba(${rgb},${0.08 + 0.32 * s.b}))` }} />);
                   })()}
                   {t.keys.map((tick) => {
                     const id = kid(t.bone, tick), selected = keySel.has(id), primary = !!keyDrag && keyDrag.bone === t.bone && keyDrag.from === tick;
@@ -783,7 +764,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                         onPointerUp={(e) => { e.stopPropagation(); if (primary) commitKeyDrag(keyDrag!); }}
                         onPointerCancel={() => setKeyDrag(null)} onLostPointerCapture={() => { if (primary) setKeyDrag(null); }}
                         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (selected && keySel.size > 1) { eng.deleteKeys(parseSel(keySel)); setKeySel(new Set()); } else eng.deleteKey(t.bone, tick); bump(); }}
-                        style={{ position: 'absolute', left: `${PAD + shownFrac * usable}px`, top: 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: selected ? '#ffd23f' : t.grip ? (t.grip.on.includes(tick) ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : '#14141a') : '#3ec96b', border: t.grip && !selected ? `1.5px solid ${t.grip.contact ? '#ff9f43' : '#2ee6c8'}` : '1px solid rgba(0,0,0,.55)', boxShadow: selected ? '0 0 0 1.5px #ffd23f, 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.07)', zIndex: selected ? 2 : 1, cursor: 'grab' }} />
+                        style={{ position: 'absolute', left: `${PAD + shownFrac * usable}px`, top: 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: selected ? 'var(--sel)' : t.grip ? (t.grip.on.includes(tick) ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : 'var(--well)') : '#3ec96b', border: t.grip && !selected ? `1.5px solid ${t.grip.contact ? '#ff9f43' : '#2ee6c8'}` : '1px solid rgba(0,0,0,.55)', boxShadow: selected ? '0 0 0 1.5px var(--sel), 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.07)', zIndex: selected ? 2 : 1, cursor: 'grab' }} />
                     );
                   })}
                 </div>
@@ -791,7 +772,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               </div>
               </>);
             })()}
-            {keyBox && <div style={{ position: 'absolute', left: Math.min(keyBox.x0, keyBox.x1), top: Math.min(keyBox.y0, keyBox.y1), width: Math.abs(keyBox.x1 - keyBox.x0), height: Math.abs(keyBox.y1 - keyBox.y0), border: '1px solid var(--accent)', background: 'rgba(91,140,255,.14)', pointerEvents: 'none', zIndex: 4 }} />}
+            {keyBox && <div style={{ position: 'absolute', left: Math.min(keyBox.x0, keyBox.x1), top: Math.min(keyBox.y0, keyBox.y1), width: Math.abs(keyBox.x1 - keyBox.x0), height: Math.abs(keyBox.y1 - keyBox.y0), border: '1px solid var(--accent)', background: 'var(--accent-soft)', pointerEvents: 'none', zIndex: 4 }} />}
             </div>
           </div>
           <div style={{ position: 'relative', height: 5, marginTop: 3 }}>
@@ -800,7 +781,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               onPointerMove={(e) => { const d = thumbDragRef.current, sc = scrollRef.current; if (!d || !sc) return; if (!(e.buttons & 1)) { thumbDragRef.current = null; return; } sc.scrollLeft = d.startLeft + (e.clientX - d.startX) * (sc.scrollWidth / Math.max(1, sc.clientWidth)); }}
               onPointerUp={(e) => { thumbDragRef.current = null; try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ } }}
               onPointerCancel={() => { thumbDragRef.current = null; }} onLostPointerCapture={() => { thumbDragRef.current = null; }}
-              style={{ position: 'absolute', top: 0, height: 5, width: 0, minWidth: 20, borderRadius: 3, background: 'var(--muted)', opacity: 0.55, cursor: 'grab', display: 'none' }} />
+              style={{ position: 'absolute', top: 0, height: 5, width: 0, minWidth: 20, borderRadius: 4, background: 'var(--muted)', opacity: 0.55, cursor: 'grab', display: 'none' }} />
           </div>
         </div>
       </div>

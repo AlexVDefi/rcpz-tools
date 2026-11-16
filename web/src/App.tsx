@@ -29,10 +29,14 @@ import { listLanguages, loadItemNames, languageLabel, type DisplayNames } from '
 import { CHANGELOG } from './changelog';
 import { SettingsModal } from './SettingsModal';
 import type { ProjectInfo } from './ProjectsModal';
+import { IconBtn } from './ui/Panel';
+import { IcoAlert, IcoCheck, IcoChevron, IcoDownload, IcoExpand, IcoFolder, IcoFolderDown, IcoFolderOpen, IcoGear, IcoGlobe, IcoHelp, IcoHome, IcoLink, IcoPlus, IcoPuzzle, IcoRefresh, IcoShare, IcoTrash, IcoUser, IcoUsers, IcoX } from './ui/icons';
 import logoUrl from './assets/logo.png';
 import kofiUrl from './assets/kofi_symbol.svg';
 
-const NAV_H = 36; // uniform height for all header controls
+const NAV_H_DESKTOP = 28;
+const NAV_H_MOBILE = 36; // touch target
+const SM_BTN = { height: 28, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 } as const;
 const REPO_URL = 'https://github.com/AlexVDefi/rcpz-tools'; // rcpz-tools source repo
 const DESKTOP_APP_URL = REPO_URL + '/releases'; // desktop app download
 const INSTALL_KEY = 'pz-install';
@@ -495,9 +499,8 @@ export function App() {
   );
   // reused in the header nav (desktop / mobile row 2) and, in the mobile character view, pulled up next
   // to Help in the top row (where Sign in + Modders are hidden to keep the 3D view clean).
-  const homeButton = (
-    <button className="secondary" title="Overview" aria-label="Overview" onClick={() => setView('overview')} style={{ height: NAV_H, width: isMobile ? NAV_H : undefined, padding: isMobile ? 0 : '0 14px', display: isMobile ? 'grid' : undefined, placeItems: isMobile ? 'center' : undefined, lineHeight: isMobile ? 1 : undefined }}>{isMobile ? <HomeIcon /> : 'Overview'}</button>
-  );
+  const ico = isMobile ? 17 : 15;
+  const homeButton = <NavBtn title="Overview" onClick={() => setView('overview')}><IcoHome size={ico} /></NavBtn>;
   const mobileCharView = isMobile && view === 'character';
   const pro = proMode && wide && !isMobile && !!ctx;
 
@@ -507,15 +510,12 @@ export function App() {
         {/* top row: title (left) and, on mobile, the account + help controls (right) */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: isMobile ? '100%' : 'auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 12, minWidth: 0 }}>
-            <img src={logoUrl} alt="PZ Survivor Studio" width={38} height={38} style={{ width: isMobile ? 28 : 38, height: isMobile ? 28 : 38, borderRadius: 9, objectFit: 'cover', display: 'block', border: '1px solid var(--line)', flexShrink: 0 }} />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: isMobile ? 15.5 : 19, fontWeight: 700, lineHeight: 1.1, whiteSpace: isMobile ? 'nowrap' : undefined, overflow: 'hidden', textOverflow: 'ellipsis' }}>PZ Survivor Studio</div>
-              {!isMobile && <div style={{ color: 'var(--muted)', fontSize: 12.5 }}>Dress, pose and export your survivors</div>}
-            </div>
+            <img src={logoUrl} alt="PZ Survivor Studio" width={32} height={32} style={{ width: isMobile ? 28 : 32, height: isMobile ? 28 : 32, borderRadius: 8, objectFit: 'cover', display: 'block', border: '1px solid var(--line)', flexShrink: 0 }} />
+            <div style={{ minWidth: 0, fontSize: isMobile ? 14 : 16, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>PZ Survivor Studio</div>
             {!isMobile && view === 'character' && <ProjectsButton info={projectInfo} onClick={() => setProjectsOpen(true)} />}
           </div>
           {isMobile && (auth.configured || steam.configured || index != null) && (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
               {mobileCharView ? (
                 <>
                   <MobileMenu auth={auth} steam={steam} view={view} setView={setView} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />
@@ -525,40 +525,34 @@ export function App() {
                 <>
                   {index != null && view !== 'character' && (
                     <button onClick={() => setView('character')} title="Open the character viewer"
-                      style={{ height: NAV_H, padding: '0 16px', fontWeight: 600, boxShadow: '0 2px 10px #5b8cff55' }}>
+                      style={{ height: NAV_H_MOBILE, padding: '0 16px', fontSize: 13, fontWeight: 600 }}>
                       Start
                     </button>
                   )}
                   <MobileMenu auth={auth} steam={steam} view={view} setView={setView} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />
                 </>
               )}
-              {view === 'character' && <ProjectsButton info={projectInfo} compact onClick={() => setProjectsOpen(true)} />}
-              {view === 'character' && <SettingsGear onClick={() => setSettingsOpen(true)} />}
+              {view === 'character' && <ProjectsButton info={projectInfo} onClick={() => setProjectsOpen(true)} />}
+              {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen(true)}><IcoGear size={ico} /></NavBtn>}
               <HelpButton extra={creditLinks} />
             </div>
           )}
         </div>
-        {charName && !isMobile && view === 'character' && <div title="Loaded character" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', fontSize: 23, fontWeight: 600, color: 'var(--text)', pointerEvents: 'none', whiteSpace: 'nowrap', maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{charName}</div>}
+        {charName && !isMobile && view === 'character' && <div title="Loaded character" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', fontSize: 16, fontWeight: 600, color: 'var(--text)', pointerEvents: 'none', whiteSpace: 'nowrap', maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{charName}</div>}
         {!isMobile && (index != null || auth.configured || steam.configured) && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {view !== 'overview' && !mobileCharView && homeButton}
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             {index != null && view !== 'character' && (
-              <button onClick={() => setView('character')} style={{ height: NAV_H, padding: '0 18px', fontWeight: 600, boxShadow: '0 2px 10px #5b8cff55' }}>Character viewer →</button>
+              <button onClick={() => setView('character')} style={{ height: NAV_H_DESKTOP, padding: '0 12px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, marginRight: 6 }}><IcoUser size={14} />Character viewer</button>
             )}
-            {auth.user && (
-              <button className="secondary" onClick={() => setView('shared')} style={{ height: NAV_H, padding: '0 14px', borderColor: view === 'shared' ? 'var(--accent)' : 'var(--line)', color: view === 'shared' ? '#fff' : 'var(--text)' }}>Shared</button>
-            )}
-            {steam.configured && view !== 'mods' && !mobileCharView && (
-              <button className="secondary" onClick={() => setView('mods')} title="Host your Workshop mods" style={{ height: NAV_H, padding: '0 14px' }}>Modders</button>
-            )}
-            {isAdmin && (
-              <button className="secondary" onClick={() => setAdminOpen(true)} title="Users and modders" style={{ height: NAV_H, padding: '0 14px', borderColor: 'var(--accent)', color: 'var(--accent)' }}>Admin</button>
-            )}
-            {!isMobile && auth.configured && <AccountChip auth={auth} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />}
-            {!isMobile && index != null && langs.length > 1 && <LanguageSelect langs={langs} value={itemLang} onChange={setItemLang} loading={langLoading} />}
-            {!isMobile && view === 'character' && <SettingsGear onClick={() => setSettingsOpen(true)} />}
-            {!isMobile && wide && <ProModeButton onClick={() => setProMode(true)} />}
-            {!isMobile && <HelpButton />}
+            {view !== 'overview' && homeButton}
+            {auth.user && <NavBtn title="Shared renders" active={view === 'shared'} onClick={() => setView('shared')}><IcoShare size={ico} /></NavBtn>}
+            {steam.configured && <NavBtn title="Modders: host your Workshop mods" active={view === 'mods'} onClick={() => setView('mods')}><IcoPuzzle size={ico} /></NavBtn>}
+            {isAdmin && <NavBtn title="Admin: users and modders" onClick={() => setAdminOpen(true)}><IcoUsers size={ico} /></NavBtn>}
+            {auth.configured && <AccountChip auth={auth} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />}
+            {index != null && langs.length > 1 && <LanguageSelect langs={langs} value={itemLang} onChange={setItemLang} loading={langLoading} />}
+            {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen(true)}><IcoGear size={ico} /></NavBtn>}
+            {wide && <NavBtn title="Pro mode: hide the header" onClick={() => setProMode(true)}><IcoExpand size={ico} /></NavBtn>}
+            <HelpButton />
           </div>
         )}
       </header>}
@@ -574,113 +568,78 @@ export function App() {
       {adminOpen && isAdmin && auth.session && <AdminPanel token={auth.session.access_token} onClose={() => setAdminOpen(false)} />}
 
       {phase === 'unsupported' && (
-        <div className="card" style={{ marginTop: 40, maxWidth: 560, marginInline: 'auto', textAlign: 'center', background: '#2c2226', borderColor: '#5a3a3a' }}>
-          <div style={{ fontSize: 30, marginBottom: 8 }}>◈</div>
-          <strong style={{ fontSize: 16 }}>This tool needs a Chromium browser</strong>
-          <p style={{ color: 'var(--muted)', margin: '8px 0 0' }}>Reading files from your PC only works in Chrome, Edge, Brave or Opera.</p>
+        <div className="card" style={{ marginTop: 40, maxWidth: 480, marginInline: 'auto', textAlign: 'center', borderColor: 'var(--danger)' }}>
+          <div style={{ display: 'grid', placeItems: 'center', color: 'var(--danger)', marginBottom: 8 }}><IcoAlert size={28} /></div>
+          <strong style={{ fontSize: 16 }}>Needs a Chromium browser</strong>
+          <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>Use Chrome, Edge, Brave or Opera.</p>
         </div>
       )}
 
       {phase !== 'unsupported' && view === 'overview' && firstRun && !pendingLocal && isMobile && (
-        <section style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', gap: 20, minHeight: 'calc(100dvh - 140px)', padding: '0 6px' }}>
-          <img src={`${import.meta.env.BASE_URL}pz-character-2026-07-23T09-04-53.png`} alt="A rendered Project Zomboid survivor" style={{ width: 'auto', maxWidth: 'min(70%, 300px)', maxHeight: '38vh', objectFit: 'contain', filter: 'drop-shadow(0 10px 26px #000a)' }} />
+        <section style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', gap: 16, minHeight: 'calc(100dvh - 140px)', padding: '0 6px' }}>
+          <img src={`${import.meta.env.BASE_URL}pz-character-2026-07-23T09-04-53.png`} alt="A rendered Project Zomboid survivor" style={{ width: 'auto', maxWidth: 'min(70%, 300px)', maxHeight: '38vh', objectFit: 'contain', filter: 'drop-shadow(0 10px 26px var(--scrim))' }} />
           <div>
-            <h2 style={{ fontSize: 24, margin: '0 0 14px', lineHeight: 1.25 }}>Bring your survivors to life in the browser</h2>
-            <p style={{ color: 'var(--muted)', fontSize: 14.5, lineHeight: 1.65, margin: 0 }}>
-              Browse every outfit, weapon and animation. Dress and pose a survivor, then export PNG, GIF or MP4. Nothing to install.
-            </p>
+            <h2 style={{ fontSize: 16, margin: '0 0 6px', lineHeight: 1.3 }}>Bring your survivors to life</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: 0 }}>Dress, pose and export PNG, GIF or MP4.</p>
           </div>
-          <button onClick={() => useHosted()} style={{ padding: '13px 30px', fontSize: 16, fontWeight: 600 }}>Enter app</button>
-          {error && <p style={{ color: '#ff8a8a', margin: 0 }}>Error: {error}</p>}
+          <button onClick={() => useHosted()} style={{ height: 40, padding: '0 28px', fontSize: 13, fontWeight: 600 }}>Enter app</button>
+          {error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, margin: 0 }}>Error: {error}</p>}
         </section>
       )}
 
       {phase !== 'unsupported' && view === 'overview' && firstRun && !pendingLocal && !isMobile && (
-        <section style={{ marginTop: 40, maxWidth: 760, marginInline: 'auto' }}>
-          <div style={{ textAlign: 'center', marginBottom: 26 }}>
-            <h2 style={{ fontSize: 26, margin: '0 0 12px', lineHeight: 1.2 }}>Bring your survivors to life in the browser</h2>
-            <p style={{ color: 'var(--muted)', fontSize: 15, lineHeight: 1.6, margin: 0 }}>
-              Browse every outfit, weapon and animation. Dress and pose a survivor, then export PNG, GIF or MP4.
-            </p>
-          </div>
-          {/* Two balanced cards: same title + pitch + button + one footer line each, equal height. */}
-          <div style={{ display: 'grid', gap: 14, alignItems: 'stretch', gridTemplateColumns: hostedAvailable && canUseLocal ? 'repeat(auto-fit, minmax(290px, 1fr))' : '1fr' }}>
+        <section style={{ marginTop: 32, maxWidth: 560, marginInline: 'auto', textAlign: 'center' }}>
+          <img src={`${import.meta.env.BASE_URL}pz-character-2026-07-23T09-04-53.png`} alt="A rendered Project Zomboid survivor" style={{ display: 'block', margin: '0 auto', width: 'auto', maxHeight: 220, objectFit: 'contain', filter: 'drop-shadow(0 10px 26px var(--scrim))' }} />
+          <h2 style={{ fontSize: 16, margin: '14px 0 4px', lineHeight: 1.3 }}>Bring your survivors to life</h2>
+          <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: 0 }}>Dress, pose and export PNG, GIF or MP4.</p>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', marginTop: 18 }}>
             {hostedAvailable && (
-              <div className="card" style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <b style={{ fontSize: 15.5 }}>Use the built-in assets</b>
-                  <span style={{ background: 'var(--accent)', color: '#fff', fontSize: 10.5, fontWeight: 600, borderRadius: 999, padding: '2px 8px', letterSpacing: 0.3 }}>NO SETUP</span>
-                </div>
-                <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.6, margin: '9px 0 16px', flex: 1 }}>
-                  Vanilla game assets, hosted online. Works on any device and browser, phones too.
-                </p>
-                <button onClick={() => useHosted()} style={{ padding: '10px 18px', fontSize: 14.5 }}>Start now</button>
-                <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>Nothing to install.</div>
-              </div>
+              <button onClick={() => useHosted()} title="Vanilla assets hosted online. Nothing to install, works on any device."
+                style={{ height: 36, padding: '0 22px', fontSize: 13, fontWeight: 600 }}>Start now</button>
             )}
             {canUseLocal && (
-              <div className="card" style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
-                <b style={{ fontSize: 15.5 }}>Use my own game files</b>
-                <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.6, margin: '9px 0 16px', flex: 1 }}>
-                  Load from your own Project Zomboid install and use your installed <b>mods</b> too.{isDesktop ? '' : ' Needs a Chromium browser.'}
-                </p>
-                <button className={hostedAvailable ? 'secondary' : ''} onClick={pickInstall} style={{ padding: '10px 18px', fontSize: 14.5 }}>Choose install folder…</button>
-                <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>The folder that contains <code>media/</code>.</div>
-              </div>
+              <button className={hostedAvailable ? 'secondary' : ''} onClick={pickInstall} title="Load your own Project Zomboid install and its mods"
+                style={{ height: 36, padding: '0 14px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoFolderOpen />Use my game files</button>
+            )}
+            {canUseLocal && (
+              <span className="infoi">i<span className="tip" style={{ textAlign: 'left' }}>Pick the folder that contains <code>media/</code>. Your installed mods load too.{isDesktop ? '' : ' Needs a Chromium browser.'}</span></span>
+            )}
+            {hostedAvailable && !fsaSupported && (
+              <span className="infoi">i<span className="tip" style={{ textAlign: 'left' }}>Your own game files and mods need Chrome, Edge, Brave or Opera on a computer.</span></span>
             )}
           </div>
-          {hostedAvailable && !fsaSupported && !isMobile && (
-            <p style={{ color: 'var(--muted)', fontSize: 12.5, textAlign: 'center', marginTop: 14 }}>
-              To use your own game files or mods, open this in Chrome, Edge, Brave or Opera on a computer.
-            </p>
-          )}
-          {/* Local-path details, grouped and clearly scoped: none of it applies to the built-in assets. */}
+          {error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, marginTop: 14 }}>Error: {error}</p>}
           {canUseLocal && (
-            <div style={{ marginTop: 18, border: '1px solid var(--line)', borderRadius: 10, background: '#101014', padding: '13px 14px 15px' }}>
-              {hostedAvailable && (
-                <div style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55 }}>
-                  <b style={{ color: 'var(--text)', fontSize: 13 }}>Using your own game files?</b> Read this first. The built-in assets need none of it.
-                </div>
-              )}
+            <div style={{ marginTop: 28, display: 'grid', gap: 8, textAlign: 'left' }}>
               <SafetyInfo />
               {/* the desktop app reads any folder natively, so the browser-only C:\Program Files help is web-only */}
-              {!isDesktop && <div style={{ marginTop: 8 }}><ProgramFilesHelp /></div>}
+              {!isDesktop && <ProgramFilesHelp />}
             </div>
           )}
-          {error && <p style={{ color: '#ff8a8a', marginTop: 18, textAlign: 'center' }}>Error: {error}</p>}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 26 }}>
-            {['Grids & thumbnails', 'Dress, pose & animate', 'Import from a save', 'Export PNG / GIF / MP4'].map((f) => (
-              <span key={f} style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 999, padding: '6px 13px', fontSize: 12.5, color: 'var(--muted)' }}>{f}</span>
-            ))}
-          </div>
         </section>
       )}
 
       {phase !== 'unsupported' && view === 'overview' && (!firstRun || pendingLocal) && (
-        <div className="overview-enter" style={{ marginTop: 18, display: 'grid', gap: 14, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+        <div className="overview-enter" style={{ marginTop: 16, display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <div className="card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap', minHeight: 28 }}>
               <b style={{ fontSize: 13 }}>Sources</b>
-              {phase === 'scanning' && <span style={{ color: 'var(--muted)', fontSize: 12.5 }}><span className="spinner" /> scanning…</span>}
-              {/* top-right: a transient "updating…" while re-layering; on the local path, a way back to built-in */}
+              {phase === 'scanning' && <span style={{ color: 'var(--muted)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Scanning</span>}
               {relayering && assetSource === 'hosted' && (
-                <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="spinner" /> updating…</span>
+                <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Updating</span>
               )}
               {phase !== 'scanning' && assetSource !== 'hosted' && hostedAvailable && (
-                <button className="secondary" onClick={() => useHosted()} style={{ marginLeft: 'auto', height: 28, padding: '0 12px', fontSize: 12.5 }}>Switch to built-in assets</button>
+                <button className="secondary" onClick={() => useHosted()} title="Use the built-in vanilla assets instead" style={{ ...SM_BTN, marginLeft: 'auto' }}>Use built-in assets</button>
               )}
             </div>
             {assetSource === 'hosted' ? (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: 240 }}>
-                    <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <span style={{ width: 8, height: 8, borderRadius: 999, background: '#4ac07a', display: 'inline-block' }} />
-                      Built-in vanilla assets
-                    </div>
-                    <div style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 4 }}>No game install needed.</div>
-                  </div>
-                  {canUseLocal && <button className="secondary" onClick={useLocalFiles} disabled={phase === 'scanning'} style={{ padding: '7px 13px', fontSize: 12.5 }}>Use my game files instead</button>}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span title="Vanilla assets hosted online. No game install needed." style={{ flex: 1, minWidth: 200, fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--ok)', display: 'inline-block' }} />
+                    Built-in vanilla assets
+                  </span>
+                  {canUseLocal && <button className="secondary" onClick={useLocalFiles} disabled={phase === 'scanning'} title="Use my game files instead" style={SM_BTN}><IcoFolderOpen size={14} />Use my game files</button>}
                 </div>
 
                 {(() => {
@@ -693,23 +652,19 @@ export function App() {
                   if (canUseLocal) tabs.push({
                     key: 'local', label: 'Your installed mods', onToggle: toggleLocalMod, onSetMany: setManyLocalMods,
                     items: mods.map((m) => ({ id: m.modId, title: m.name, author: m.author, enabled: !disabledLocal.includes(m.modId), poster: m.poster })),
-                    note: <>Loaded from your PC. <InfoDot text={<>Pick <code>Zomboid/mods</code>, <code>Zomboid/Workshop</code> or Steam's <code>workshop/content/108600</code> folder. Browsers can't read anything under <code>C:\Program Files</code>.</>} /></>,
                     controls: mods.length > 0 ? (
                       <>
-                        <button className="secondary" onClick={loadLocalMods} disabled={busy} style={{ padding: '5px 11px', fontSize: 12 }}>Change</button>
-                        <button className="secondary" onClick={clearLocalMods} disabled={busy} style={{ padding: '5px 11px', fontSize: 12 }}>Remove</button>
+                        <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Change mods folder" aria-label="Change mods folder"><IcoFolderOpen size={14} /></button>
+                        <button className="iconbtn danger" onClick={clearLocalMods} disabled={busy} title="Remove local mods" aria-label="Remove local mods"><IcoTrash size={14} /></button>
                       </>
                     ) : undefined,
                     empty: savedWorkshop ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
-                        <div style={{ color: 'var(--muted)', fontSize: 12 }}>Reconnect <code>{savedWorkshop.name}</code> to use it again. The browser drops folder access on reload.</div>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                          <button onClick={reconnectLocalMods} disabled={busy} style={{ padding: '6px 12px', fontSize: 12.5 }}>Reconnect {savedWorkshop.name}</button>
-                          <button className="secondary" onClick={loadLocalMods} disabled={busy} style={{ padding: '6px 12px', fontSize: 12.5 }}>Choose a different folder</button>
-                        </div>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <button className="secondary" onClick={reconnectLocalMods} disabled={busy} title="The browser drops folder access on reload" style={SM_BTN}><IcoLink size={14} />Reconnect {savedWorkshop.name}</button>
+                        <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Choose a different folder" aria-label="Choose a different folder"><IcoFolderOpen size={14} /></button>
                       </div>
                     ) : (
-                      <button className="secondary" onClick={loadLocalMods} disabled={busy} style={{ padding: '6px 12px', fontSize: 12.5 }}>Load locally installed mods</button>
+                      <button className="secondary" onClick={loadLocalMods} disabled={busy} title="Pick Zomboid/mods, Zomboid/Workshop or Steam's workshop/content/108600 (not under Program Files)" style={SM_BTN}><IcoFolderDown size={14} />Load my mods</button>
                     ),
                   });
                   return tabs.length > 0 ? <ModsPanel tabs={tabs} busy={busy} onTab={setActiveModTab} /> : null;
@@ -717,9 +672,9 @@ export function App() {
               </>
             ) : (
               <>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <FolderChip label="Game install" name={installHandle?.name} connected={!!installHandle && !needPerm}
-                    warn={needPerm ? 'reconnect needed' : undefined} action={needPerm ? 'Reconnect' : (installHandle ? 'Change' : 'Choose')} onAction={needPerm ? reconnect : pickInstall} disabled={phase === 'scanning'}
+                    warn={needPerm ? 'Reconnect needed' : undefined} action={needPerm ? 'Reconnect' : (installHandle ? 'Change' : 'Choose')} onAction={needPerm ? reconnect : pickInstall} disabled={phase === 'scanning'}
                     hint={<>The folder with <b>media</b> in it. In Steam: right-click <b>Project Zomboid</b> → <b>Manage</b> → <b>Browse local files</b>. Usually <code>Steam\steamapps\common\ProjectZomboid</code>.</>} />
                   <FolderChip label="Mods" name={mods.length ? `${mods.length} mods found` : undefined} connected={mods.length > 0}
                     action={mods.length ? 'Change' : 'Add'} onAction={pickWorkshop} disabled={phase === 'scanning'}
@@ -728,9 +683,9 @@ export function App() {
                 {!isDesktop && <div style={{ marginTop: 12 }}><ProgramFilesHelp /></div>}
               </>
             )}
-            {error && <p style={{ color: '#ff8a8a', margin: '10px 0 0' }}>Error: {error}</p>}
+            {error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, margin: '10px 0 0' }}>Error: {error}</p>}
             {/* the safety/why-it-needs-files disclaimer: on the local-files path, or the installed-mods tab */}
-            {(assetSource !== 'hosted' || activeModTab === 'local') && <SafetyInfo />}
+            {(assetSource !== 'hosted' || activeModTab === 'local') && <div style={{ marginTop: 12 }}><SafetyInfo /></div>}
           </div>
 
           {mods.length > 0 && assetSource !== 'hosted' && (
@@ -741,8 +696,8 @@ export function App() {
                   key: 'local', label: 'Mods', title: 'Mods',
                   onToggle: toggleMod, onSetMany: setManyModsLocal, onLabel: 'Active', offLabel: 'Inactive',
                   items: mods.map((m) => ({ id: m.key, title: m.name, author: m.author, enabled: activeKeys.includes(m.key), poster: m.poster })),
-                  note: <>{activeMods.length} of {mods.length} active. {assetSource === 'local' ? 'Changes apply right away.' : 'Pick mods, then scan.'} Earlier-enabled mods win conflicts.</>,
-                  status: relayering ? <><span className="spinner" /> {scan ? `updating ${scan.source}/${scan.total}${scan.name ? ` - ${scan.name}` : ''}` : 'updating…'}</> : undefined,
+                  note: <>{activeMods.length} of {mods.length} active<span className="infoi">i<span className="tip">{assetSource === 'local' ? 'Changes apply right away.' : 'Pick mods, then scan.'} Earlier-enabled mods win conflicts.</span></span></>,
+                  status: relayering ? <><span className="spinner" />{scan ? `Updating ${scan.source}/${scan.total}${scan.name ? ` - ${scan.name}` : ''}` : 'Updating'}</> : undefined,
                   onRescan: installHandle ? applyMods : undefined,
                   rescanTitle: assetSource === 'local' ? 'Rescan from disk after editing mods' : 'Scan game and enabled mods',
                 };
@@ -754,9 +709,9 @@ export function App() {
           {counts && (
             <div className="card">
               <b style={{ fontSize: 13 }}>Library</b>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 10, margin: '14px 0 4px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8, margin: '12px 0 4px' }}>
                 {([['Clothing', counts.clothing, counts.modClothing ? `${counts.modClothing} modded` : null], ['Held items', counts.held, null], ['Animations', counts.clips, null], ['Hair', `${counts.hairM + counts.hairF}`, `${counts.hairM} M · ${counts.hairF} F`], ['Beards', counts.beards, null]] as const).map(([label, n, sub]) => (
-                  <div key={label} style={{ background: '#14141a', border: '1px solid var(--line)', borderRadius: 9, padding: '12px 14px' }}>
+                  <div key={label} style={{ background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
                     <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1 }}>{n}</div>
                     <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 2 }}>{label}</div>
                     {sub && <div style={{ color: 'var(--accent)', fontSize: 11, marginTop: 3 }}>{sub}</div>}
@@ -788,49 +743,63 @@ export function App() {
   );
 }
 
-// First-visit (web) / first-launch (desktop) gate: acknowledge that this is an unofficial fan tool and
-// agree to the Indie Stone Terms before using it. Shown once, then remembered in localStorage.
-function TermsGate({ onAgree }: { onAgree: () => void }) {
-  const TERMS = 'https://projectzomboid.com/blog/support/terms-conditions/';
-  const link = { color: 'var(--accent)' };
+const MODAL = { width: '100%', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, boxShadow: '0 24px 70px var(--scrim)' } as const;
+const POPOVER = { position: 'absolute', right: 0, top: 'calc(100% + 6px)', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, zIndex: 130, boxShadow: '0 14px 40px var(--scrim)' } as const;
+const MENU_ITEM = { display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', padding: '7px 10px', border: 0, borderRadius: 6, background: 'transparent', color: 'var(--text)', fontSize: 12, cursor: 'pointer' } as const;
+
+function NavBtn({ title, onClick, active, dot, children }: { title: string; onClick: () => void; active?: boolean; dot?: boolean; children: ReactNode }) {
+  const s = useIsMobile() ? NAV_H_MOBILE : NAV_H_DESKTOP;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#000d', display: 'grid', placeItems: 'center', zIndex: 600, padding: 20 }}>
-      <div className="card" style={{ maxWidth: 500, width: '100%' }}>
-        <b style={{ fontSize: 17 }}>Welcome to PZ Survivor Studio</b>
-        <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.65, margin: '12px 0 0' }}>
-          PZ Survivor Studio is an unofficial, non-commercial fan app. It has <b style={{ color: 'var(--text)' }}>no affiliation or connection to The Indie Stone</b>.
-        </p>
-        <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.65, margin: '10px 0 0' }}>
-          Thanks to The Indie Stone for making <a href="https://projectzomboid.com/" target="_blank" rel="noopener noreferrer" style={link}>Project Zomboid</a>.
-        </p>
-        <p style={{ color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.65, margin: '10px 0 0' }}>
-          By using this app and its Project Zomboid assets, you agree to the <a href={TERMS} target="_blank" rel="noopener noreferrer" style={link}>Indie Stone Terms &amp; Conditions</a>. Anything you make with these assets must follow those Terms too.
-        </p>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
-          <button onClick={onAgree} style={{ padding: '9px 18px', fontSize: 14 }}>I agree, continue</button>
-        </div>
-      </div>
+    <button type="button" className="secondary" title={title} aria-label={title} aria-pressed={active} onClick={onClick}
+      style={{ position: 'relative', display: 'grid', placeItems: 'center', width: s, height: s, padding: 0, flexShrink: 0, borderRadius: 6,
+        borderColor: active ? 'var(--accent)' : 'var(--line)', background: active ? 'var(--accent-soft)' : 'var(--panel)', color: active ? 'var(--accent-text)' : 'var(--text)' }}>
+      {children}
+      {dot && <span style={{ position: 'absolute', top: -2, right: -2, width: 7, height: 7, borderRadius: 999, background: 'var(--sel)', border: '1px solid var(--well)', pointerEvents: 'none' }} />}
+    </button>
+  );
+}
+
+function ModalHead({ title, onClose }: { title: ReactNode; onClose: () => void }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 12px 12px 16px', borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
+      <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600 }}>{title}</span>
+      <IconBtn small title="Close" onClick={onClose}><IcoX /></IconBtn>
     </div>
   );
 }
 
-// Help / support popover: a question-mark button that reveals how to get in touch (email + Discord).
-// Lucide "house" icon, used for the compact Overview button on mobile.
-function HomeIcon({ size = 18 }: { size?: number }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-      <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-    </svg>
-  );
+function useOutsideClose(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
+    window.addEventListener('mousedown', onDoc); window.addEventListener('touchstart', onDoc);
+    return () => { window.removeEventListener('mousedown', onDoc); window.removeEventListener('touchstart', onDoc); };
+  }, [open, close]);
+  return ref;
 }
 
-// Lucide "globe" icon for the mobile item-name language control.
-function GlobeIcon({ size = 18 }: { size?: number }) {
+// First-visit (web) / first-launch (desktop) gate: acknowledge that this is an unofficial fan tool and
+// agree to the Indie Stone Terms before using it. Shown once, then remembered in localStorage.
+function TermsGate({ onAgree }: { onAgree: () => void }) {
+  const TERMS = 'https://projectzomboid.com/blog/support/terms-conditions/';
+  const p = { color: 'var(--muted)', fontSize: 13, lineHeight: 1.6, margin: '8px 0 0' } as const;
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" />
-    </svg>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', display: 'grid', placeItems: 'center', zIndex: 600, padding: 20 }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="terms-title" style={{ ...MODAL, maxWidth: 460, padding: 20 }}>
+        <div id="terms-title" style={{ fontSize: 16, fontWeight: 700 }}>Welcome to PZ Survivor Studio</div>
+        <p style={{ ...p, marginTop: 10 }}>
+          PZ Survivor Studio is an unofficial, non-commercial fan app. It has <b style={{ color: 'var(--text)' }}>no affiliation or connection to The Indie Stone</b>.
+          Thanks to The Indie Stone for making <a href="https://projectzomboid.com/" target="_blank" rel="noopener noreferrer">Project Zomboid</a>.
+        </p>
+        <p style={p}>
+          By using this app and its Project Zomboid assets, you agree to the <a href={TERMS} target="_blank" rel="noopener noreferrer">Indie Stone Terms &amp; Conditions</a>. Anything you make with these assets must follow those Terms too.
+        </p>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+          <button onClick={onAgree} style={{ height: 28, padding: '0 16px', fontSize: 12, fontWeight: 600 }}>I agree</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -838,39 +807,29 @@ function GlobeIcon({ size = 18 }: { size?: number }) {
 // item/clothing NAMES, not the app's interface language.
 function LanguageGlobe({ langs, value, onChange, loading }: { langs: string[]; value: string; onChange: (l: string) => void; loading: boolean }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('mousedown', onDoc); window.addEventListener('touchstart', onDoc);
-    return () => { window.removeEventListener('mousedown', onDoc); window.removeEventListener('touchstart', onDoc); };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useOutsideClose(open, close);
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button className="secondary" title="Item name language" aria-label="Item name language" onClick={() => setOpen((v) => !v)}
-        style={{ display: 'grid', placeItems: 'center', width: NAV_H, height: NAV_H, padding: 0, background: open ? 'var(--accent)' : 'var(--panel)', color: open ? '#fff' : 'var(--text)' }}>
-        {loading ? <span className="spinner" /> : <GlobeIcon />}
-      </button>
+      <NavBtn title="Item name language" active={open} onClick={() => setOpen((v) => !v)}>
+        {loading ? <span className="spinner" /> : <IcoGlobe size={17} />}
+      </NavBtn>
       {open && (
-        <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', width: 232, maxHeight: '62vh', overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 10, zIndex: 130, boxShadow: '0 14px 40px #000000aa' }}>
-          <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>Item name language</div>
-          <div style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 9 }}>Changes item and clothing <b style={{ color: 'var(--text)' }}>names</b> only, not the app.</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {langs.map((l) => (
-              <button key={l} onClick={() => { onChange(l); setOpen(false); }}
-                style={{ textAlign: 'left', padding: '9px 10px', fontSize: 13.5, cursor: 'pointer', background: l === value ? 'var(--accent)' : 'transparent', color: l === value ? '#fff' : 'var(--text)', border: 'none', borderRadius: 6 }}>{languageLabel(l)}</button>
-            ))}
-          </div>
+        <div style={{ ...POPOVER, width: 232, maxHeight: '62vh', overflow: 'auto', padding: 6 }}>
+          <div title="Changes item and clothing names only, not the app" style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', padding: '6px 10px' }}>Item names</div>
+          {langs.map((l) => (
+            <button key={l} onClick={() => { onChange(l); setOpen(false); }}
+              style={{ ...MENU_ITEM, padding: '10px 12px', fontSize: 13, background: l === value ? 'var(--raised)' : 'transparent', fontWeight: l === value ? 600 : 400 }}>{languageLabel(l)}</button>
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-// Lucide "menu" (burger) and "person-standing" (studio) icons for the mobile header.
-function BurgerIcon({ size = 18 }: { size?: number }) {
+function BurgerIcon({ size = 17 }: { size?: number }) {
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="18" y2="18" />
     </svg>
   );
@@ -882,152 +841,105 @@ function MobileMenu({ auth, steam, view, setView, onSignIn, onChangePassword, on
   onSignIn: () => void; onChangePassword: () => void; onDeleteAccount: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('mousedown', onDoc); window.addEventListener('touchstart', onDoc);
-    return () => { window.removeEventListener('mousedown', onDoc); window.removeEventListener('touchstart', onDoc); };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useOutsideClose(open, close);
   const item = (label: string, onClick: () => void, danger?: boolean) => (
-    <button onClick={() => { setOpen(false); onClick(); }} style={{ width: '100%', textAlign: 'left', padding: '10px 12px', border: 0, background: 'transparent', color: danger ? '#ff8a8a' : 'var(--text)', fontSize: 13.5, borderRadius: 6, cursor: 'pointer' }}>{label}</button>
+    <button onClick={() => { setOpen(false); onClick(); }} style={{ ...MENU_ITEM, padding: '10px 12px', fontSize: 13, color: danger ? 'var(--danger-soft)' : 'var(--text)' }}>{label}</button>
   );
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button className="secondary" title="Menu" aria-label="Menu" onClick={() => setOpen((v) => !v)}
-        style={{ display: 'grid', placeItems: 'center', width: NAV_H, height: NAV_H, padding: 0, background: open ? 'var(--accent)' : 'var(--panel)', color: open ? '#fff' : 'var(--text)' }}>
-        <BurgerIcon />
-      </button>
+      <NavBtn title="Menu" active={open} onClick={() => setOpen((v) => !v)}><BurgerIcon /></NavBtn>
       {open && (
-        <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', width: 216, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 6, zIndex: 130, boxShadow: '0 14px 40px #000000aa' }}>
+        <div style={{ ...POPOVER, width: 216, padding: 6 }}>
           {view !== 'overview' && item('Overview', () => setView('overview'))}
           {steam.configured && view !== 'mods' && item('Modders', () => setView('mods'))}
           {auth.user && view !== 'shared' && item('Shared', () => setView('shared'))}
           {auth.configured && auth.ready && (auth.user ? (
             <>
               <div style={{ height: 1, background: 'var(--line)', margin: '4px 0' }} />
-              <div style={{ fontSize: 11.5, color: 'var(--muted)', padding: '4px 12px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{auth.user.email || 'account'}</div>
-              {item('Change password…', onChangePassword)}
+              <div style={{ fontSize: 11, color: 'var(--muted)', padding: '4px 12px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{auth.user.email || 'Account'}</div>
+              {item('Change password', onChangePassword)}
               {item('Sign out', () => auth.signOut())}
-              {item('Delete account…', onDeleteAccount, true)}
+              {item('Delete account', onDeleteAccount, true)}
             </>
-          ) : item('Sign in (Optional)', onSignIn))}
+          ) : item('Sign in', onSignIn))}
         </div>
       )}
     </div>
   );
 }
 
-// GitHub mark + a "history" glyph for the changelog control.
-function GithubIcon({ size = 18 }: { size?: number }) {
+function GithubIcon({ size = 16 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.73.5.5 5.73.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-1.95c-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.05.78 2.12v3.14c0 .31.2.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5Z" /></svg>;
 }
-function HistoryIcon({ size = 16 }: { size?: number }) {
-  return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-7" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></svg>;
+function HistoryIcon({ size = 14 }: { size?: number }) {
+  return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-7" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></svg>;
 }
 
 // Player-facing changelog dialog (opened from Help). Content lives in changelog.ts.
 function ChangelogModal({ onClose }: { onClose: () => void }) {
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: '#000d', display: 'grid', placeItems: 'center', zIndex: 620, padding: 20 }}>
-      <div onClick={(e) => e.stopPropagation()} className="card" style={{ maxWidth: 540, width: '100%', maxHeight: '82vh', overflow: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <b style={{ fontSize: 17 }}>What&rsquo;s new</b>
-          <button className="secondary" onClick={onClose} aria-label="Close" style={{ width: 30, height: 30, padding: 0, display: 'grid', placeItems: 'center', flexShrink: 0 }}>✕</button>
-        </div>
-        {CHANGELOG.map((e, i) => (
-          <div key={i} style={{ marginTop: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14, fontWeight: 700 }}>{e.title}</span>
-              {e.date && <span style={{ fontSize: 12, color: 'var(--muted)' }}>{e.date}</span>}
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', display: 'grid', placeItems: 'center', zIndex: 620, padding: 20 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ ...MODAL, maxWidth: 540, maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <ModalHead title="What's new" onClose={onClose} />
+        <div style={{ overflow: 'auto', padding: '0 16px 16px' }}>
+          {CHANGELOG.map((e, i) => (
+            <div key={i} style={{ marginTop: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{e.title}</span>
+                {e.date && <span style={{ fontSize: 11, color: 'var(--muted)' }}>{e.date}</span>}
+              </div>
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: 'var(--muted)', fontSize: 13, lineHeight: 1.6 }}>
+                {e.items.map((it, j) => <li key={j} style={{ marginBottom: 4 }}>{it}</li>)}
+              </ul>
             </div>
-            <ul style={{ margin: '8px 0 0', paddingLeft: 18, color: 'var(--muted)', fontSize: 13, lineHeight: 1.6 }}>
-              {e.items.map((it, j) => <li key={j} style={{ marginBottom: 5 }}>{it}</li>)}
-            </ul>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
-function ProjectsButton({ info, compact, onClick }: { info: ProjectInfo; compact?: boolean; onClick: () => void }) {
+function ProjectsButton({ info, onClick }: { info: ProjectInfo; onClick: () => void }) {
+  const size = useIsMobile() ? 17 : 15;
   return (
-    <button className="secondary" onClick={onClick} aria-label="Projects"
-      title={info.name ? `Project: ${info.name}${info.dirty ? ' (unsaved changes)' : ''}` : 'Save and open projects'}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: NAV_H, padding: compact ? '0 9px' : '0 12px', marginLeft: compact ? 0 : 10, maxWidth: 220 }}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
-        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-      </svg>
-      {!compact && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info.name ?? 'Projects'}</span>}
-      {info.dirty && <span aria-label="unsaved changes" style={{ width: 7, height: 7, borderRadius: 999, background: '#ffd23f', flexShrink: 0 }} />}
-    </button>
-  );
-}
-
-function SettingsGear({ onClick }: { onClick: () => void }) {
-  return (
-    <button className="secondary" title="Settings" aria-label="Settings" onClick={onClick}
-      style={{ display: 'grid', placeItems: 'center', width: NAV_H, height: NAV_H, padding: 0 }}>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="3.1" />
-        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.87 1.2V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-2.87-1.2l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.5-.94H3a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 .94-1.5V3a2 2 0 0 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.01a1.7 1.7 0 0 0 1.5.94H21a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51.99z" />
-      </svg>
-    </button>
-  );
-}
-
-function ProModeButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button className="secondary" title="Pro mode: hide the header" aria-label="Pro mode" onClick={onClick}
-      style={{ display: 'grid', placeItems: 'center', width: NAV_H, height: NAV_H, padding: 0 }}>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-      </svg>
-    </button>
+    <NavBtn title={info.name ? `Project: ${info.name}${info.dirty ? ' (unsaved changes)' : ''}` : 'Projects'} dot={info.dirty} onClick={onClick}>
+      <IcoFolder size={size} />
+    </NavBtn>
   );
 }
 
 function HelpButton({ extra }: { extra?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('mousedown', onDoc);
-    return () => window.removeEventListener('mousedown', onDoc);
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useOutsideClose(open, close);
+  const size = useIsMobile() ? 17 : 15;
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button className="secondary" title="Help & support" aria-label="Help and support" onClick={() => setOpen((v) => !v)}
-        style={{ display: 'grid', placeItems: 'center', width: NAV_H, height: NAV_H, padding: 0, background: open ? 'var(--accent)' : 'var(--panel)', color: open ? '#fff' : 'var(--text)' }}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.4 2.4 0 0 1 4.4 1.3c0 1.6-2 1.7-2.4 3.1" /><path d="M12 17.1h.01" />
-        </svg>
-      </button>
+      <NavBtn title="Help and support" active={open} onClick={() => setOpen((v) => !v)}><IcoHelp size={size} /></NavBtn>
       {open && (
-        <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', width: 288, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 14, zIndex: 130, boxShadow: '0 14px 40px #000000aa' }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Help &amp; feedback</div>
-          <div style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.6 }}>
-            Problems or feedback? Email me at <a href="mailto:alexredchili@gmail.com">alexredchili@gmail.com</a> or join my Discord.
+        <div style={{ ...POPOVER, width: 280, padding: 12 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Help and feedback</div>
+          <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+            Email <a href="mailto:alexredchili@gmail.com">alexredchili@gmail.com</a> or join the Discord.
           </div>
           <a href="https://discord.gg/EEd2QdyYX" target="_blank" rel="noopener noreferrer"
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12, padding: '9px 12px', borderRadius: 8, background: '#5865F2', color: '#fff', fontWeight: 600, fontSize: 13, textDecoration: 'none' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.27 5.33A16.7 16.7 0 0 0 15 4l-.2.4c1.9.46 2.78 1.13 3.7 1.96A15.6 15.6 0 0 0 12 5c-2.28 0-4.4.5-6.5 1.36.92-.83 1.96-1.55 3.7-1.96L9 4a16.7 16.7 0 0 0-4.27 1.33C2.36 8.82 1.6 12.75 2 16.63a16.9 16.9 0 0 0 5.06 2.56l.6-.83c-.55-.2-1.06-.45-1.55-.75l.38-.28a11.6 11.6 0 0 0 11.02 0l.38.28c-.49.3-1 .55-1.55.75l.6.83A16.7 16.7 0 0 0 22 16.63c.46-4.5-.73-8.4-2.73-11.3ZM8.9 14.66c-.98 0-1.79-.9-1.79-2s.79-2.02 1.79-2.02 1.8.91 1.79 2.02c0 1.1-.8 2-1.79 2Zm6.2 0c-.98 0-1.79-.9-1.79-2s.79-2.02 1.79-2.02 1.8.91 1.79 2.02c0 1.1-.79 2-1.79 2Z" /></svg>
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12, height: 28, borderRadius: 6, background: '#5865F2', color: 'var(--on-accent)', fontWeight: 600, fontSize: 12, textDecoration: 'none' }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.27 5.33A16.7 16.7 0 0 0 15 4l-.2.4c1.9.46 2.78 1.13 3.7 1.96A15.6 15.6 0 0 0 12 5c-2.28 0-4.4.5-6.5 1.36.92-.83 1.96-1.55 3.7-1.96L9 4a16.7 16.7 0 0 0-4.27 1.33C2.36 8.82 1.6 12.75 2 16.63a16.9 16.9 0 0 0 5.06 2.56l.6-.83c-.55-.2-1.06-.45-1.55-.75l.38-.28a11.6 11.6 0 0 0 11.02 0l.38.28c-.49.3-1 .55-1.55.75l.6.83A16.7 16.7 0 0 0 22 16.63c.46-4.5-.73-8.4-2.73-11.3ZM8.9 14.66c-.98 0-1.79-.9-1.79-2s.79-2.02 1.79-2.02 1.8.91 1.79 2.02c0 1.1-.8 2-1.79 2Zm6.2 0c-.98 0-1.79-.9-1.79-2s.79-2.02 1.79-2.02 1.8.91 1.79 2.02c0 1.1-.79 2-1.79 2Z" /></svg>
             Join the Discord
           </a>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
             <button className="secondary" onClick={() => { setOpen(false); setChangelogOpen(true); }}
-              style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 12px', borderRadius: 8, fontSize: 13, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' }}>
-              <HistoryIcon /> Changelog
+              style={{ ...SM_BTN, flex: 1, justifyContent: 'center', borderRadius: 6 }}>
+              <HistoryIcon />Changelog
             </button>
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer" title="rcpz-tools on GitHub" aria-label="rcpz-tools on GitHub"
-              style={{ display: 'grid', placeItems: 'center', width: 40, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)', textDecoration: 'none' }}>
-              <GithubIcon />
+              style={{ display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)', textDecoration: 'none' }}>
+              <GithubIcon size={15} />
             </a>
           </div>
-          {extra && <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>{extra}</div>}
+          {extra && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>{extra}</div>}
         </div>
       )}
       {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
@@ -1040,24 +952,19 @@ function HelpButton({ extra }: { extra?: ReactNode }) {
 // account control.
 function LanguageSelect({ langs, value, onChange, loading }: { langs: string[]; value: string; onChange: (l: string) => void; loading: boolean }) {
   const label = languageLabel(value);
-  const selFont = { fontSize: 12.5, fontFamily: 'inherit', fontWeight: 400 } as const;
+  const selFont = { fontSize: 12, fontFamily: 'inherit', fontWeight: 400 } as const;
   // A native <select> sizes to its WIDEST option. Measure the SELECTED label instead so the control
   // shrinks to fit the current language (+ room for the dropdown arrow).
   const sizerRef = useRef<HTMLSpanElement>(null);
   const [selW, setSelW] = useState<number>();
   useEffect(() => { if (sizerRef.current) setSelW(sizerRef.current.offsetWidth); }, [label]);
   return (
-    <div title="Language for item names only" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, height: NAV_H, padding: '0 8px' }}>
-      {loading
-        ? <span className="spinner" />
-        : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth={1.8} aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.5 3.8 5.7 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.7-3.8-9S9.5 5.5 12 3z" /></svg>}
-      {/* the always-visible "Item names" label makes the scope obvious - this is NOT the app language */}
-      <span style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>Item names</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} title="Language for item names only"
+    <div title="Language for item names only" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 4, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 6, height: NAV_H_DESKTOP, padding: '0 2px 0 7px' }}>
+      {loading ? <span className="spinner" /> : <span style={{ display: 'grid', color: 'var(--muted)' }}><IcoGlobe size={14} /></span>}
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Item name language" title="Language for item names only"
         style={{ background: 'transparent', color: 'var(--text)', border: 0, cursor: 'pointer', ...selFont, width: selW != null ? selW + 22 : 'auto' }}>
         {langs.map((l) => <option key={l} value={l} style={{ background: 'var(--panel)' }}>{languageLabel(l)}</option>)}
       </select>
-      {/* hidden sizer: same font as the select, measured to width the control to the selected label */}
       <span ref={sizerRef} aria-hidden style={{ position: 'absolute', left: -9999, top: 0, visibility: 'hidden', whiteSpace: 'nowrap', ...selFont }}>{label}</span>
     </div>
   );
@@ -1067,30 +974,21 @@ function LanguageSelect({ langs, value, onChange, loading }: { langs: string[]; 
 // the signed-in email as a small menu (Sign out / Delete account) when logged in.
 function AccountChip({ auth, onSignIn, onChangePassword, onDeleteAccount }: { auth: AuthState; onSignIn: () => void; onChangePassword: () => void; onDeleteAccount: () => void }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('mousedown', onDoc);
-    return () => window.removeEventListener('mousedown', onDoc);
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useOutsideClose(open, close);
   if (!auth.ready) return null;
-  if (!auth.user) return <button className="secondary" onClick={onSignIn} style={{ height: NAV_H, padding: '0 12px', fontSize: 13 }}>Sign in (Optional)</button>;
-  const email = auth.user.email || 'account';
+  if (!auth.user) return <NavBtn title="Sign in (optional, to share renders online)" onClick={onSignIn}><IcoUser /></NavBtn>;
+  const email = auth.user.email || 'Account';
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button className="secondary" onClick={() => setOpen((v) => !v)} title="Account"
-        style={{ display: 'flex', alignItems: 'center', gap: 7, height: NAV_H, padding: '0 10px', maxWidth: 190 }}>
-        <span title={email} style={{ fontSize: 12.5, color: 'var(--text)', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{email}</span>
-        <span style={{ color: 'var(--muted)', fontSize: 10 }}>▾</span>
-      </button>
+      <NavBtn title={`Account: ${email}`} active={open} onClick={() => setOpen((v) => !v)}><IcoUser /></NavBtn>
       {open && (
-        <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', width: 210, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 9, padding: 6, zIndex: 120, boxShadow: '0 14px 40px #000000aa' }}>
-          <button className="secondary" onClick={() => { setOpen(false); onChangePassword(); }} style={{ width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'transparent' }}>Change password…</button>
-          <button className="secondary" onClick={() => { setOpen(false); auth.signOut(); }} style={{ width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'transparent' }}>Sign out</button>
+        <div style={{ ...POPOVER, width: 210, padding: 4, zIndex: 120 }}>
+          <div title={email} style={{ fontSize: 11, color: 'var(--muted)', padding: '6px 10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{email}</div>
+          <button onClick={() => { setOpen(false); onChangePassword(); }} style={MENU_ITEM}>Change password</button>
+          <button onClick={() => { setOpen(false); auth.signOut(); }} style={MENU_ITEM}>Sign out</button>
           <div style={{ height: 1, background: 'var(--line)', margin: '4px 0' }} />
-          <button className="secondary" onClick={() => { setOpen(false); onDeleteAccount(); }} title="Delete your account and shares"
-            style={{ width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'transparent', color: '#ff8a8a' }}>Delete account…</button>
+          <button onClick={() => { setOpen(false); onDeleteAccount(); }} title="Delete your account and shares" style={{ ...MENU_ITEM, color: 'var(--danger-soft)' }}>Delete account</button>
         </div>
       )}
     </div>
@@ -1133,20 +1031,20 @@ function ScanOverlay({ scan, closing, hosted }: { scan: Scan | null; closing: bo
 // browser refuses to read C:\Program Files, so we point people at the desktop app, which doesn't
 // have that restriction. Web-only (the desktop app hides this).
 function ProgramFilesHelp() {
-  const code = { background: '#00000066', padding: '1px 5px', borderRadius: 4, fontSize: 12 } as const;
+  const code = { background: 'var(--panel)', padding: '1px 5px', borderRadius: 4, fontSize: 12 } as const;
   return (
-    <details className="safety" style={{ background: '#14141a', border: '1px solid var(--line)', borderRadius: 9 }}>
-      <summary style={{ padding: '11px 13px', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ width: 22, height: 22, borderRadius: 6, background: '#3a3320', color: '#e0c060', display: 'grid', placeItems: 'center', flexShrink: 0, fontWeight: 700 }}>!</span>
+    <details className="safety" style={DETAILS}>
+      <summary style={SUMMARY}>
+        <span style={{ ...BADGE, color: 'var(--warn)' }}><IcoAlert size={13} /></span>
         Getting a "contains system files" error?
-        <span className="chev" style={{ marginLeft: 'auto', color: 'var(--muted)' }}>▾</span>
+        <span className="chev" style={{ marginLeft: 'auto', color: 'var(--muted)' }}><IcoChevron /></span>
       </summary>
-      <div style={{ padding: '2px 14px 14px', color: 'var(--muted)', fontSize: 13, lineHeight: 1.6 }}>
+      <div style={DETAILS_BODY}>
         <p>Browsers block web pages from reading <code style={code}>C:\Program Files</code>, where Steam installs games by default. This tool can't get around that.</p>
         <p style={{ margin: '10px 0 0' }}>The fix is the free <b style={{ color: 'var(--text)' }}>desktop app</b>. It's the same tool, but it can open your game <b>anywhere, including <code style={code}>C:\Program Files</code></b>.</p>
         <a href={DESKTOP_APP_URL} target="_blank" rel="noopener noreferrer"
-          style={{ display: 'inline-block', marginTop: 12, padding: '9px 16px', borderRadius: 8, background: 'var(--accent)', color: '#fff', fontWeight: 600, fontSize: 13, textDecoration: 'none' }}>Download the desktop app →</a>
-        <p style={{ margin: '12px 0 0', fontSize: 12.5 }}>It only <b>reads</b> your game files, runs on your PC, and uploads nothing unless you share a render. Windows may warn about an unknown publisher on first launch because the app isn't code-signed. Click <b>More info → Run anyway</b>.</p>
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 12, height: 28, padding: '0 12px', borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 600, fontSize: 12, textDecoration: 'none' }}><IcoDownload size={14} />Get the desktop app</a>
+        <p style={{ margin: '12px 0 0', fontSize: 12 }}>It only <b>reads</b> your game files, runs on your PC, and uploads nothing unless you share a render. Windows may warn about an unknown publisher on first launch because the app isn't code-signed. Click <b>More info → Run anyway</b>.</p>
       </div>
     </details>
   );
@@ -1155,15 +1053,15 @@ function ProgramFilesHelp() {
 // Plain-language explanation of why the tool reads local files and why that is safe.
 function SafetyInfo() {
   return (
-    <details className="safety" style={{ marginTop: 12, background: '#14141a', border: '1px solid var(--line)', borderRadius: 9 }}>
-      <summary style={{ padding: '11px 13px', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ width: 22, height: 22, borderRadius: 6, background: '#1c2748', color: '#7ea6ff', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+    <details className="safety" style={DETAILS}>
+      <summary style={SUMMARY}>
+        <span style={{ ...BADGE, background: 'var(--accent-soft)', color: 'var(--accent-text)' }}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l8 3.1v5.2c0 4.9-3.4 9.2-8 10.5-4.6-1.3-8-5.6-8-10.5V5.1z" /></svg>
         </span>
         Why does it need my files, and is it safe?
-        <span className="chev" style={{ marginLeft: 'auto', color: 'var(--muted)' }}>▾</span>
+        <span className="chev" style={{ marginLeft: 'auto', color: 'var(--muted)' }}><IcoChevron /></span>
       </summary>
-      <div style={{ padding: '2px 14px 14px', color: 'var(--muted)', fontSize: 13, lineHeight: 1.6 }}>
+      <div style={DETAILS_BODY}>
         {isDesktop ? (
           <>
             <h4>Why it needs your files</h4>
@@ -1202,34 +1100,22 @@ function SafetyInfo() {
   );
 }
 
-// Small "i" info button that reveals a popover on click - inline field help.
-function InfoDot({ text }: { text: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <span style={{ position: 'relative', display: 'inline-flex' }}>
-      <button type="button" onClick={() => setOpen((o) => !o)} onBlur={() => window.setTimeout(() => setOpen(false), 150)} aria-label="More info"
-        style={{ width: 17, height: 17, borderRadius: 999, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--muted)', fontSize: 11, fontWeight: 700, cursor: 'pointer', padding: 0, lineHeight: '15px' }}>i</button>
-      {open && (
-        <span style={{ position: 'absolute', top: 22, left: 0, zIndex: 30, width: 290, maxWidth: '80vw', background: '#14141a', border: '1px solid var(--line)', borderRadius: 8, padding: '9px 11px', fontSize: 12, lineHeight: 1.55, color: 'var(--muted)', boxShadow: '0 6px 24px #0009' }}>{text}</span>
-      )}
-    </span>
-  );
-}
-
 function FolderChip({ label, name, connected, warn, action, onAction, disabled, hint }: {
-  label: string; name?: string; connected: boolean; warn?: string; action: string; onAction: () => void; disabled?: boolean; hint?: React.ReactNode;
+  label: string; name?: string; connected: boolean; warn?: string; action: string; onAction: () => void; disabled?: boolean; hint?: ReactNode;
 }) {
   return (
-    <div style={{ flex: '1 1 240px', minWidth: 220, display: 'flex', alignItems: 'center', gap: 11, background: '#14141a', border: '1px solid var(--line)', borderRadius: 9, padding: '11px 12px' }}>
-      <div style={{ width: 30, height: 30, borderRadius: 7, display: 'grid', placeItems: 'center', fontSize: 15, flexShrink: 0, background: connected ? '#1e3a24' : warn ? '#3a3320' : '#20202a', color: connected ? '#5fd07a' : warn ? '#e0c060' : 'var(--muted)' }}>{connected ? '✓' : warn ? '!' : '+'}</div>
+    <div style={{ flex: '1 1 240px', minWidth: 220, display: 'flex', alignItems: 'center', gap: 12, background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px' }}>
+      <div style={{ width: 28, height: 28, borderRadius: 6, display: 'grid', placeItems: 'center', flexShrink: 0, background: 'var(--raised)', color: connected ? 'var(--ok)' : warn ? 'var(--warn)' : 'var(--muted)' }}>
+        {connected ? <IcoCheck size={14} /> : warn ? <IcoAlert size={14} /> : <IcoPlus size={14} />}
+      </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 12, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
           {label}
           {hint && <span className="infoi">i<span className="tip" onClick={(e) => e.stopPropagation()}>{hint}</span></span>}
         </div>
-        <div style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: warn ? '#e0c060' : 'var(--text)' }}>{warn || name || 'not connected'}</div>
+        <div style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: warn ? 'var(--warn)' : 'var(--text)' }}>{warn || name || 'Not connected'}</div>
       </div>
-      <button className="secondary" onClick={onAction} disabled={disabled} style={{ padding: '5px 11px', fontSize: 12.5, flexShrink: 0 }}>{action}</button>
+      <button className="secondary" onClick={onAction} disabled={disabled} style={SM_BTN}>{action}</button>
     </div>
   );
 }
@@ -1243,12 +1129,17 @@ function CacheInfo() {
   const clear = useCallback(async () => { setBusy(true); await idbCache.clear(); location.reload(); }, []);
   const mb = bytes != null ? (bytes / 1e6).toFixed(1) + ' MB' : 'n/a';
   return (
-    <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--line)', color: 'var(--muted)', fontSize: 12.5, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+    <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)', color: 'var(--muted)', fontSize: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
       <span>Thumbnail cache <b style={{ color: 'var(--text)' }}>{mb}</b>{count != null ? ` · ${count} thumbnails` : ''}</span>
-      <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-        <button className="secondary" onClick={refresh} style={{ padding: '4px 10px', fontSize: 12 }}>refresh</button>
-        <button className="secondary" onClick={clear} disabled={busy} style={{ padding: '4px 10px', fontSize: 12 }}>{busy ? 'clearing…' : 'Clear'}</button>
+      <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+        <button className="iconbtn" onClick={refresh} title="Refresh cache size" aria-label="Refresh cache size"><IcoRefresh size={14} /></button>
+        <button className="iconbtn danger" onClick={clear} disabled={busy} title="Clear cache (reloads the page)" aria-label="Clear cache">{busy ? <span className="spinner" /> : <IcoTrash size={14} />}</button>
       </span>
     </div>
   );
 }
+
+const DETAILS = { background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 8 } as const;
+const SUMMARY = { padding: '10px 12px', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 } as const;
+const BADGE = { width: 22, height: 22, borderRadius: 6, background: 'var(--raised)', display: 'grid', placeItems: 'center', flexShrink: 0 } as const;
+const DETAILS_BODY = { padding: '2px 14px 14px', color: 'var(--muted)', fontSize: 13, lineHeight: 1.6 } as const;

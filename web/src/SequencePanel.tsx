@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterEngine, SeqSegment } from './render/character-engine';
+import { Tool } from './ui/Panel';
+import { IcoChevron, IcoPlay, IcoPlus, IcoTrash, IcoX } from './ui/icons';
 
 export type SeqEntry = { key: string; rel: string; id: string; name: string; format: string; savedName?: string; loops: number; blend: number };
 export type SeqCatalogItem = { id: string; name: string; rel: string; format: string; savedPose?: { name: string; base: { id: string; name: string; rel: string; format: string } } };
@@ -32,8 +34,8 @@ type Props = {
 
 export const sigOf = (entries: SeqEntry[]) => JSON.stringify(entries.map((e) => [e.rel, e.savedName ?? '', e.loops, e.blend]));
 
-const field: React.CSSProperties = { width: 46, fontSize: 11.5, padding: '2px 4px', borderRadius: 5, border: '1px solid var(--line)', background: '#14141a', color: 'var(--text)' };
-const tiny: React.CSSProperties = { padding: '1px 6px', fontSize: 11, lineHeight: '16px', borderRadius: 5 };
+const field: React.CSSProperties = { width: 46, height: 24, boxSizing: 'border-box', fontSize: 12, padding: '0 4px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' };
+const tiny: React.CSSProperties = { width: 24, height: 24 };
 
 export function SequencePanel({ engine, entries, setEntries, catalog, currentId, builtSig, building, onPlay, onClose, isMobile }: Props) {
   const [query, setQuery] = useState('');
@@ -61,38 +63,37 @@ export function SequencePanel({ engine, entries, setEntries, catalog, currentId,
   }, [engine, layout, total]);
 
   return (
-    <div style={{ borderBottom: '1px solid rgba(255,255,255,.08)', padding: isMobile ? '6px 8px' : '8px 10px', display: 'grid', gap: 8 }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)' }}>SEQUENCE</span>
+    <div style={{ borderBottom: '1px solid var(--line)', padding: isMobile ? '6px 8px' : '8px 10px', display: 'grid', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>Sequence</span>
         <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 320 }}>
-          <input value={query} placeholder="Add an animation" onChange={(e) => { setQuery(e.target.value); setPickOpen(true); }} onFocus={() => setPickOpen(true)}
+          <input value={query} placeholder="Add an animation" aria-label="Add an animation" onChange={(e) => { setQuery(e.target.value); setPickOpen(true); }} onFocus={() => setPickOpen(true)}
             onBlur={() => setTimeout(() => setPickOpen(false), 150)}
             onKeyDown={(e) => { if (e.key === 'Enter' && results[0]) add(results[0]); if (e.key === 'Escape') setPickOpen(false); }}
-            style={{ width: '100%', boxSizing: 'border-box', fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '1px solid var(--line)', background: '#14141a', color: 'var(--text)' }} />
+            style={{ width: '100%', boxSizing: 'border-box', height: isMobile ? 40 : 28, fontSize: 12, padding: '0 8px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' }} />
           {pickOpen && results.length > 0 && (
-            <div style={{ position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 4, maxHeight: 260, overflowY: 'auto', background: '#16161c', border: '1px solid var(--line)', borderRadius: 8, zIndex: 30, boxShadow: '0 10px 30px -10px rgba(0,0,0,.8)' }}>
-              {!query.trim() && <div style={{ fontSize: 10.5, color: 'var(--muted)', padding: '6px 10px 2px' }}>Saved (type to search all)</div>}
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 4, maxHeight: 260, overflowY: 'auto', background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 8, padding: 4, zIndex: 30, boxShadow: '0 10px 30px -10px rgba(0,0,0,.8)' }}>
+              {!query.trim() && <div style={{ fontSize: 11, color: 'var(--muted)', padding: '4px 8px 2px' }} title="Type to search all animations">Saved</div>}
               {results.map((c) => (
                 <div key={c.id} onMouseDown={(e) => { e.preventDefault(); add(c); }}
-                  style={{ padding: '5px 10px', fontSize: 12, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', gap: 8 }}
-                  onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'rgba(255,255,255,.06)'; }}
+                  style={{ padding: '5px 8px', borderRadius: 6, fontSize: 12, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', gap: 8 }}
+                  onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'var(--raised)'; }}
                   onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = ''; }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
-                  <span style={{ color: 'var(--muted)', fontSize: 10.5, flexShrink: 0 }}>{c.savedPose ? 'saved' : c.format}</span>
+                  <span style={{ color: 'var(--muted)', fontSize: 11, flexShrink: 0 }}>{c.savedPose ? 'Saved' : c.format}</span>
                 </div>
               ))}
             </div>
           )}
         </div>
-        <button className="secondary" disabled={!current} title={current ? `Add ${current.name}` : 'Play an animation first'} onClick={() => current && add(current)} style={{ padding: '4px 10px', fontSize: 12 }}>+ current</button>
+        <Tool disabled={!current} title={current ? `Add ${current.name}` : 'Play an animation first'} onClick={() => current && add(current)}><IcoPlus /></Tool>
         <span style={{ flex: 1 }} />
-        <button disabled={!entries.length || building} onClick={onPlay}
-          title="Blend the clips and play"
-          style={{ padding: '4px 12px', fontSize: 12, borderRadius: 6, border: '1px solid var(--accent)', background: entries.length ? 'var(--accent)' : 'var(--panel)', color: entries.length ? '#fff' : 'var(--muted)', cursor: entries.length && !building ? 'pointer' : 'default' }}>
-          {building ? 'building...' : stale ? 'Rebuild & play' : 'Play sequence'}
+        <button disabled={!entries.length || building} onClick={onPlay} title={stale ? 'Rebuild, blend the clips and play' : 'Blend the clips and play'}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: isMobile ? 40 : 28, padding: '0 12px', fontSize: 12 }}>
+          {building ? <span className="spinner" /> : <IcoPlay size={13} />}{building ? 'Building' : stale ? 'Rebuild' : 'Play'}
         </button>
-        <button className="secondary" disabled={!entries.length} onClick={() => setEntries([])} style={{ padding: '4px 10px', fontSize: 12 }}>clear</button>
-        <span role="button" title="Close sequence" onClick={onClose} style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px' }}>✕</span>
+        <Tool disabled={!entries.length} onClick={() => { if (window.confirm('Clear the sequence?')) setEntries([]); }} title="Clear sequence"><IcoTrash /></Tool>
+        <Tool onClick={onClose} title="Close sequence"><IcoX size={15} /></Tool>
       </div>
 
       {entries.length > 0 && (
@@ -100,25 +101,25 @@ export function SequencePanel({ engine, entries, setEntries, catalog, currentId,
             {entries.map((e, i) => (
               <div key={e.key} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                 {i > 0 && (
-                  <label title="Fade in from the previous clip" style={{ display: 'grid', justifyItems: 'center', fontSize: 10, color: 'var(--muted)', gap: 2 }}>
-                    fade s
+                  <label title="Fade in from the previous clip (seconds)" style={{ display: 'grid', justifyItems: 'center', fontSize: 11, color: 'var(--muted)', gap: 2 }}>
+                    Fade
                     <input type="number" min={0} step={0.05} value={e.blend} onChange={(ev) => patch(i, { blend: Math.max(0, Number(ev.target.value) || 0) })} style={field} />
                   </label>
                 )}
-                <div style={{ border: '1px solid var(--line)', background: 'var(--panel)', borderRadius: 8, padding: '5px 8px', display: 'grid', gap: 4, minWidth: 130, maxWidth: 210 }}>
+                <div style={{ border: '1px solid var(--line)', background: 'var(--panel)', borderRadius: 8, padding: '6px 8px', display: 'grid', gap: 4, minWidth: 130, maxWidth: 210 }}>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
-                    <span style={{ fontSize: 10.5, color: 'var(--muted)' }}>{i + 1}</span>
+                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>{i + 1}</span>
                     <span title={e.name} style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.name}</span>
-                    {e.savedName && <span style={{ fontSize: 9.5, color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 999, padding: '0 5px', flexShrink: 0 }}>saved</span>}
+                    {e.savedName && <span style={{ fontSize: 10, color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 999, padding: '0 5px', flexShrink: 0 }}>Saved</span>}
                   </div>
                   <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                    <label title="Times to play" style={{ fontSize: 10.5, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 3 }}>
+                    <label title="Times to play" style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
                       x<input type="number" min={1} step={1} value={e.loops} onChange={(ev) => patch(i, { loops: Math.max(1, Math.round(Number(ev.target.value) || 1)) })} style={{ ...field, width: 38 }} />
                     </label>
                     <span style={{ flex: 1 }} />
-                    <button className="secondary" disabled={i === 0} title="Move earlier" onClick={() => move(i, -1)} style={tiny}>&lt;</button>
-                    <button className="secondary" disabled={i === entries.length - 1} title="Move later" onClick={() => move(i, 1)} style={tiny}>&gt;</button>
-                    <button className="secondary" title="Remove" onClick={() => setEntries(entries.filter((_, k) => k !== i))} style={tiny}>✕</button>
+                    <button type="button" className="iconbtn" disabled={i === 0} title="Move earlier" aria-label="Move earlier" onClick={() => move(i, -1)} style={tiny}><IcoChevron rot={90} /></button>
+                    <button type="button" className="iconbtn" disabled={i === entries.length - 1} title="Move later" aria-label="Move later" onClick={() => move(i, 1)} style={tiny}><IcoChevron rot={-90} /></button>
+                    <button type="button" className="iconbtn danger" title="Remove" aria-label="Remove" onClick={() => setEntries(entries.filter((_, k) => k !== i))} style={tiny}><IcoX /></button>
                   </div>
                 </div>
               </div>
@@ -128,14 +129,14 @@ export function SequencePanel({ engine, entries, setEntries, catalog, currentId,
 
       {layout && total > 0 && (
         <div title="Click to seek" onClick={(ev) => { const r = (ev.currentTarget as HTMLDivElement).getBoundingClientRect(); engine.seek(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width))); }}
-          style={{ position: 'relative', height: 22, borderRadius: 6, overflow: 'hidden', background: '#101015', border: '1px solid var(--line)', cursor: 'pointer', opacity: stale ? 0.5 : 1 }}>
+          style={{ position: 'relative', height: 24, borderRadius: 6, overflow: 'hidden', background: 'var(--well)', border: '1px solid var(--line)', cursor: 'pointer', opacity: stale ? 0.5 : 1 }}>
           {layout.map((s, i) => (
-            <div key={i} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(s.start / total) * 100}%`, width: `${(s.dur / total) * 100}%`, borderLeft: i ? '1px solid rgba(255,255,255,.25)' : undefined, background: i % 2 ? 'rgba(91,140,255,.16)' : 'rgba(91,140,255,.08)', overflow: 'hidden' }}>
-              {s.blend > 0 && <div title={`Fade-in ${s.blend.toFixed(2)} s`} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${(s.blend / s.dur) * 100}%`, background: 'linear-gradient(90deg, rgba(255,176,52,.35), rgba(255,176,52,0))' }} />}
-              <span style={{ position: 'relative', fontSize: 10.5, lineHeight: '22px', padding: '0 6px', whiteSpace: 'nowrap', color: 'var(--text)' }}>{s.label}</span>
+            <div key={i} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(s.start / total) * 100}%`, width: `${(s.dur / total) * 100}%`, borderLeft: i ? '1px solid var(--muted)' : undefined, background: i % 2 ? 'var(--accent-soft)' : 'color-mix(in srgb, var(--accent) 8%, transparent)', overflow: 'hidden' }}>
+              {s.blend > 0 && <div title={`Fade-in ${s.blend.toFixed(2)} s`} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${(s.blend / s.dur) * 100}%`, background: 'linear-gradient(90deg, color-mix(in srgb, var(--warn) 35%, transparent), transparent)' }} />}
+              <span style={{ position: 'relative', fontSize: 11, lineHeight: '22px', padding: '0 6px', whiteSpace: 'nowrap', color: 'var(--text)' }}>{s.label}</span>
             </div>
           ))}
-          <div ref={headRef} style={{ position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, background: '#5b8cff', pointerEvents: 'none' }} />
+          <div ref={headRef} style={{ position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, background: 'var(--accent)', pointerEvents: 'none' }} />
         </div>
       )}
     </div>

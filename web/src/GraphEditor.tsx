@@ -2,7 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterEngine, GraphChannel, GraphEdit } from './render/character-engine';
 import { evalCurve, INTERPS, EASINGS, HANDLE_TYPES, type FKey, type HandleType } from './anim-edit/fcurve';
 import type { Chan } from './anim-edit/keycurves';
-import { keyId, splitKeySel } from './Dopesheet';
+import { keyId, splitKeySel, SheetTool } from './Dopesheet';
+import { ToolGroup } from './ui/Panel';
+import { IcoChevron, Svg } from './ui/icons';
+
+const IcoNormalize = () => <Svg><path d="M3 4h18M3 20h18" /><path d="M4 15c3 0 4-6 8-6s5 6 8 6" /></Svg>;
+const IcoHandles = () => <Svg><path d="M5 15 19 9" /><circle cx={5} cy={15} r={2} /><circle cx={19} cy={9} r={2} /><rect x={10} y={10} width={4} height={4} fill="currentColor" /></Svg>;
+const IcoFrameAll = () => <Svg><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Svg>;
+const IcoFrameSel = () => <Svg><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /><path d="M12 9l3 3-3 3-3-3z" fill="currentColor" /></Svg>;
 
 // Blender's default theme colours for the graph editor.
 const CHAN_COLOR: Record<Chan, string> = { rx: '#e05252', ry: '#58c458', rz: '#5782e6', px: '#ff9a9a', py: '#9ae89a', pz: '#9ab8ff', dist: '#e0e0e0', yaw: '#ffb034', pitch: '#d68cff', roll: '#5fd6d6', lens: '#f2d45c' };
@@ -390,17 +397,19 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
   }, [chanSig, boneTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const cstate = sel.size ? eng.keyCurveState(handleRefs()) : null;
   const listW = isMobile ? 104 : 150;
-  const btn: React.CSSProperties = { height: 22, padding: '0 8px', fontSize: 11, borderRadius: 6, border: '1px solid rgba(255,255,255,.12)', background: 'rgba(255,255,255,.03)', color: 'var(--text)', cursor: 'pointer' };
-  const on: React.CSSProperties = { ...btn, background: 'var(--accent)', borderColor: 'transparent', color: '#fff' };
-  const selStyle: React.CSSProperties = { ...btn, padding: '0 4px' };
+  const selStyle: React.CSSProperties = { height: isMobile ? 36 : 24, boxSizing: 'border-box', padding: '0 4px', fontSize: 12, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)', cursor: 'pointer' };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <button type="button" style={normalize ? on : btn} title="Scale all curves to fit one view" onClick={() => setNormalize((v) => !v)}>Normalize</button>
-        <button type="button" style={btn} title="Frame all (Home)" onClick={() => viewAll()}>View All</button>
-        <button type="button" style={btn} title="Frame selected keys (F or numpad .)" disabled={!sel.size} onClick={() => viewAll(true)}>Frame Selected</button>
-        <button type="button" style={allHandles ? on : btn} title="Show handles on every key" onClick={() => { setAllHandles((v) => !v); dirtyRef.current = true; }}>All Handles</button>
+      <div className={isMobile ? undefined : 'ds-bar'} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <ToolGroup>
+          <SheetTool m={isMobile} on={normalize} title="Normalize: scale all curves to fit one view" onClick={() => setNormalize((v) => !v)}><IcoNormalize /></SheetTool>
+          <SheetTool m={isMobile} on={allHandles} title="Show handles on every key" onClick={() => { setAllHandles((v) => !v); dirtyRef.current = true; }}><IcoHandles /></SheetTool>
+        </ToolGroup>
+        <ToolGroup>
+          <SheetTool m={isMobile} title="Frame all (Home)" onClick={() => viewAll()}><IcoFrameAll /></SheetTool>
+          <SheetTool m={isMobile} title="Frame selected keys (F or numpad .)" disabled={!sel.size} onClick={() => viewAll(true)}><IcoFrameSel /></SheetTool>
+        </ToolGroup>
         <span style={{ flex: 1 }} />
         <select style={selStyle} disabled={!sel.size} value={cstate?.interp && cstate.interp !== 'mixed' ? cstate.interp : ''} title="Interpolation (T)" onChange={(e) => e.target.value && applyMenu('interp', e.target.value)}>
           <option value="">{cstate?.interp === 'mixed' ? 'Mixed' : 'Interpolation'}</option>
@@ -411,24 +420,24 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
           {EASINGS.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
         </select>
         <select style={selStyle} disabled={!sel.size} value={cstate?.handle && cstate.handle !== 'mixed' ? cstate.handle : ''} title="Handle type (V)" onChange={(e) => e.target.value && applyMenu('handle', e.target.value)}>
-          <option value="">{cstate?.handle === 'mixed' ? 'Mixed' : 'Handle Type'}</option>
+          <option value="">{cstate?.handle === 'mixed' ? 'Mixed' : 'Handle type'}</option>
           {HANDLE_TYPES.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
         </select>
       </div>
       <div style={{ display: 'flex', gap: 6, height }}>
-        <div style={{ width: listW, flexShrink: 0, overflowY: 'auto', fontSize: 10.5, color: 'var(--muted)', paddingTop: HEAD }}>
+        <div style={{ width: listW, flexShrink: 0, overflowY: 'auto', fontSize: 11, color: 'var(--muted)', paddingTop: HEAD }}>
           {groups.map(([owner, chans]) => (
             <div key={owner}>
               <div onClick={() => setCollapsed((c) => ({ ...c, [owner]: !c[owner] }))} title={owner}
                 style={{ height: 17, display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                <span style={{ fontSize: 7, width: 8, display: 'inline-block', transform: collapsed[owner] ? 'rotate(-90deg)' : 'none' }}>{'▼'}</span>{chans[0].label}
+                <IcoChevron size={9} rot={collapsed[owner] ? -90 : 0} />{chans[0].label}
               </div>
               {!collapsed[owner] && chans.map((c) => {
                 const shown = visible(c);
                 return (
                   <div key={c.id} style={{ height: 17, display: 'flex', alignItems: 'center', gap: 5, paddingLeft: 10, whiteSpace: 'nowrap' }}>
                     <span onClick={() => setVis((v) => ({ ...v, [c.id]: !shown }))} title={shown ? 'Hide curve' : 'Show curve'}
-                      style={{ width: 9, height: 9, borderRadius: 2, flexShrink: 0, cursor: 'pointer', background: shown ? CHAN_COLOR[c.chan] : 'transparent', border: `1.5px solid ${CHAN_COLOR[c.chan]}` }} />
+                      style={{ width: 9, height: 9, borderRadius: 4, flexShrink: 0, cursor: 'pointer', background: shown ? CHAN_COLOR[c.chan] : 'transparent', border: `1.5px solid ${CHAN_COLOR[c.chan]}` }} />
                     <span title="Select all keys (Shift adds)" style={{ cursor: 'pointer', opacity: shown ? 1 : 0.5, overflow: 'hidden', textOverflow: 'ellipsis' }}
                       onClick={(e) => { const ids = c.keys.filter((_, i) => !c.hidden[i]).map((k) => pointId(c.owner, c.chan, k.t, 'key')); if (!shown) setVis((v) => ({ ...v, [c.id]: true })); commitSel(e.shiftKey ? new Set([...sel, ...ids]) : new Set(ids)); }}>
                       {c.kind === 'camera' && (c.chan === 'px' || c.chan === 'py' || c.chan === 'pz') ? `Look-at ${c.chan[1].toUpperCase()}` : CHAN_SHORT[c.chan]}
@@ -439,7 +448,7 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
             </div>
           ))}
         </div>
-        <div ref={wrapRef} style={{ flex: 1, minWidth: 0, position: 'relative', borderRadius: 6, overflow: 'hidden', border: '1px solid rgba(255,255,255,.08)' }}
+        <div ref={wrapRef} style={{ flex: 1, minWidth: 0, position: 'relative', borderRadius: 6, overflow: 'hidden', border: '1px solid var(--line)' }}
           onPointerEnter={() => { hoverRef.current = true; }} onPointerLeave={() => { hoverRef.current = false; }}>
           <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', cursor: dragRef.current?.modal ? 'move' : 'crosshair' }}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
@@ -447,19 +456,19 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
             onContextMenu={(e) => { e.preventDefault(); if (dragRef.current) endDrag(false); }}
             onMouseDown={(e) => e.preventDefault()}
             title="Wheel zooms, middle-drag pans, G grabs" />
-          {box && <div style={{ position: 'absolute', left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0), border: '1px solid var(--accent)', background: 'rgba(91,140,255,.14)', pointerEvents: 'none' }} />}
+          {box && <div style={{ position: 'absolute', left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0), border: '1px solid var(--accent)', background: 'var(--accent-soft)', pointerEvents: 'none' }} />}
           {menu && (
-            <div style={{ position: 'absolute', left: Math.min(menu.x, Math.max(0, size.w - 190)), top: Math.min(menu.y, Math.max(0, size.h - 240)), width: 180, maxHeight: Math.max(120, size.h - 8), overflowY: 'auto', zIndex: 5, background: '#1b1b22', border: '1px solid rgba(255,255,255,.14)', borderRadius: 7, boxShadow: '0 10px 30px #000a', padding: '4px 0', fontSize: 11.5 }}
+            <div style={{ position: 'absolute', left: Math.min(menu.x, Math.max(0, size.w - 190)), top: Math.min(menu.y, Math.max(0, size.h - 240)), width: 180, maxHeight: Math.max(120, size.h - 8), overflowY: 'auto', zIndex: 5, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, boxShadow: '0 10px 30px var(--scrim)', padding: '4px 0', fontSize: 12 }}
               onPointerDown={(e) => e.stopPropagation()}>
-              <div style={{ padding: '3px 10px 5px', fontSize: 10, fontWeight: 700, color: 'var(--muted)' }}>
-                {menu.kind === 'interp' ? 'Set Keyframe Interpolation' : menu.kind === 'easing' ? 'Set Keyframe Easing' : 'Set Keyframe Handle Type'}
+              <div style={{ padding: '4px 10px 6px', fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+                {menu.kind === 'interp' ? 'Interpolation' : menu.kind === 'easing' ? 'Easing' : 'Handle type'}
               </div>
-              {(menu.kind === 'interp' ? INTERPS.map((i, n) => ({ id: i.id, label: i.label, head: n === 0 || INTERPS[n - 1].group !== i.group ? ({ interpolation: 'Interpolation', easing: 'Easing (by strength)', dynamic: 'Dynamic Effects' } as const)[i.group] : null }))
+              {(menu.kind === 'interp' ? INTERPS.map((i, n) => ({ id: i.id, label: i.label, head: n === 0 || INTERPS[n - 1].group !== i.group ? ({ interpolation: 'Interpolation', easing: 'Easing (by strength)', dynamic: 'Dynamic effects' } as const)[i.group] : null }))
                 : (menu.kind === 'easing' ? EASINGS : HANDLE_TYPES).map((i) => ({ id: i.id as string, label: i.label, head: null as string | null }))).map((i) => (
                 <div key={i.id}>
-                  {i.head && <div style={{ padding: '5px 10px 2px', fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '.08em', color: 'var(--muted)' }}>{i.head}</div>}
+                  {i.head && <div style={{ padding: '6px 10px 2px', fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>{i.head}</div>}
                   <div onClick={() => applyMenu(menu.kind, i.id)} style={{ padding: '4px 14px', cursor: 'pointer', color: 'var(--text)' }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'rgba(91,140,255,.25)'; }} onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}>{i.label}</div>
+                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--accent-soft)'; }} onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}>{i.label}</div>
                 </div>
               ))}
             </div>

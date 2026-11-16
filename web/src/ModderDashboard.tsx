@@ -5,6 +5,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import { type SteamState, fetchSteamMods, fetchModPermissions, setModPermission, type SteamMod } from './cloud/steam';
 import { ModsPanel, type ModTab } from './ModsBrowser';
+import { Tool } from './ui/Panel';
+import { IcoRefresh } from './ui/icons';
 
 const CONTACT_EMAIL = 'alexredchili@gmail.com';
 const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -50,22 +52,23 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
   }, [perm, toggle]);
 
   const contact = (
-    <>Questions, or want assets taken down? Email <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: 'var(--accent)' }}>{CONTACT_EMAIL}</a>.</>
+    <>Questions, or want assets taken down? Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</>
   );
 
   // --- signed out ---
   if (!token) {
     return (
-      <section style={{ marginTop: 44, maxWidth: 600, marginInline: 'auto', textAlign: 'center' }}>
-        <h2 style={{ fontSize: 25, margin: '0 0 12px' }}>Share your mod, no install required</h2>
-        <p style={{ color: 'var(--muted)', fontSize: 14.5, lineHeight: 1.65, margin: '0 0 22px' }}>
-          Players can use your mod here without installing it or the game. Sign in with Steam and pick which of your Workshop mods to allow. Steam only lists mods you published, so there are no IDs to paste.
+      <section style={{ marginTop: 40, maxWidth: 520, marginInline: 'auto', textAlign: 'center' }}>
+        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>Share your mod, no install required</h2>
+        <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: '0 0 18px' }}>
+          Players use your mod here without installing it. Pick which of your Workshop mods to allow.
         </p>
-        <button onClick={steam.signIn} style={{ padding: '11px 20px', fontSize: 15, background: '#1b2838', border: '1px solid #2a475e', color: '#fff' }}>
+        <button onClick={steam.signIn} title="Steam only lists mods you published, so there are no IDs to paste"
+          style={{ height: 36, padding: '0 20px', fontSize: 13, fontWeight: 600 }}>
           Sign in through Steam
         </button>
-        {steam.error && <p style={{ color: '#ff8a8a', marginTop: 16 }}>{steam.error}</p>}
-        <p style={{ color: 'var(--muted)', fontSize: 12.5, lineHeight: 1.6, marginTop: 22 }}>
+        {steam.error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, marginTop: 14 }}>{steam.error}</p>}
+        <p style={{ color: 'var(--muted)', fontSize: 11, lineHeight: 1.5, marginTop: 20 }}>
           You can revoke any mod at any time. Allowing a mod confirms you have the right to have its assets hosted. {contact}
         </p>
       </section>
@@ -87,33 +90,31 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
       enabled: perm[m.id] === 'allowed',
       preview: m.preview,
       busy: !!busy[m.id],
-      subtitle: <>{kb(m.size)} · <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: 'var(--muted)' }}>Workshop ↗</a></>,
+      subtitle: <>{kb(m.size)} · <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title="Open on the Steam Workshop" style={{ color: 'var(--muted)' }}>Workshop</a></>,
     })),
-    note: 'Allowed mods are copied from the Workshop and hosted so anyone can use them. Turn one off to have its assets removed.',
+    note: <span className="infoi">i<span className="tip">Allowed mods are copied from the Workshop and hosted so anyone can use them. Turn one off to have its assets removed.</span></span>,
   };
 
   return (
-    <div className="overview-enter" style={{ marginTop: 18, display: 'grid', gap: 14 }}>
+    <div className="overview-enter" style={{ marginTop: 16, display: 'grid', gap: 12 }}>
       <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 200 }}>
             <b style={{ fontSize: 14 }}>Host your mods</b>
-            <div style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 3 }}>
-              Signed in as {steam.steamid}. {allowedCount} mod{allowedCount === 1 ? '' : 's'} allowed.
-            </div>
+            <div style={{ color: 'var(--muted)', fontSize: 11, marginTop: 2 }} title={`Signed in as ${steam.steamid}`}>{allowedCount} allowed</div>
           </div>
-          <button className="secondary" onClick={load} disabled={loading} style={{ padding: '6px 12px', fontSize: 12.5 }}>{loading ? 'Refreshing…' : 'Refresh'}</button>
-          <button className="secondary" onClick={steam.signOut} style={{ padding: '6px 12px', fontSize: 12.5 }}>Sign out</button>
+          <Tool title="Refresh" onClick={load} disabled={loading}>{loading ? <span className="spinner" /> : <IcoRefresh />}</Tool>
+          <button className="secondary" onClick={steam.signOut} title={`Signed in as ${steam.steamid}`} style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Sign out</button>
         </div>
-        <p style={{ color: 'var(--muted)', fontSize: 12.5, lineHeight: 1.6, margin: '12px 0 0' }}>
+        <p style={{ color: 'var(--muted)', fontSize: 11, lineHeight: 1.5, margin: '10px 0 0' }}>
           Allowing a mod confirms you have the right to host all its assets, including parts made by other contributors. {contact}
         </p>
-        {error && <p style={{ color: '#ff8a8a', margin: '10px 0 0' }}>{error}</p>}
+        {error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, margin: '8px 0 0' }}>{error}</p>}
       </div>
 
-      {loading && !mods && <div className="card" style={{ color: 'var(--muted)' }}><span className="spinner" /> Loading your Workshop mods…</div>}
+      {loading && !mods && <div className="card" style={{ color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Loading your Workshop mods</div>}
       {mods && mods.length === 0 && (
-        <div className="card" style={{ color: 'var(--muted)' }}>No published PZ mods found. If your Workshop is private, make it public and Refresh.</div>
+        <div className="card" style={{ color: 'var(--muted)', fontSize: 12 }}>No published PZ mods found. Private Workshop? Make it public, then refresh.</div>
       )}
       {mods && mods.length > 0 && (
         <div className="card"><ModsPanel tabs={[tab]} busy={loading} divided={false} /></div>

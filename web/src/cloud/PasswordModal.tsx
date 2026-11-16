@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { AuthState } from './auth';
+import { IconBtn } from '../ui/Panel';
+import { IcoX } from '../ui/icons';
 
 // Set-a-new-password dialog, in two modes:
 //   'change'   - a signed-in user changing their password. Verifies the current password first
@@ -43,46 +45,48 @@ export function PasswordModal({ auth, mode, onClose }: {
     } catch (e2) { setErr(e2 instanceof Error ? e2.message : String(e2)); setBusy(false); }
   };
 
-  const input = { background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '9px 11px', fontSize: 13, width: '100%' } as const;
+  const input = { background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, minHeight: 28, padding: '5px 10px', fontSize: 12, width: '100%' } as const;
+  const label = { fontSize: 11, color: 'var(--muted)' } as const;
+  const submitBtn = { width: '100%', height: 28, fontSize: 12, fontWeight: 600 } as const;
   const heading = mode === 'recovery' ? 'Set a new password' : 'Change password';
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#000000bb', zIndex: 620, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={busy ? undefined : close}>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 620, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={busy ? undefined : close}>
       <form onClick={(e) => e.stopPropagation()} onSubmit={submit}
-        style={{ width: 400, maxWidth: '94vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 20, boxShadow: '0 24px 70px #000000aa' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <div style={{ fontSize: 16, fontWeight: 700 }}>{heading}</div>
-          <span role="button" onClick={busy ? undefined : close} title="Close" style={{ cursor: busy ? 'default' : 'pointer', color: 'var(--muted)', padding: '0 4px', opacity: busy ? 0.4 : 1 }}>✕</span>
+        style={{ width: 380, maxWidth: '94vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16, boxShadow: '0 24px 70px var(--scrim)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+          <div style={{ flex: 1, fontSize: 16, fontWeight: 700 }}>{heading}</div>
+          <IconBtn small title="Close" disabled={busy} onClick={close}><IcoX /></IconBtn>
         </div>
 
         {done ? (
           <>
-            <div style={{ color: '#6fd08a', fontSize: 13, lineHeight: 1.6, margin: '4px 0 14px' }}>
+            <div style={{ color: 'var(--ok)', fontSize: 13, lineHeight: 1.5, margin: '4px 0 12px' }}>
               Password updated{mode === 'recovery' ? " and you're signed in" : ''}.
             </div>
-            <button type="button" onClick={close} style={{ width: '100%', padding: '10px', fontWeight: 600 }}>Done</button>
+            <button type="button" onClick={close} style={submitBtn}>Done</button>
           </>
         ) : (
           <>
-            {mode === 'change' && email && <div style={{ color: 'var(--muted)', fontSize: 12.5, marginBottom: 14 }}>{email}</div>}
+            {mode === 'change' && email && <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 12 }}>{email}</div>}
 
             {mode === 'change' && (
               <>
-                <label style={{ fontSize: 12, color: 'var(--muted)' }}>Current password</label>
-                <input type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} style={{ ...input, margin: '4px 0 10px' }} />
+                <label style={label}>Current password</label>
+                <input type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} style={{ ...input, margin: '4px 0 8px' }} />
               </>
             )}
 
-            <label style={{ fontSize: 12, color: 'var(--muted)' }}>New password</label>
-            <input type="password" required minLength={6} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} style={{ ...input, margin: '4px 0 10px' }} />
+            <label style={label}>New password</label>
+            <input type="password" required minLength={6} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} style={{ ...input, margin: '4px 0 8px' }} />
 
-            <label style={{ fontSize: 12, color: 'var(--muted)' }}>Confirm new password</label>
-            <input type="password" required minLength={6} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} style={{ ...input, margin: '4px 0 6px' }} />
+            <label style={label}>Confirm new password</label>
+            <input type="password" required minLength={6} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} style={{ ...input, margin: '4px 0 4px' }} />
 
-            {err && <div style={{ color: '#ff8a8a', fontSize: 12.5, margin: '8px 0 0' }}>{err}</div>}
+            {err && <div style={{ color: 'var(--danger-soft)', fontSize: 12, margin: '8px 0 0' }}>{err}</div>}
 
-            <button type="submit" disabled={busy} style={{ width: '100%', padding: '10px', marginTop: 14, fontWeight: 600, opacity: busy ? 0.6 : 1 }}>
-              {busy ? 'Updating…' : mode === 'recovery' ? 'Set password' : 'Change password'}
+            <button type="submit" disabled={busy} style={{ ...submitBtn, marginTop: 12 }}>
+              {busy ? 'Updating' : mode === 'recovery' ? 'Set password' : 'Change password'}
             </button>
           </>
         )}

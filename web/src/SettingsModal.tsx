@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getSettings, setSettings, resetSettings, subscribeSettings, KEY_ACTIONS, NODE_ROLES, bindLabel, bindKeyOf, type Settings, type CamButton, type Bind } from './settings';
+import { IconBtn, Segmented, Switch, Tool } from './ui/Panel';
+import { IcoReset, IcoX } from './ui/icons';
 
 const CAM_BUTTONS: { id: CamButton; label: string }[] = [
   { id: 'left', label: 'Left mouse' },
@@ -7,15 +9,27 @@ const CAM_BUTTONS: { id: CamButton; label: string }[] = [
   { id: 'middle', label: 'Middle (wheel) button' },
 ];
 
-const input = { background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '6px 9px', fontSize: 13 } as const;
-const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--line)' } as const;
+const TAB_NOTE: Record<'camera' | 'keys' | 'nodes', string | null> = {
+  camera: 'Zoom is always the scroll wheel. Selecting, posing and placing props always use left mouse.',
+  keys: 'Shortcuts only work in the character viewer, not while typing.',
+  nodes: null,
+};
+
+const input = { background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, height: 28, padding: '0 8px', fontSize: 12 } as const;
+const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 40, padding: '6px 0', borderBottom: '1px solid var(--line)' } as const;
 const lbl = { fontSize: 13, color: 'var(--text)' } as const;
-const sub = { fontSize: 11, color: 'var(--muted)', marginTop: 2 } as const;
+const val = { fontSize: 11, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums', minWidth: 36, textAlign: 'right' } as const;
+const hidden = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<Settings>(getSettings());
   const [tab, setTab] = useState<'camera' | 'keys' | 'nodes'>('camera');
   const [capturing, setCapturing] = useState<string | null>(null);
+  useEffect(() => {
+    if (capturing) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
+  }, [capturing, onClose]);
 
   useEffect(() => subscribeSettings(setS), []);
   const apply = (next: Settings) => setSettings(next); // live: the engine + keybind handler react via the store
@@ -46,97 +60,89 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [capturing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tabBtn = (id: typeof tab, label: string) => (
-    <button className="secondary" onClick={() => setTab(id)}
-      style={{ padding: '7px 14px', fontSize: 13, borderRadius: 6, border: `1px solid ${tab === id ? 'var(--accent)' : 'var(--line)'}`, background: tab === id ? 'var(--accent)' : 'var(--panel)', color: tab === id ? '#fff' : 'var(--text)' }}>{label}</button>
+  const slider = (label: string, title: string, value: number, min: number, max: number, shown: string, onChange: (v: number) => void) => (
+    <div style={row}>
+      <span style={lbl} title={title}>{label}</span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+        <input type="range" min={min} max={max} step={0.05} value={value} onChange={(e) => onChange(+e.target.value)} aria-label={label} style={{ width: 180, accentColor: 'var(--accent)' }} />
+        <span style={val}>{shown}</span>
+      </span>
+    </div>
   );
+  const toggle = (label: string, title: string, on: boolean, onChange: (v: boolean) => void) => (
+    <div style={row}>
+      <span style={lbl} title={title}>{label}</span>
+      <Switch on={on} onChange={onChange} title={title} label={<span style={hidden}>{label}</span>} />
+    </div>
+  );
+  const note = TAB_NOTE[tab];
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#000000aa', zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 560, maxWidth: '94vw', maxHeight: '86vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div style={{ padding: '13px 16px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontWeight: 600, fontSize: 15 }}>Settings</span>
-          <span role="button" onClick={onClose} title="Close" style={{ cursor: 'pointer', color: 'var(--muted)', padding: '0 4px', fontSize: 15 }}>✕</span>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: 560, maxWidth: '94vw', maxHeight: '86vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 70px var(--scrim)' }}>
+        <div style={{ padding: '12px 12px 12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Settings</span>
+          <IconBtn small title="Close" onClick={onClose}><IcoX /></IconBtn>
         </div>
-        <div style={{ display: 'flex', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
-          {tabBtn('camera', 'Camera')}{tabBtn('keys', 'Keybinds')}{tabBtn('nodes', 'Pose nodes')}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--line)' }}>
+          <Segmented value={tab} onChange={setTab} options={[{ id: 'camera', label: 'Camera' }, { id: 'keys', label: 'Keybinds' }, { id: 'nodes', label: 'Pose nodes' }]} />
+          {note && <span className="infoi">i<span className="tip">{note}</span></span>}
+          <span style={{ flex: 1 }} />
+          <span style={{ fontSize: 12, color: 'var(--muted)' }} title="Show debug buttons, like Export character data">Developer</span>
+          <Switch on={s.devMode} onChange={(v) => apply({ ...s, devMode: v })} title="Developer mode: show debug buttons, like Export character data" label={<span style={hidden}>Developer mode</span>} />
         </div>
-        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 16px', borderBottom: '1px solid var(--line)', cursor: 'pointer' }}>
-          <div><div style={lbl}>Developer mode</div><div style={sub}>Show debug buttons, like Export character data</div></div>
-          <input type="checkbox" checked={s.devMode} onChange={(e) => apply({ ...s, devMode: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
-        </label>
 
-        <div style={{ padding: '6px 16px 14px', overflow: 'auto' }}>
+        <div style={{ padding: '4px 16px 12px', overflow: 'auto' }}>
           {tab === 'camera' && (<>
             <div style={row}>
-              <div><div style={lbl}>Orbit / rotate</div><div style={sub}>Drag to rotate the camera</div></div>
-              <select value={s.camera.orbit} onChange={(e) => patchCam({ orbit: e.target.value as CamButton })} style={{ ...input, minWidth: 170 }}>
+              <span style={lbl} title="Drag to rotate the camera">Orbit</span>
+              <select value={s.camera.orbit} onChange={(e) => patchCam({ orbit: e.target.value as CamButton })} aria-label="Orbit button" style={{ ...input, minWidth: 170 }}>
                 {CAM_BUTTONS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               </select>
             </div>
             <div style={row}>
-              <div><div style={lbl}>Pan</div><div style={sub}>Drag to move the camera</div></div>
-              <select value={s.camera.pan} onChange={(e) => patchCam({ pan: e.target.value as CamButton })} style={{ ...input, minWidth: 170 }}>
+              <span style={lbl} title="Drag to move the camera">Pan</span>
+              <select value={s.camera.pan} onChange={(e) => patchCam({ pan: e.target.value as CamButton })} aria-label="Pan button" style={{ ...input, minWidth: 170 }}>
                 {CAM_BUTTONS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               </select>
             </div>
-            <div style={row}>
-              <div><div style={lbl}>Rotate speed</div><div style={sub}>{s.camera.rotateSpeed.toFixed(2)}x</div></div>
-              <input type="range" min={0.25} max={3} step={0.05} value={s.camera.rotateSpeed} onChange={(e) => patchCam({ rotateSpeed: +e.target.value })} style={{ width: 200 }} />
-            </div>
-            <div style={row}>
-              <div><div style={lbl}>Zoom speed</div><div style={sub}>{s.camera.zoomSpeed.toFixed(2)}x</div></div>
-              <input type="range" min={0.25} max={3} step={0.05} value={s.camera.zoomSpeed} onChange={(e) => patchCam({ zoomSpeed: +e.target.value })} style={{ width: 200 }} />
-            </div>
-            <label style={{ ...row, cursor: 'pointer' }}>
-              <div><div style={lbl}>Invert scroll zoom</div><div style={sub}>Scroll up zooms out instead of in</div></div>
-              <input type="checkbox" checked={s.camera.invertZoom} onChange={(e) => patchCam({ invertZoom: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
-            </label>
-            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Zoom is always the scroll wheel. Selecting, posing and placing props always use left mouse.</div>
+            {slider('Rotate speed', 'Camera rotate speed', s.camera.rotateSpeed, 0.25, 3, `${s.camera.rotateSpeed.toFixed(2)}x`, (v) => patchCam({ rotateSpeed: v }))}
+            {slider('Zoom speed', 'Scroll zoom speed', s.camera.zoomSpeed, 0.25, 3, `${s.camera.zoomSpeed.toFixed(2)}x`, (v) => patchCam({ zoomSpeed: v }))}
+            {toggle('Invert scroll zoom', 'Scroll up zooms out instead of in', s.camera.invertZoom, (v) => patchCam({ invertZoom: v }))}
           </>)}
 
-          {tab === 'keys' && (<>
-            {KEY_ACTIONS.map((a) => (
+          {tab === 'keys' && KEY_ACTIONS.map((a) => {
+            const on = capturing === a.id;
+            return (
               <div key={a.id} style={row}>
-                <div style={lbl}>{a.label}</div>
-                <button className="secondary" onClick={() => setCapturing(a.id)}
-                  title="Click, then press new keys"
-                  style={{ minWidth: 150, padding: '6px 12px', fontSize: 13, borderRadius: 6, fontFamily: capturing === a.id ? undefined : 'ui-monospace, monospace', border: `1px solid ${capturing === a.id ? 'var(--accent)' : 'var(--line)'}`, background: capturing === a.id ? 'var(--accent)' : 'var(--panel)', color: capturing === a.id ? '#fff' : 'var(--text)' }}>
-                  {capturing === a.id ? 'Press keys (Esc cancels)' : bindLabel(s.keys[a.id])}
+                <span style={lbl}>{a.label}</span>
+                <button className="secondary" onClick={() => setCapturing(a.id)} title="Click, then press new keys"
+                  style={{ minWidth: 150, height: 28, padding: '0 12px', fontSize: 12, borderRadius: 6, fontFamily: on ? undefined : 'ui-monospace, monospace', borderColor: on ? 'var(--accent)' : 'var(--line)', background: on ? 'var(--accent-soft)' : 'var(--panel)', color: on ? 'var(--accent-text)' : 'var(--text)' }}>
+                  {on ? 'Press keys (Esc cancels)' : bindLabel(s.keys[a.id])}
                 </button>
               </div>
-            ))}
-            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Shortcuts only work in the character viewer, not while typing.</div>
-          </>)}
+            );
+          })}
 
           {tab === 'nodes' && (<>
-            <div style={row}>
-              <div><div style={lbl}>Node size</div><div style={sub}>{s.nodes.scale.toFixed(2)}x</div></div>
-              <input type="range" min={0.4} max={2.5} step={0.05} value={s.nodes.scale} onChange={(e) => patchNodes({ scale: +e.target.value })} style={{ width: 200 }} />
-            </div>
-            <div style={row}>
-              <div><div style={lbl}>Node opacity</div><div style={sub}>{Math.round(s.nodes.opacity * 100)}%</div></div>
-              <input type="range" min={0.1} max={1} step={0.05} value={s.nodes.opacity} onChange={(e) => patchNodes({ opacity: +e.target.value })} style={{ width: 200 }} />
-            </div>
-            <div style={row}>
-              <div><div style={lbl}>Selected / hovered opacity</div><div style={sub}>{Math.round(s.nodes.selectedOpacity * 100)}%</div></div>
-              <input type="range" min={0.1} max={1} step={0.05} value={s.nodes.selectedOpacity} onChange={(e) => patchNodes({ selectedOpacity: +e.target.value })} style={{ width: 200 }} />
-            </div>
+            {slider('Node size', 'Pose node size', s.nodes.scale, 0.4, 2.5, `${s.nodes.scale.toFixed(2)}x`, (v) => patchNodes({ scale: v }))}
+            {slider('Node opacity', 'Pose node opacity', s.nodes.opacity, 0.1, 1, `${Math.round(s.nodes.opacity * 100)}%`, (v) => patchNodes({ opacity: v }))}
+            {slider('Selected opacity', 'Selected or hovered node opacity', s.nodes.selectedOpacity, 0.1, 1, `${Math.round(s.nodes.selectedOpacity * 100)}%`, (v) => patchNodes({ selectedOpacity: v }))}
             {NODE_ROLES.map((r) => (
               <div key={r.id} style={row}>
-                <div style={lbl}>{r.label}</div>
+                <span style={lbl}>{r.label}</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12, color: 'var(--muted)' }}>{s.nodes.colors[r.id]}</span>
-                  <input type="color" value={s.nodes.colors[r.id]} onChange={(e) => setColor(r.id, e.target.value)} style={{ width: 34, height: 26, padding: 0, border: '1px solid var(--line)', borderRadius: 6, background: 'transparent', cursor: 'pointer' }} />
+                  <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 11, color: 'var(--muted)' }}>{s.nodes.colors[r.id]}</span>
+                  <input type="color" value={s.nodes.colors[r.id]} onChange={(e) => setColor(r.id, e.target.value)} aria-label={`${r.label} colour`} style={{ width: 34, height: 24, padding: 0, border: '1px solid var(--line)', borderRadius: 6, background: 'transparent', cursor: 'pointer' }} />
                 </span>
               </div>
             ))}
           </>)}
         </div>
 
-        <div style={{ padding: '11px 16px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <button className="secondary" onClick={() => { if (confirm('Reset all settings to defaults?')) resetSettings(); }} style={{ padding: '7px 14px', fontSize: 12.5, borderRadius: 6, border: '1px solid var(--line)', color: 'var(--muted)' }}>Reset to defaults</button>
-          <button onClick={onClose} style={{ padding: '7px 18px', fontSize: 13 }}>Done</button>
+        <div style={{ padding: '10px 16px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Tool title="Reset all settings to defaults" onClick={() => { if (confirm('Reset all settings to defaults?')) resetSettings(); }}><IcoReset /></Tool>
+          <button onClick={onClose} style={{ height: 28, padding: '0 16px', fontSize: 12, fontWeight: 600 }}>Done</button>
         </div>
       </div>
     </div>

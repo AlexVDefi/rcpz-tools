@@ -64,13 +64,13 @@ export function useIsFloating(id: PanelId): boolean {
   return !!L?.floating[id];
 }
 
-type PanelProps = { id: PanelId; title: ReactNode; sub?: ReactNode; width?: number; actions?: ReactNode; footer?: ReactNode; onClose: () => void; children: ReactNode; tour?: string };
+type PanelProps = { id: PanelId; title: ReactNode; sub?: ReactNode; width?: number; actions?: ReactNode; footer?: ReactNode; onClose: () => void; children: ReactNode; tour?: string; closeTitle?: string };
 
-export function Panel({ id, title, sub, width = 320, actions, footer, onClose, children, tour }: PanelProps) {
+export function Panel({ id, title, sub, width = 320, actions, footer, onClose, children, tour, closeTitle }: PanelProps) {
   const L = useContext(PanelLayoutContext);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   if (!L) return null;
-  if (L.isMobile) return <Sheet L={L} id={id} title={title} sub={sub} actions={actions} footer={footer} onClose={onClose} tour={tour}>{children}</Sheet>;
+  if (L.isMobile) return <Sheet L={L} id={id} title={title} sub={sub} actions={actions} footer={footer} onClose={onClose} tour={tour} closeTitle={closeTitle}>{children}</Sheet>;
   const w = width;
   const fl = L.floating[id];
   const clampX = (x: number) => Math.min(Math.max(8, x), Math.max(8, L.width - w - 8));
@@ -87,11 +87,11 @@ export function Panel({ id, title, sub, width = 320, actions, footer, onClose, c
   const onUp = () => { drag.current = null; };
   return (
     <section data-tour={tour} aria-label={typeof title === 'string' ? title : undefined} onPointerDownCapture={() => fl && L.focus(id)}
-      style={{ position: 'absolute', ...place, width: w, display: 'flex', flexDirection: 'column', background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: fl ? '0 18px 40px -12px rgba(0,0,0,.8)' : '0 12px 34px -14px rgba(0,0,0,.7)', overflow: 'hidden' }}>
+      style={{ position: 'absolute', ...place, width: w, display: 'flex', flexDirection: 'column', background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 8, boxShadow: fl ? '0 18px 40px -12px rgba(0,0,0,.8)' : '0 12px 34px -14px rgba(0,0,0,.7)', overflow: 'hidden' }}>
       <header onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onLostPointerCapture={onUp}
         style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 8px 8px 12px', borderBottom: '1px solid var(--line)', cursor: fl ? 'move' : 'default', userSelect: 'none', flexShrink: 0 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 7 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap' }}>{title}</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap' }}>{title}</span>
           {sub && <span style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</span>}
         </div>
         {actions}
@@ -100,7 +100,7 @@ export function Panel({ id, title, sub, width = 320, actions, footer, onClose, c
             {fl ? <IcoDock /> : <IcoDetach />}
           </IconBtn>
         )}
-        <IconBtn small title="Close" onClick={onClose}><IcoClose /></IconBtn>
+        <IconBtn small title={closeTitle ?? 'Close'} onClick={onClose}><IcoClose /></IconBtn>
       </header>
       <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 12px 12px' }}>{children}</div>
       {footer && <footer style={{ flexShrink: 0, borderTop: '1px solid var(--line)', padding: '8px 12px', background: 'var(--well)' }}>{footer}</footer>}
@@ -109,7 +109,7 @@ export function Panel({ id, title, sub, width = 320, actions, footer, onClose, c
 }
 
 /** On a phone every panel is one bottom sheet above the timeline: tabs switch panels, the grab bar folds it down to its header so the character stays in view. */
-function Sheet({ L, id, title, sub, actions, footer, onClose, children, tour }: Omit<PanelProps, 'width'> & { L: PanelLayout }) {
+function Sheet({ L, id, title, sub, actions, footer, onClose, children, tour, closeTitle }: Omit<PanelProps, 'width'> & { L: PanelLayout }) {
   const open = L.sheetOpen, tabs = L.tabs ?? [];
   const bottom = Math.max(6, L.bottom - 18), side = L.width > L.height * 1.25; // a phone on its side is too short to stack a sheet over the timeline
   const place: CSSProperties = side
@@ -117,7 +117,7 @@ function Sheet({ L, id, title, sub, actions, footer, onClose, children, tour }: 
     : { left: 6, right: 6, bottom, maxHeight: open ? Math.max(160, Math.min(L.height * 0.48, L.height - L.top - bottom)) : undefined };
   return (
     <section data-tour={tour} aria-label={typeof title === 'string' ? title : undefined}
-      style={{ position: 'absolute', ...place, zIndex: 25, display: 'flex', flexDirection: 'column', background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 -10px 30px -12px rgba(0,0,0,.8)', overflow: 'hidden' }}>
+      style={{ position: 'absolute', ...place, zIndex: 25, display: 'flex', flexDirection: 'column', background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 12, boxShadow: '0 -10px 30px -12px rgba(0,0,0,.8)', overflow: 'hidden' }}>
       <button type="button" onClick={() => L.setSheetOpen(!open)} aria-label={open ? 'Fold the panel down' : 'Open the panel'} aria-expanded={open}
         style={{ flexShrink: 0, height: 20, padding: 0, background: 'none', border: 'none', display: 'grid', placeItems: 'center', cursor: 'pointer', touchAction: 'none' }}>
         <span style={{ width: 40, height: 4, borderRadius: 999, background: 'var(--line)' }} />
@@ -127,7 +127,7 @@ function Sheet({ L, id, title, sub, actions, footer, onClose, children, tour }: 
           <div role="tablist" style={{ flex: 1, minWidth: 0, display: 'flex', gap: 4, overflowX: 'auto', scrollbarWidth: 'none' }}>
             {tabs.map((t) => (
               <button key={t.id} type="button" role="tab" aria-selected={t.id === id} onClick={() => { L.show?.(t.id); L.setSheetOpen(true); }}
-                style={{ flexShrink: 0, height: 36, padding: '0 11px', borderRadius: 999, fontSize: 12.5, fontWeight: 600, border: `1px solid ${t.id === id ? 'var(--accent)' : 'var(--line)'}`, background: t.id === id ? 'var(--accent)' : 'var(--panel)', color: t.id === id ? '#fff' : 'var(--text)', cursor: 'pointer', whiteSpace: 'nowrap' }}>{t.label}</button>
+                style={{ flexShrink: 0, height: 36, padding: '0 11px', borderRadius: 999, fontSize: 13, fontWeight: 600, border: `1px solid ${t.id === id ? 'var(--accent)' : 'var(--line)'}`, background: t.id === id ? 'var(--raised)' : 'var(--panel)', color: 'var(--text)', cursor: 'pointer', whiteSpace: 'nowrap' }}>{t.label}</button>
             ))}
           </div>
         ) : (
@@ -137,7 +137,7 @@ function Sheet({ L, id, title, sub, actions, footer, onClose, children, tour }: 
           </div>
         )}
         {tabs.length <= 1 && actions}
-        {tabs.length <= 1 && <IconBtn small title="Close" onClick={onClose}><IcoClose /></IconBtn>}
+        {tabs.length <= 1 && <IconBtn small title={closeTitle ?? 'Close'} onClick={onClose}><IcoClose /></IconBtn>}
       </header>
       {open && <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 14px 14px', overscrollBehavior: 'contain' }}>{children}</div>}
       {open && footer && <footer style={{ flexShrink: 0, borderTop: '1px solid var(--line)', padding: '8px 12px', background: 'var(--well)' }}>{footer}</footer>}
@@ -173,7 +173,7 @@ export function SectionHead({ label, open, onToggle, right }: { label: ReactNode
       <button type="button" onClick={onToggle} aria-expanded={open}
         style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '8px 0', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', textAlign: 'left' }}>
         <svg width={9} height={9} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .12s' }}><path d="M9 6l6 6-6 6" /></svg>
-        <span style={{ fontSize: 10.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+        <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
       </button>
       {right}
     </div>
@@ -198,9 +198,9 @@ export function IconBtn({ onClick, title, active, disabled, small, badge, dot, c
   return (
     <button type="button" className="secondary" onClick={onClick} title={title} aria-label={title} aria-pressed={active} disabled={disabled}
       style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, height: s, minWidth: s, padding: badge ? '0 7px' : 0, flexShrink: 0, borderRadius: 6,
-        border: `1px solid ${active ? 'var(--accent)' : small ? 'transparent' : 'var(--line)'}`, background: active ? 'var(--accent)' : small ? 'transparent' : 'var(--panel)',
-        color: active ? '#fff' : small ? 'var(--muted)' : 'var(--text)', opacity: disabled ? 0.4 : 1, cursor: disabled ? 'default' : 'pointer' }}>
-      {children}{badge && <span style={{ fontSize: 10.5, color: active ? '#fff' : 'var(--muted)' }}>{badge}</span>}
+        border: `1px solid ${active ? 'var(--accent)' : small ? 'transparent' : 'var(--line)'}`, background: active ? 'var(--accent-soft)' : small ? 'transparent' : 'var(--panel)',
+        color: active ? 'var(--accent-text)' : small ? 'var(--muted)' : 'var(--text)', opacity: disabled ? 0.4 : 1, cursor: disabled ? 'default' : 'pointer' }}>
+      {children}{badge && <span style={{ fontSize: 11, color: active ? 'var(--accent-text)' : 'var(--muted)' }}>{badge}</span>}
       {dot && <span style={{ position: 'absolute', top: -2, right: -2, width: 7, height: 7, borderRadius: 999, background: 'var(--sel)', border: '1px solid var(--well)', pointerEvents: 'none' }} />}
     </button>
   );
@@ -213,7 +213,7 @@ export function SliderRow({ label, value, min, max, step, digits = 0, onChange }
       <span style={{ fontSize: 11, color: 'var(--muted)' }}>{label}</span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} style={{ width: '100%', minWidth: 0, margin: 0, accentColor: 'var(--accent)' }} />
       <input type="number" step={step} value={Number(value.toFixed(digits))} onChange={(e) => onChange(Number(e.target.value))}
-        style={{ width: '100%', boxSizing: 'border-box', fontSize: 11, padding: '3px 5px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' }} />
+        style={{ width: '100%', boxSizing: 'border-box', fontSize: 11, padding: '3px 5px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' }} />
     </div>
   );
 }
@@ -221,11 +221,10 @@ export function SliderRow({ label, value, min, max, step, digits = 0, onChange }
 export function Segmented<T extends string>({ value, options, onChange, disabled }: { value: T; options: { id: T; label: string; title?: string; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean }) {
   const m = useMobileUI();
   return (
-    <div role="radiogroup" style={{ display: 'flex', padding: 2, gap: 2, borderRadius: 8, background: 'var(--well)', border: '1px solid var(--line)', opacity: disabled ? 0.5 : 1 }}>
+    <div role="radiogroup" className="pz-group" style={{ display: 'flex', opacity: disabled ? 0.5 : 1 }}>
       {options.map((o) => (
         <button key={o.id} type="button" role="radio" aria-checked={o.id === value} title={o.title} disabled={disabled || o.disabled} onClick={() => onChange(o.id)}
-          style={{ flex: 1, height: m ? 36 : 26, padding: '0 10px', borderRadius: 6, border: 'none', fontSize: m ? 13 : 12, fontWeight: 600, whiteSpace: 'nowrap', cursor: 'pointer',
-            background: o.id === value ? 'var(--accent)' : 'transparent', color: o.id === value ? '#fff' : o.disabled ? 'var(--muted)' : 'var(--text)' }}>{o.label}</button>
+          className={`pz-seg${m ? ' pz-mobile' : ''}`} style={{ flex: 1 }}>{o.label}</button>
       ))}
     </div>
   );
@@ -332,10 +331,10 @@ export function IconMenu({ icon, title, items }: { icon: ReactNode; title: strin
     <div ref={ref} style={{ position: 'relative' }}>
       <Tool title={title} active={open} onClick={() => setOpen((v) => !v)}>{icon}</Tool>
       {open && (
-        <div role="menu" style={{ position: 'absolute', right: 0, bottom: 'calc(100% + 8px)', minWidth: 236, padding: 5, borderRadius: 11, background: '#1b1b22', border: '1px solid var(--line)', boxShadow: '0 18px 40px -12px rgba(0,0,0,.85)', zIndex: 5 }}>
+        <div role="menu" style={{ position: 'absolute', right: 0, bottom: 'calc(100% + 8px)', minWidth: 236, padding: 4, borderRadius: 8, background: 'var(--panel)', border: '1px solid var(--line)', boxShadow: '0 18px 40px -12px rgba(0,0,0,.85)', zIndex: 5 }}>
           {items.map((it) => (
             <button key={it.label} type="button" role="menuitem" disabled={it.disabled} onClick={() => { setOpen(false); it.onClick(); }}
-              style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 10, padding: m ? '11px 10px' : '7px 9px', borderRadius: 7, border: 'none', background: 'transparent', color: it.danger ? 'var(--danger)' : 'var(--text)', fontSize: m ? 13.5 : 12.5, textAlign: 'left', cursor: it.disabled ? 'default' : 'pointer', opacity: it.disabled ? 0.4 : 1 }}
+              style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 10, padding: m ? '11px 10px' : '7px 9px', borderRadius: 6, border: 'none', background: 'transparent', color: it.danger ? 'var(--danger)' : 'var(--text)', fontSize: m ? 13 : 12, textAlign: 'left', cursor: it.disabled ? 'default' : 'pointer', opacity: it.disabled ? 0.4 : 1 }}
               onPointerEnter={(e) => { if (!it.disabled) e.currentTarget.style.background = 'rgba(255,255,255,.06)'; }} onPointerLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
               <span style={{ display: 'grid', placeItems: 'center', width: 16, color: it.danger ? 'var(--danger)' : 'var(--muted)' }}>{it.icon}</span>
               <span style={{ flex: 1 }}>{it.label}</span>{it.badge && <span style={{ fontSize: 11, color: 'var(--muted)', padding: '1px 6px', borderRadius: 999, background: 'rgba(255,255,255,.06)' }}>{it.badge}</span>}
@@ -348,10 +347,10 @@ export function IconMenu({ icon, title, items }: { icon: ReactNode; title: strin
 }
 
 export const ui = {
-  label: { fontSize: 10.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted)' } as CSSProperties,
-  note: { fontSize: 10.5, color: 'var(--muted)', lineHeight: 1.5 } as CSSProperties,
-  btn: (on = true, primary = false, danger = false): CSSProperties => ({ flex: 1, padding: '6px 8px', fontSize: 11.5, borderRadius: 6, border: `1px solid ${danger ? 'var(--danger)' : primary && on ? 'var(--accent)' : 'var(--line)'}`, background: primary && on ? 'var(--accent)' : 'var(--panel)', color: danger ? 'var(--danger)' : primary && on ? '#fff' : on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' }),
-  field: { fontSize: 11, padding: '3px 5px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' } as CSSProperties,
+  label: { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted)' } as CSSProperties,
+  note: { fontSize: 11, color: 'var(--muted)', lineHeight: 1.5 } as CSSProperties,
+  btn: (on = true, primary = false, danger = false): CSSProperties => ({ flex: 1, padding: '6px 8px', fontSize: 12, borderRadius: 6, border: `1px solid ${danger ? 'var(--danger)' : primary && on ? 'var(--accent)' : 'var(--line)'}`, background: primary && on ? 'var(--accent)' : 'var(--panel)', color: danger ? 'var(--danger)' : primary && on ? 'var(--on-accent)' : on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' }),
+  field: { fontSize: 11, padding: '3px 5px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' } as CSSProperties,
 };
 
 const IcoClose = () => <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>;

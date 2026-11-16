@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { wordMatcher } from './search';
+import { IconSegmented, Tool, useMobileUI } from './ui/Panel';
+import { IcoCheck, IcoGrid, IcoImage, IcoList, IcoPuzzle, IcoSearch, IcoSort, IcoStar, IcoStarFill, Svg } from './ui/icons';
 
 // `label` is what's shown; `search` (optional) is extra haystack text matched by the search box in
 // addition to the label - used to keep the raw item/model name searchable when the label is a
@@ -16,6 +18,13 @@ const ROW_H = 34; // list view
 const CARD_TARGET = [340, 220, 160, 120];
 
 type Sort = 'name' | 'nameDesc' | 'facet' | 'mod' | 'modified' | 'modifiedAsc';
+
+const SIZES = [
+  { id: '1', title: 'Large thumbnails', icon: <Svg size={14}><rect x={4} y={4} width={16} height={16} rx={2} /></Svg> },
+  { id: '2', title: 'Medium thumbnails', icon: <Svg size={14}><rect x={4} y={4} width={7} height={7} rx={1} /><rect x={13} y={4} width={7} height={7} rx={1} /><rect x={4} y={13} width={7} height={7} rx={1} /><rect x={13} y={13} width={7} height={7} rx={1} /></Svg> },
+  { id: '3', title: 'Small thumbnails', icon: <Svg size={14}>{[4, 10, 16].flatMap((y) => [4, 10, 16].map((x) => <rect key={`${x}${y}`} x={x} y={y} width={4} height={4} rx={0.5} />))}</Svg> },
+  { id: '4', title: 'Tiny thumbnails', icon: <Svg size={14}>{[4, 9, 14, 19].flatMap((y) => [4, 9, 14, 19].map((x) => <circle key={`${x}${y}`} cx={x} cy={y} r={0.9} fill="currentColor" />))}</Svg> },
+];
 
 /** "4 min ago" / "2 h ago" / "3 d ago" - the list view's last-modified cell. */
 function ago(t: number | undefined): string {
@@ -137,60 +146,64 @@ export function AssetGrid<T extends GridItem>({
   // force the virtualizer to recompute row positions so the layout reflows live
   useEffect(() => { rowVirt.measure(); }, [rowH, cols, list, rowVirt]);
 
-  const inputStyle = { background: '#14141a', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '6px 8px' } as const;
+  const m = useMobileUI(), ctrlH = m ? 40 : 28;
+  const inputStyle = { height: ctrlH, boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '0 6px', fontSize: 12, minWidth: 0 } as const;
   const tickable = (it: T) => !!onToggleSelect && (selectableOf?.(it) ?? true);
   const tick = (it: T, i: number, e: React.MouseEvent) => { e.stopPropagation(); if (tickable(it)) onToggleSelect!(it, i, e.shiftKey, filtered); };
   const pick = (it: T, i: number, e: React.MouseEvent) => (clickSelects && onToggleSelect ? tick(it, i, e) : onPick(it));
+  const favTitle = (it: T) => (favActive?.(it) ? 'Remove from favorites' : 'Add to favorites');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
       <div style={{ padding: 8, borderBottom: '1px solid var(--line)', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${items.length}`} style={{ ...inputStyle, flex: '1 1 120px', minWidth: 90 }} />
-        <select value={facet} onChange={(e) => setFacet(e.target.value)} style={inputStyle}>
-          <option value="">all {facetLabel} ({items.length})</option>
+        <label style={{ ...inputStyle, flex: '1 1 140px', display: 'flex', alignItems: 'center', gap: 6, padding: '0 8px', cursor: 'text' }}>
+          <span style={{ display: 'grid', color: 'var(--muted)', flexShrink: 0 }}><IcoSearch size={13} /></span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${items.length}`} aria-label="Search"
+            style={{ flex: 1, minWidth: 0, height: '100%', padding: 0, border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: 12 }} />
+        </label>
+        <select value={facet} onChange={(e) => setFacet(e.target.value)} style={{ ...inputStyle, flex: '0 1 auto', maxWidth: 160 }} title={`Filter by ${facetLabel}`}>
+          <option value="">All {facetLabel}</option>
           {facets.map(([f, n]) => <option key={f} value={f}>{f} ({n})</option>)}
         </select>
         {sources.length > 1 && (
-          <select value={source} onChange={(e) => setSource(e.target.value)} style={inputStyle} title="Filter by mod">
-            <option value="">all sources</option>
+          <select value={source} onChange={(e) => setSource(e.target.value)} style={{ ...inputStyle, flex: '0 1 auto', maxWidth: 140 }} title="Filter by mod">
+            <option value="">All sources</option>
             {sources.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         )}
         {tags.length > 0 && (
-          <select value={tag} onChange={(e) => setTag(e.target.value)} style={inputStyle} title="Filter by tag">
-            <option value="">all tags</option>
+          <select value={tag} onChange={(e) => setTag(e.target.value)} style={{ ...inputStyle, flex: '0 1 auto', maxWidth: 140 }} title="Filter by tag">
+            <option value="">All tags</option>
             {tags.map(([t, n]) => <option key={t} value={t}>{t} ({n})</option>)}
           </select>
         )}
-        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} style={inputStyle}>
-          <option value="name">sort: name A-Z</option>
-          <option value="nameDesc">sort: name Z-A</option>
-          <option value="facet">sort: {facetLabel}</option>
-          <option value="mod">sort: mod first</option>
-          {modifiedOf && <option value="modified">sort: last modified</option>}
-          {modifiedOf && <option value="modifiedAsc">sort: oldest edit</option>}
-        </select>
-        <button className="secondary" onClick={() => setModOnly((v) => !v)} style={{ padding: '6px 10px', background: modOnly ? 'var(--accent)' : 'var(--panel)', color: modOnly ? '#fff' : 'var(--text)' }}>modded</button>
-        {onToggleFav && (
-          <button className="secondary" onClick={() => setFavOnly((v) => !v)} title="Show favorites only"
-            style={{ padding: '6px 10px', background: favOnly ? 'var(--accent)' : 'var(--panel)', color: favOnly ? '#fff' : '#f5c518' }}>★</button>
-        )}
-        {extraControls}
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
-          <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
-            {([['grid', '▦'], ['list', '☰']] as const).map(([v, ico]) => (
-              <button key={v} className="secondary" onClick={() => setViewMode(v)} title={v === 'grid' ? 'Grid view' : 'List view'}
-                style={{ borderRadius: 0, padding: '6px 9px', background: view === v ? 'var(--accent)' : 'var(--panel)', color: view === v ? '#fff' : 'var(--muted)' }}>{ico}</button>
-            ))}
-          </div>
-          {!list && (
-            <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }} title="Thumbnail size">
-              {[1, 2, 3, 4].map((n) => (
-                <button key={n} className="secondary" onClick={() => setCols(n)}
-                  style={{ borderRadius: 0, padding: '6px 9px', background: cols === n ? 'var(--accent)' : 'var(--panel)', color: cols === n ? '#fff' : 'var(--muted)' }}>{n}</button>
-              ))}
-            </div>
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+          {onToggleFav && (
+            <Tool active={favOnly} onClick={() => setFavOnly((v) => !v)} title="Favorites only">
+              {favOnly ? <span style={{ display: 'grid', color: 'var(--sel)' }}><IcoStarFill size={15} /></span> : <IcoStar size={15} />}
+            </Tool>
           )}
+          <Tool active={modOnly} onClick={() => setModOnly((v) => !v)} title="Modded only"><IcoPuzzle size={15} /></Tool>
+          <label title="Sort" style={{ ...inputStyle, display: 'flex', alignItems: 'center', gap: 4, padding: '0 0 0 7px', cursor: 'pointer' }}>
+            <span style={{ display: 'grid', color: 'var(--muted)', flexShrink: 0 }}><IcoSort size={13} /></span>
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort"
+              style={{ height: '100%', border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: 12, padding: '0 4px', cursor: 'pointer' }}>
+              <option value="name">Name A-Z</option>
+              <option value="nameDesc">Name Z-A</option>
+              <option value="facet">By {facetLabel}</option>
+              <option value="mod">Mods first</option>
+              {modifiedOf && <option value="modified">Last modified</option>}
+              {modifiedOf && <option value="modifiedAsc">Oldest edit</option>}
+            </select>
+          </label>
+          {extraControls}
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
+          {!list && <IconSegmented value={String(Math.min(Math.max(colPref, 1), SIZES.length))} onChange={(v) => setCols(Number(v))} options={SIZES} />}
+          <IconSegmented value={view} onChange={setViewMode} options={[
+            { id: 'grid', icon: <IcoGrid size={14} />, title: 'Grid view' },
+            { id: 'list', icon: <IcoList size={14} />, title: 'List view' },
+          ]} />
         </div>
       </div>
 
@@ -204,21 +217,21 @@ export function AssetGrid<T extends GridItem>({
               const on = active(it), ticked = !!selected?.(it);
               return (
                 <div key={vr.key} onClick={(e) => pick(it, start, e)} title={it.label}
-                  style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start}px)`, height: ROW_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px', cursor: 'pointer', borderBottom: '1px solid #ffffff0d', background: on ? '#5b8cff1f' : ticked ? '#ffffff08' : 'transparent', borderLeft: `2px solid ${on ? 'var(--accent)' : 'transparent'}` }}>
+                  style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start}px)`, height: ROW_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px', cursor: 'pointer', borderBottom: '1px solid var(--line)', background: on ? 'var(--accent-soft)' : ticked ? 'var(--well)' : 'transparent', borderLeft: `2px solid ${on ? 'var(--accent)' : 'transparent'}` }}>
                   {onToggleSelect && (
                     <input type="checkbox" checked={ticked} disabled={!tickable(it)} onClick={(e) => tick(it, start, e)} onChange={() => { /* handled on click, for shift-range */ }}
                       style={{ accentColor: 'var(--accent)', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.3, flexShrink: 0 }} />
                   )}
                   {badge?.(it)}
                   {onToggleFav && (
-                    <span role="button" title={favActive?.(it) ? 'Remove from favorites' : 'Add to favorites'} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
-                      style={{ fontSize: 14, lineHeight: 1, cursor: 'pointer', color: favActive?.(it) ? '#f5c518' : '#ffffff44', flexShrink: 0 }}>{favActive?.(it) ? '★' : '☆'}</span>
+                    <span role="button" title={favTitle(it)} aria-label={favTitle(it)} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
+                      style={{ display: 'grid', cursor: 'pointer', color: favActive?.(it) ? 'var(--sel)' : 'var(--muted)', opacity: favActive?.(it) ? 1 : 0.6, flexShrink: 0 }}>{favActive?.(it) ? <IcoStarFill size={14} /> : <IcoStar size={14} />}</span>
                   )}
-                  <span style={{ fontSize: 12.5, color: on ? '#fff' : 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.label}</span>
-                  <span style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>{it.facet}{it.isMod && it.source ? ` · ${it.source}` : ''}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text)', fontWeight: on ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.label}</span>
+                  <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>{it.facet}{it.isMod && it.source ? ` · ${it.source}` : ''}</span>
                   <span style={{ flex: 1 }} />
                   {listExtra?.(it)}
-                  {modifiedOf && <span style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0, minWidth: 62, textAlign: 'right' }}>{ago(modifiedOf(it))}</span>}
+                  {modifiedOf && <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0, minWidth: 62, textAlign: 'right' }}>{ago(modifiedOf(it))}</span>}
                 </div>
               );
             }
@@ -228,29 +241,29 @@ export function AssetGrid<T extends GridItem>({
                   const on = active(it), ticked = !!selected?.(it);
                   return (
                     <button key={it.key} onClick={(e) => pick(it, start + ci, e)} title={it.label}
-                      style={{ all: 'unset', cursor: 'pointer', border: `1px solid ${on ? 'var(--accent)' : ticked ? '#ffffff55' : 'var(--line)'}`, background: on ? '#5b8cff22' : '#14141a', borderRadius: 8, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: rowH, boxSizing: 'border-box' }}>
-                      <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#101014', position: 'relative' }}>
-                        {renderThumb ? renderThumb(it) : <span style={{ color: '#3a3a44', fontSize: 26 }}>◻</span>}
+                      style={{ all: 'unset', cursor: 'pointer', border: `1px solid ${on ? 'var(--accent)' : ticked ? 'var(--muted)' : 'var(--line)'}`, background: on ? 'var(--accent-soft)' : 'var(--well)', borderRadius: 8, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: rowH, boxSizing: 'border-box' }}>
+                      <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+                        {renderThumb ? renderThumb(it) : <span style={{ display: 'grid', color: 'var(--line)' }}><IcoImage size={26} /></span>}
                         {/* a real <input> nested in a <button> is invalid markup and swallows its own clicks, so the card's tick is a styled span */}
                         {onToggleSelect && (
                           <span role="checkbox" aria-checked={ticked} title={selectTitle ?? (tickable(it) ? 'Select for export' : 'Nothing to export')} onClick={(e) => tick(it, start + ci, e)}
-                            style={{ position: 'absolute', top: 4, left: 4, width: 15, height: 15, borderRadius: 3, display: 'grid', placeItems: 'center', fontSize: 11, lineHeight: 1, zIndex: 1, boxSizing: 'border-box', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.35, border: `1px solid ${ticked ? 'var(--accent)' : '#ffffff66'}`, background: ticked ? 'var(--accent)' : '#00000099', color: '#fff' }}>{ticked ? '✓' : ''}</span>
+                            style={{ position: 'absolute', top: 4, left: 4, width: 15, height: 15, borderRadius: 4, display: 'grid', placeItems: 'center', zIndex: 1, boxSizing: 'border-box', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.35, border: `1px solid ${ticked ? 'var(--accent)' : 'var(--muted)'}`, background: ticked ? 'var(--accent)' : 'var(--scrim)', color: 'var(--on-accent)' }}>{ticked && <IcoCheck size={11} />}</span>
                         )}
                         {onToggleFav && (
-                          <span role="button" title={favActive?.(it) ? 'Remove from favorites' : 'Add to favorites'} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
-                            style={{ position: 'absolute', top: 2, left: 4, fontSize: 18, lineHeight: 1, cursor: 'pointer', color: favActive?.(it) ? '#f5c518' : '#ffffff66', textShadow: '0 1px 2px #000' }}>
-                            {favActive?.(it) ? '★' : '☆'}
+                          <span role="button" title={favTitle(it)} aria-label={favTitle(it)} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
+                            style={{ position: 'absolute', top: 4, left: onToggleSelect ? 23 : 4, display: 'grid', cursor: 'pointer', color: favActive?.(it) ? 'var(--sel)' : 'var(--muted)', filter: 'drop-shadow(0 1px 1px var(--scrim))' }}>
+                            {favActive?.(it) ? <IcoStarFill size={16} /> : <IcoStar size={16} />}
                           </span>
                         )}
-                        {it.isMod && <span style={{ position: 'absolute', top: 4, right: 4, background: '#2e7d32cc', color: '#fff', fontSize: 9, padding: '1px 4px', borderRadius: 3 }}>MOD</span>}
+                        {it.isMod && <span title={it.source ? `Mod: ${it.source}` : 'Modded'} style={{ position: 'absolute', top: 4, right: 4, background: 'var(--ok)', color: 'var(--well)', fontSize: 10, fontWeight: 600, lineHeight: '14px', padding: '0 4px', borderRadius: 4 }}>Mod</span>}
                         {overlay?.(it)}
                       </div>
                       <div style={{ padding: '5px 7px', borderTop: '1px solid var(--line)', height: LABEL_H, boxSizing: 'border-box' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                           {badge?.(it)}
-                          <div style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.label}</div>
+                          <div style={{ fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.label}</div>
                         </div>
-                        <div style={{ fontSize: 10, color: 'var(--muted)' }}>{modifiedOf?.(it) ? ago(modifiedOf(it)) : it.facet}</div>
+                        <div style={{ fontSize: 11, lineHeight: 1.3, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modifiedOf?.(it) ? ago(modifiedOf(it)) : it.facet}</div>
                       </div>
                     </button>
                   );
@@ -259,7 +272,7 @@ export function AssetGrid<T extends GridItem>({
             );
           })}
         </div>
-        {!filtered.length && <div style={{ color: 'var(--muted)', padding: 20, textAlign: 'center' }}>No matches.</div>}
+        {!filtered.length && <div style={{ color: 'var(--muted)', fontSize: 12, padding: 20, textAlign: 'center' }}>No matches</div>}
       </div>
       <div style={{ padding: '4px 10px', borderTop: '1px solid var(--line)', color: 'var(--muted)', fontSize: 11, display: 'flex', alignItems: 'center', gap: 8 }}>
         <span>{filtered.length} of {items.length}</span>

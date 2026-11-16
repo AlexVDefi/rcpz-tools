@@ -4,6 +4,8 @@ const I = ({ size = 15, children }: { size?: number; children: ReactNode }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 );
 type P = { size?: number };
+/** The base every icon here draws with; use it for a one-off icon instead of a text glyph. */
+export const Svg = I;
 
 export const IcoAutoPose = ({ size }: P) => <I size={size}><circle cx={12} cy={4.5} r={2} /><path d="M12 7.5v6M8 21l4-7.5 4 7.5M6.5 10.5 12 9l5.5 1.5" /><path d="M19.5 2.5v3M18 4h3" /></I>;
 export const IcoLimb = ({ size }: P) => <I size={size}><circle cx={6} cy={18} r={2.2} /><circle cx={18} cy={6} r={2.2} /><path d="M7.6 16.4 16.4 7.6" /></I>;
@@ -51,4 +53,41 @@ export const IcoUndo = ({ size }: P) => <I size={size}><path d="M9 14 4 9l5-5" /
 export const IcoPencil = ({ size }: P) => <I size={size}><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" /></I>;
 export const IcoMove =({ size }: P) => <I size={size}><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" /></I>;
 export const IcoTarget =({ size }: P) => <I size={size}><path d="M5 3l14 9-6 1.5L10 20z" /></I>;
+export const IcoStar = ({ size }: P) => <I size={size}><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" /></I>;
+export const IcoStarFill = ({ size }: P) => <svg width={size ?? 15} height={size ?? 15} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" /></svg>;
+export const IcoPlus = ({ size }: P) => <I size={size}><path d="M12 5v14M5 12h14" /></I>;
+export const IcoMinus = ({ size }: P) => <I size={size}><path d="M5 12h14" /></I>;
+export const IcoPause = ({ size }: P) => <I size={size}><path d="M8 5v14M16 5v14" /></I>;
+export const IcoLoop = ({ size }: P) => <I size={size}><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></I>;
+export const IcoRestart = ({ size }: P) => <I size={size}><path d="M5 4v16M19 5 9 12l10 7z" /></I>;
+export const IcoEye = ({ size }: P) => <I size={size}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx={12} cy={12} r={3} /></I>;
+export const IcoEyeOff = ({ size }: P) => <I size={size}><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" /></I>;
+export const IcoSun = ({ size }: P) => <I size={size}><circle cx={12} cy={12} r={4} /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></I>;
+export const IcoBox = ({ size }: P) => <I size={size}><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="M3 8l9 5 9-5M12 13v8" /></I>;
+export const IcoGear = ({ size }: P) => <I size={size}><circle cx={12} cy={12} r={3} /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></I>;
+export const IcoCamera = ({ size }: P) => <I size={size}><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" /><circle cx={12} cy={13} r={3.5} /></I>;
+export const IcoGlobe = ({ size }: P) => <I size={size}><circle cx={12} cy={12} r={9} /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></I>;
+export const IcoExpand = ({ size }: P) => <I size={size}><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></I>;
+export const IcoHelp = ({ size }: P) => <I size={size}><circle cx={12} cy={12} r={9} /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" /></I>;
+export const IcoInfo = ({ size }: P) => <I size={size}><circle cx={12} cy={12} r={9} /><path d="M12 16v-4M12 8h.01" /></I>;
+export const IcoImage = ({ size }: P) => <I size={size}><rect x={3} y={3} width={18} height={18} rx={2} /><circle cx={9} cy={9} r={2} /><path d="m21 15-5-5L5 21" /></I>;
+export const IcoVideo = ({ size }: P) => <I size={size}><rect x={2} y={6} width={14} height={12} rx={2} /><path d="m22 8-6 4 6 4z" /></I>;
+export const IcoDownload = ({ size }: P) => <I size={size}><path d="M12 3v12M7 10l5 5 5-5" /><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4" /></I>;
+export const IcoLock = ({ size }: P) => <I size={size}><rect x={4} y={11} width={16} height={10} rx={2} /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></I>;
+export const IcoKey = ({ size }: P) => <I size={size}><path d="M12 3 21 12l-9 9-9-9z" /></I>;
+export const IcoRecord = ({ size }: P) => <I size={size}><circle cx={12} cy={12} r={6} fill="currentColor" /></I>;
+export const IcoFolder = ({ size }: P) => <I size={size}><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z" /></I>;
+export const IcoHome = ({ size }: P) => <I size={size}><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></I>;
+export const IcoCheck = ({ size }: P) => <I size={size}><path d="M20 6 9 17l-5-5" /></I>;
+export const IcoAlert = ({ size }: P) => <I size={size}><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></I>;
+export const IcoLink = ({ size }: P) => <I size={size}><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></I>;
+export const IcoFilter = ({ size }: P) => <I size={size}><path d="M22 3H2l8 9.5V19l4 2v-8.5z" /></I>;
+export const IcoSort = ({ size }: P) => <I size={size}><path d="M3 6h13M3 12h9M3 18h5M18 8V20M15 17l3 3 3-3" /></I>;
+export const IcoShare = ({ size }: P) => <I size={size}><circle cx={18} cy={5} r={3} /><circle cx={6} cy={12} r={3} /><circle cx={18} cy={19} r={3} /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></I>;
+export const IcoClock = ({ size }: P) => <I size={size}><circle cx={12} cy={12} r={9} /><path d="M12 7v5l3 3" /></I>;
+export const IcoUsers = ({ size }: P) => <I size={size}><circle cx={9} cy={8} r={3.5} /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14a6.5 6.5 0 0 1 3 6" /></I>;
+export const IcoPalette = ({ size }: P) => <I size={size}><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2.2a1.8 1.8 0 0 0-1.3 3.1A1.8 1.8 0 0 1 12 22z" /><circle cx={7.5} cy={11.5} r={1} fill="currentColor" /><circle cx={10.5} cy={7.5} r={1} fill="currentColor" /><circle cx={15.5} cy={8} r={1} fill="currentColor" /></I>;
+export const IcoPuzzle = ({ size }: P) => <I size={size}><path d="M19.4 7.9c0 .3.1.6.3.9l1.6 1.5a2.4 2.4 0 0 1 0 3.4l-1.6 1.6a1 1 0 0 1-.8.3c-.5-.1-.8-.5-1-.9a2.5 2.5 0 1 0-3.2 3.2c.4.2.9.5.9 1a1 1 0 0 1-.3.8l-1.6 1.6a2.4 2.4 0 0 1-3.4 0l-1.6-1.6a1 1 0 0 0-.9-.3c-.5.1-.8.5-1 1a2.5 2.5 0 1 1-3.2-3.2c.5-.2.9-.5 1-1a1 1 0 0 0-.3-.9l-1.6-1.6a2.4 2.4 0 0 1 0-3.4l1.5-1.5c.2-.2.6-.4.9-.3.5.1.9.5 1.1 1a2.5 2.5 0 1 0 3.3-3.3c-.5-.2-.9-.6-1-1.1 0-.3.1-.7.3-.9l1.5-1.5a2.4 2.4 0 0 1 3.4 0l1.6 1.6c.2.2.6.3.9.3.5-.1.8-.5 1-1a2.5 2.5 0 1 1 3.2 3.2c-.5.2-.9.5-1 1z" /></I>;
+export const IcoRefresh = ({ size }: P) => <I size={size}><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8" /><path d="M21 3v5h-5" /></I>;
+export const IcoRedo = ({ size }: P) => <I size={size}><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></I>;
 export const IcoX = ({ size = 12 }: P) => <I size={size}><path d="M6 6l12 12M18 6 6 18" /></I>;

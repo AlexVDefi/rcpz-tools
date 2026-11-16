@@ -4,9 +4,12 @@ import type { CloudUploads, UploadRow } from './cloud/uploads';
 import type { ShareMeta } from './cloud/share-meta';
 import { playerUrl } from './cloud/api';
 import { fmtBytes } from './cloud/config';
+import { Tool } from './ui/Panel';
+import { IcoCheck, IcoChevron, IcoCopy, IcoInfo, IcoPlay, IcoRefresh, IcoShare, IcoTrash, IcoX, Svg } from './ui/icons';
 import logoUrl from './assets/logo.png';
 
 const isVideo = (r: UploadRow) => r.kind === 'mp4' || (r.content_type?.startsWith('video/') ?? false);
+const IcoExternal = ({ size = 14 }: { size?: number }) => <Svg size={size}><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Svg>;
 
 // The "Shared" tab: a scrollable grid of thumbnails of everything the signed-in user has shared,
 // so they can quickly find a past render and grab its link again. Clicking one opens the custom
@@ -25,30 +28,23 @@ export function SharedGallery({ uploads }: { uploads: CloudUploads }) {
   const removeRow = useCallback(async (key: string) => { await remove(key); }, [remove]);
 
   return (
-    <div className="overview-enter" style={{ marginTop: 18 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div>
-          <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.1 }}>Shared</div>
-        </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ color: 'var(--muted)', fontSize: 12 }}>
-            <b style={{ color: 'var(--text)' }}>{fmtBytes(used)}</b> of {fmtBytes(limit)} used
+    <div className="overview-enter" style={{ marginTop: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.1 }}>Shared</div>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ color: 'var(--muted)', fontSize: 11 }}>
+            <b style={{ color: 'var(--text)' }}>{fmtBytes(used)}</b> of {fmtBytes(limit)}
           </span>
-          <button className="secondary" onClick={() => refresh()} disabled={loading} style={{ padding: '6px 12px', fontSize: 12.5 }}>
-            {loading ? 'Refreshing…' : 'Refresh'}
-          </button>
+          <Tool title="Refresh" onClick={() => refresh()} disabled={loading}>{loading ? <span className="spinner" /> : <IcoRefresh />}</Tool>
         </div>
       </div>
 
       {loading && !rows.length ? (
-        <div className="card" style={{ textAlign: 'center', color: 'var(--muted)' }}><span className="spinner" /> Loading your shares…</div>
+        <div className="card" style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}><span className="spinner" /></div>
       ) : !rows.length ? (
-        <div className="card" style={{ textAlign: 'center', padding: '48px 20px' }}>
-          <div style={{ fontSize: 30, marginBottom: 8, color: '#3a3a44' }}>◈</div>
-          <strong style={{ fontSize: 15 }}>You haven't shared anything yet</strong>
-          <p style={{ color: 'var(--muted)', margin: '8px auto 0', maxWidth: 380, lineHeight: 1.6 }}>
-            Use <b>Share online</b> in the character viewer's Scene tab.
-          </p>
+        <div className="card" style={{ textAlign: 'center', padding: '40px 20px' }}>
+          <div style={{ display: 'grid', placeItems: 'center', color: 'var(--line)', marginBottom: 8 }}><IcoShare size={30} /></div>
+          <div style={{ color: 'var(--muted)', fontSize: 13 }}>Nothing shared yet. Use <b style={{ color: 'var(--text)' }}>Share online</b> in the Scene tab.</div>
         </div>
       ) : (
         <div className="share-grid">
@@ -58,7 +54,7 @@ export function SharedGallery({ uploads }: { uploads: CloudUploads }) {
                 ? <video src={r.url} muted playsInline preload="metadata" />
                 : <img src={r.url} alt="" loading="lazy" />}
               <span className="share-kind">{(r.kind || 'file').toUpperCase()}</span>
-              {isVideo(r) && <span className="share-play">▶</span>}
+              {isVideo(r) && <span className="share-play"><IcoPlay size={14} /></span>}
               <span className="share-open">Open</span>
             </button>
           ))}
@@ -119,24 +115,30 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
     try { await onRemove(row.key); } finally { setDeleting(false); setConfirmDel(false); }
   };
 
+  const linkRow = (which: 'file' | 'player', label: string, title: string, url: string) => (
+    <div className="viewer-share-row">
+      <span className={'viewer-share-label' + (which === 'player' ? ' player' : '')} title={title}>{label}</span>
+      <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="viewer-share-url" />
+      <Tool title={copied === which ? 'Copied' : 'Copy link'} active={copied === which} onClick={() => copy(which)}>{copied === which ? <IcoCheck /> : <IcoCopy />}</Tool>
+      <a className="viewer-link" href={url} target="_blank" rel="noopener noreferrer" title="Open in a new tab" aria-label="Open in a new tab"><IcoExternal /></a>
+    </div>
+  );
+
   // Rendered into <body> so the fixed overlay is always relative to the viewport, never to the
   // Shared tab's animated (transformed) container - which is what pushed the toolbar off-screen.
   return createPortal(
     <div className="viewer-overlay" onClick={onClose}>
       <div className="viewer-body" onClick={(e) => e.stopPropagation()}>
-        {/* toolbar */}
         <div className="viewer-bar">
           <span className="viewer-kind">{(row.kind || 'file').toUpperCase()}</span>
           <span className="viewer-meta">{new Date(row.created_at).toLocaleDateString()} · {fmtBytes(row.size)}</span>
           <span style={{ flex: 1 }} />
-          <button className="secondary" onClick={() => setDetails((v) => !v)} title="Show gear and mods"
-            style={{ padding: '6px 12px', fontSize: 12.5, background: details ? 'var(--accent)' : 'var(--panel)', color: details ? '#fff' : 'var(--text)' }}>Details</button>
-          <button className="secondary" onClick={onClose} title="Close (Esc)" style={{ padding: '6px 11px', fontSize: 14 }}>✕</button>
+          <Tool title="Details: gear and mods" active={details} onClick={() => setDetails((v) => !v)}><IcoInfo /></Tool>
+          <Tool title="Close (Esc)" onClick={onClose}><IcoX size={14} /></Tool>
         </div>
 
-        {/* stage: media + optional watermark + side details */}
         <div className="viewer-stage">
-          {rows.length > 1 && <button className="viewer-nav viewer-prev" onClick={() => go(-1)} disabled={index === 0} title="Previous (←)">‹</button>}
+          {rows.length > 1 && <button className="viewer-nav viewer-prev" onClick={() => go(-1)} disabled={index === 0} title="Previous (Left arrow)" aria-label="Previous"><IcoChevron size={18} rot={90} /></button>}
           <div className="viewer-media">
             {isVideo(row)
               ? <video key={row.id} src={row.url} controls autoPlay loop playsInline />
@@ -147,37 +149,25 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
             </div>
           </div>
           {details && <ShareDetails meta={row.meta} />}
-          {rows.length > 1 && <button className="viewer-nav viewer-next" onClick={() => go(1)} disabled={index === rows.length - 1} title="Next (→)">›</button>}
+          {rows.length > 1 && <button className="viewer-nav viewer-next" onClick={() => go(1)} disabled={index === rows.length - 1} title="Next (Right arrow)" aria-label="Next"><IcoChevron size={18} rot={-90} /></button>}
         </div>
 
-        {/* share links: raw file vs branded player page */}
         <div className="viewer-share">
-          <div className="viewer-share-row">
-            <span className="viewer-share-label" title="Direct link to the file">File</span>
-            <input readOnly value={row.url} onFocus={(e) => e.currentTarget.select()} className="viewer-share-url" />
-            <button className="secondary" onClick={() => copy('file')} style={{ padding: '5px 11px', fontSize: 12 }}>{copied === 'file' ? 'Copied' : 'Copy'}</button>
-            <a className="secondary viewer-link" href={row.url} target="_blank" rel="noopener noreferrer">Open</a>
-          </div>
-          <div className="viewer-share-row">
-            <span className="viewer-share-label player" title="Page with the render, name and gear">Detailed view</span>
-            <input readOnly value={player} onFocus={(e) => e.currentTarget.select()} className="viewer-share-url" />
-            <button className="secondary" onClick={() => copy('player')} style={{ padding: '5px 11px', fontSize: 12 }}>{copied === 'player' ? 'Copied' : 'Copy'}</button>
-            <a className="secondary viewer-link" href={player} target="_blank" rel="noopener noreferrer">Open</a>
-          </div>
+          {linkRow('file', 'File', 'Direct link to the file', row.url)}
+          {linkRow('player', 'Detailed view', 'Page with the render, name and gear', player)}
         </div>
 
-        {/* footer: delete + count */}
         <div className="viewer-foot">
           {confirmDel ? (
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12.5, color: '#ffb454' }}>Delete this share permanently?</span>
-              <button className="secondary" onClick={del} disabled={deleting} style={{ padding: '5px 12px', fontSize: 12.5, color: '#ff6b6b' }}>{deleting ? 'Deleting…' : 'Delete'}</button>
-              <button className="secondary" onClick={() => setConfirmDel(false)} disabled={deleting} style={{ padding: '5px 12px', fontSize: 12.5 }}>Cancel</button>
+              <span style={{ fontSize: 12, color: 'var(--warn)' }}>Delete this share permanently?</span>
+              <button className="secondary" onClick={del} disabled={deleting} style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--danger)' }}>{deleting ? 'Deleting' : 'Delete'}</button>
+              <button className="secondary" onClick={() => setConfirmDel(false)} disabled={deleting} style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Cancel</button>
             </span>
           ) : (
-            <button className="secondary" onClick={() => setConfirmDel(true)} style={{ padding: '5px 12px', fontSize: 12.5, color: '#ff6b6b' }}>Delete share</button>
+            <Tool title="Delete share" danger onClick={() => setConfirmDel(true)}><IcoTrash /></Tool>
           )}
-          <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 12 }}>{index + 1} of {rows.length}</span>
+          <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 11 }}>{index + 1} of {rows.length}</span>
         </div>
       </div>
     </div>,
@@ -192,19 +182,19 @@ function ShareDetails({ meta }: { meta: ShareMeta | null }) {
     return (
       <div className="viewer-details">
         <div className="viewer-details-title">Details</div>
-        <p style={{ color: 'var(--muted)', fontSize: 12.5, lineHeight: 1.6, margin: 0 }}>
-          {meta ? 'Nothing was equipped in this render.' : 'No details saved for this share.'}
+        <p style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.5, margin: 0 }}>
+          {meta ? 'Nothing equipped.' : 'No details saved.'}
         </p>
       </div>
     );
   }
   const modTag = (mod: string | null) => (
-    <span className="viewer-modtag" style={mod ? undefined : { color: 'var(--muted)' }}>{mod || 'Vanilla'}</span>
+    <span className="viewer-modtag" style={mod ? undefined : { color: 'var(--muted)', background: 'var(--raised)' }}>{mod || 'Vanilla'}</span>
   );
   return (
     <div className="viewer-details">
       <div className="viewer-details-title">{meta.character || 'Details'}</div>
-      {meta.gender && <div className="viewer-details-sub">{meta.gender === 'female' ? 'Female' : 'Male'} survivor</div>}
+      {meta.gender && <div className="viewer-details-sub">{meta.gender === 'female' ? 'Female' : 'Male'}</div>}
 
       {meta.held.length > 0 && (
         <>
@@ -234,7 +224,7 @@ function ShareDetails({ meta }: { meta: ShareMeta | null }) {
       {meta.mods.length > 0 && (
         <>
           <div className="viewer-details-head">Mods used ({meta.mods.length})</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {meta.mods.map((m) => <span key={m} className="viewer-modtag" title={m}>{m}</span>)}
           </div>
         </>

@@ -4,11 +4,13 @@
 // filter, grid or list view, select/deselect-all, and pagination. Card design is identical
 // everywhere so the three surfaces look the same.
 import { useState, useEffect, type ReactNode } from 'react';
+import { IconSegmented, Tool } from './ui/Panel';
+import { IcoCheckAll, IcoChevron, IcoGrid, IcoImage, IcoList, IcoMinus, IcoRefresh, IcoSearch } from './ui/icons';
 
 // Absolute-fill so the thumbnail box keeps its own aspect ratio (the image, being out of flow,
 // can't stretch the box to its natural height); `contain` shows the whole poster, letterboxed.
 const FILL = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', display: 'block' } as const;
-const FILL_PLACEHOLDER = { position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#3a3a44' } as const;
+const FILL_PLACEHOLDER = { position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--line)' } as const;
 
 const GRID_PER_PAGE = 8;  // 2 rows of 4, so the pager stays in view without scrolling
 const LIST_PER_PAGE = 10; // compact rows fit more per page
@@ -40,6 +42,8 @@ export type ModTab = {
   empty?: ReactNode;
 };
 
+const Placeholder = () => <div style={FILL_PLACEHOLDER}><IcoImage size={22} /></div>;
+
 // Thumbnail for a locally-loaded mod: reads its poster/icon file into an object URL, revoked on unmount.
 function LocalPoster({ handle }: { handle?: FileSystemFileHandle }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -51,7 +55,7 @@ function LocalPoster({ handle }: { handle?: FileSystemFileHandle }) {
   }, [handle]);
   return url
     ? <img src={url} alt="" loading="lazy" style={FILL} />
-    : <div style={FILL_PLACEHOLDER}>◈</div>;
+    : <Placeholder />;
 }
 
 // Thumbnail for a mod card: a hosted preview URL, a local poster handle, or a placeholder. Must sit
@@ -59,7 +63,7 @@ function LocalPoster({ handle }: { handle?: FileSystemFileHandle }) {
 export function ModThumb({ preview, poster }: { preview?: string | null; poster?: FileSystemFileHandle }) {
   if (preview) return <img src={preview} alt="" loading="lazy" style={FILL} />;
   if (poster) return <LocalPoster handle={poster} />;
-  return <div style={FILL_PLACEHOLDER}>◈</div>;
+  return <Placeholder />;
 }
 
 export function ModsPanel({ tabs, busy, onTab, divided = true }: { tabs: ModTab[]; busy: boolean; onTab?: (key: string) => void; divided?: boolean }) {
@@ -88,77 +92,67 @@ export function ModsPanel({ tabs, busy, onTab, divided = true }: { tabs: ModTab[
   const pages = Math.max(1, Math.ceil(filtered.length / perPage));
   const p = Math.min(page, pages - 1);
   const shown = filtered.slice(p * perPage, p * perPage + perPage);
-  const inputStyle = { padding: '7px 10px', fontSize: 12.5, background: '#14141a', border: '1px solid var(--line)', borderRadius: 7, color: 'var(--text)' } as const;
+  const field = { height: 28, padding: '0 8px', fontSize: 12, background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 6, color: 'var(--text)' } as const;
   const cardBusy = (m: ModItem) => busy || !!m.busy;
+  const check = (m: ModItem) => <input type="checkbox" checked={m.enabled} disabled={cardBusy(m)} onChange={() => tab.onToggle(m.id)} style={{ width: 16, height: 16, accentColor: 'var(--accent)', flexShrink: 0 }} />;
 
   return (
-    <div style={divided ? { marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 12 } : undefined}>
+    <div style={divided ? { marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 12 } : undefined}>
       {(tabs.length > 1 || tab.controls) && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {tabs.length > 1 && (
-            <div style={{ display: 'flex', gap: 4 }}>
+            <div role="radiogroup" className="pz-group">
               {tabs.map((t, i) => (
-                <button key={t.key} onClick={() => setActive(i)} style={{
-                  padding: '6px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', borderRadius: 7,
-                  background: i === idx ? 'var(--accent)' : 'transparent', color: i === idx ? '#fff' : 'var(--muted)',
-                  border: `1px solid ${i === idx ? 'var(--accent)' : 'var(--line)'}`,
-                }}>{t.label} <span style={{ opacity: 0.7, fontWeight: 400 }}>{t.items.length}</span></button>
+                <button key={t.key} type="button" role="radio" aria-checked={i === idx} className="pz-seg" onClick={() => setActive(i)}>
+                  {t.label}<span style={{ fontWeight: 400, color: 'var(--muted)' }}>{t.items.length}</span>
+                </button>
               ))}
             </div>
           )}
           {tab.controls && <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>{tab.controls}</span>}
         </div>
       )}
-      {tabs.length === 1 && tab.title && <div style={{ fontSize: 14, fontWeight: 600, margin: '2px 0 0' }}>{tab.title}</div>}
-      {(tab.note || tab.status) && <div style={{ color: 'var(--muted)', fontSize: 12, margin: '9px 0 0', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>{tab.note}{tab.status && <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}>{tab.status}</span>}</div>}
+      {tabs.length === 1 && tab.title && <div style={{ fontSize: 13, fontWeight: 600, margin: '2px 0 0' }}>{tab.title}</div>}
+      {(tab.note || tab.status) && <div style={{ color: 'var(--muted)', fontSize: 11, margin: '8px 0 0', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>{tab.note}{tab.status && <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}>{tab.status}</span>}</div>}
 
       {items.length === 0 ? (
-        <div style={{ marginTop: 11 }}>{tab.empty}</div>
+        <div style={{ marginTop: 12 }}>{tab.empty}</div>
       ) : (
         <>
-          <div style={{ display: 'flex', gap: 8, margin: '11px 0', flexWrap: 'wrap', alignItems: 'center' }}>
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name or author" style={{ ...inputStyle, flex: 1, minWidth: 150 }} />
-            <select value={filter} onChange={(e) => setFilter(e.target.value as 'all' | 'on' | 'off')} style={inputStyle}>
+          <div style={{ display: 'flex', gap: 6, margin: '12px 0', flexWrap: 'wrap', alignItems: 'center' }}>
+            <label style={{ ...field, flex: 1, minWidth: 150, display: 'flex', alignItems: 'center', gap: 6, padding: '0 0 0 8px', color: 'var(--muted)' }}>
+              <IcoSearch size={13} />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search name or author" title="Search name or author"
+                style={{ flex: 1, minWidth: 0, height: '100%', border: 0, background: 'transparent', color: 'var(--text)', fontSize: 12, outline: 'none', padding: '0 8px 0 0' }} />
+            </label>
+            <select value={filter} onChange={(e) => setFilter(e.target.value as 'all' | 'on' | 'off')} aria-label="Filter" style={field}>
               <option value="all">All ({items.length})</option>
               <option value="on">{onLabel} ({enabledCount})</option>
               <option value="off">{offLabel} ({items.length - enabledCount})</option>
             </select>
-            {(tab.onSetMany || tab.onRescan) && (
-              <div style={{ display: 'inline-flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
-                {tab.onSetMany && <button className="secondary" onClick={() => tab.onSetMany!(filtered.map((m) => m.id), true)} disabled={busy} style={{ padding: '6px 10px', fontSize: 12 }}>Select all</button>}
-                {tab.onSetMany && <button className="secondary" onClick={() => tab.onSetMany!(filtered.map((m) => m.id), false)} disabled={busy} style={{ padding: '6px 10px', fontSize: 12 }}>Deselect all</button>}
-                {tab.onRescan && (
-                  <button className="secondary" onClick={tab.onRescan} disabled={busy} title={tab.rescanTitle ?? 'Rescan'} aria-label="Rescan"
-                    style={{ padding: 0, width: 30, height: 30, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                    <svg width={15} height={15} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><path d="M13.4 8 a5.4 5.4 0 1 1 -1.6 -3.8" /><path d="M13.8 2.4 V5 H11.2" /></svg>
-                  </button>
-                )}
-              </div>
-            )}
-            <div style={{ display: 'inline-flex', border: '1px solid var(--line)', borderRadius: 7, overflow: 'hidden', flexShrink: 0 }}>
-              {(['grid', 'list'] as const).map((v) => (
-                <button key={v} onClick={() => chooseView(v)} title={v === 'grid' ? 'Grid view' : 'List view'} style={{
-                  padding: '7px 12px', fontSize: 12.5, cursor: 'pointer', border: 'none',
-                  background: view === v ? 'var(--accent)' : 'transparent', color: view === v ? '#fff' : 'var(--muted)',
-                }}>{v === 'grid' ? 'Grid' : 'List'}</button>
-              ))}
-            </div>
+            {tab.onSetMany && <Tool title="Select all shown" onClick={() => tab.onSetMany!(filtered.map((m) => m.id), true)} disabled={busy}><IcoCheckAll /></Tool>}
+            {tab.onSetMany && <Tool title="Deselect all shown" onClick={() => tab.onSetMany!(filtered.map((m) => m.id), false)} disabled={busy}><IcoMinus /></Tool>}
+            {tab.onRescan && <Tool title={tab.rescanTitle ?? 'Rescan'} onClick={tab.onRescan} disabled={busy}><IcoRefresh /></Tool>}
+            <IconSegmented value={view} onChange={chooseView} options={[
+              { id: 'grid', icon: <IcoGrid size={14} />, title: 'Grid view' },
+              { id: 'list', icon: <IcoList size={14} />, title: 'List view' },
+            ]} />
           </div>
           {shown.length === 0 ? (
-            <div style={{ color: 'var(--muted)', fontSize: 12.5, padding: '8px 0 4px' }}>No mods match your search.</div>
+            <div style={{ color: 'var(--muted)', fontSize: 12, padding: '8px 0 4px' }}>No matches.</div>
           ) : view === 'grid' ? (
             // Every card is the same shape: fixed 4/3 thumbnail (contain-fit) + a 2-line title slot.
-            <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', alignItems: 'start' }}>
+            <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', alignItems: 'start' }}>
               {shown.map((m) => (
                 // whole card is a label, so clicking anywhere toggles (interactive descendants like the
                 // Workshop link don't, per the HTML label spec)
                 <label key={m.id} className="card" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', borderColor: m.enabled ? 'var(--accent)' : 'var(--line)', cursor: cardBusy(m) ? 'wait' : 'pointer', userSelect: 'none' }}>
-                  <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#0e0e12', flexShrink: 0, overflow: 'hidden' }}><ModThumb preview={m.preview} poster={m.poster} /></div>
-                  <div style={{ padding: '8px 10px 10px', display: 'flex', flexDirection: 'column', gap: 7 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.3, height: '2.6em', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{m.title}</div>
+                  <div style={{ position: 'relative', aspectRatio: '4 / 3', background: 'var(--well)', flexShrink: 0, overflow: 'hidden' }}><ModThumb preview={m.preview} poster={m.poster} /></div>
+                  <div style={{ padding: '8px 10px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.3, height: '2.6em', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{m.title}</div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ flex: 1, minWidth: 0, color: 'var(--muted)', fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.subtitle ?? (m.author ? `by ${m.author}` : '')}</span>
-                      <input type="checkbox" checked={m.enabled} disabled={cardBusy(m)} onChange={() => tab.onToggle(m.id)} style={{ width: 17, height: 17, accentColor: 'var(--accent)', flexShrink: 0 }} />
+                      <span style={{ flex: 1, minWidth: 0, color: 'var(--muted)', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.subtitle ?? (m.author ? `by ${m.author}` : '')}</span>
+                      {check(m)}
                     </div>
                   </div>
                 </label>
@@ -167,24 +161,24 @@ export function ModsPanel({ tabs, busy, onTab, divided = true }: { tabs: ModTab[
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {shown.map((m) => (
-                <label key={m.id} className="card" style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '7px 10px', borderColor: m.enabled ? 'var(--accent)' : 'var(--line)', cursor: cardBusy(m) ? 'wait' : 'pointer' }}>
-                  <div style={{ position: 'relative', width: 54, height: 32, flexShrink: 0, borderRadius: 4, overflow: 'hidden', background: '#0e0e12' }}><ModThumb preview={m.preview} poster={m.poster} /></div>
+                <label key={m.id} className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 10px', borderColor: m.enabled ? 'var(--accent)' : 'var(--line)', cursor: cardBusy(m) ? 'wait' : 'pointer' }}>
+                  <div style={{ position: 'relative', width: 54, height: 32, flexShrink: 0, borderRadius: 4, overflow: 'hidden', background: 'var(--well)' }}><ModThumb preview={m.preview} poster={m.poster} /></div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.title}</div>
+                    <div style={{ fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.title}</div>
                     {/* always render the second line so every row is the same height. When there's no author
                         (common for local mods; hosted mods carry the author from the hosting API), say so. */}
-                    <div style={{ color: 'var(--muted)', fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.subtitle ?? `by ${m.author || '(unknown author)'}`}</div>
+                    <div style={{ color: 'var(--muted)', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.subtitle ?? (m.author ? `by ${m.author}` : 'Unknown author')}</div>
                   </div>
-                  <input type="checkbox" checked={m.enabled} disabled={cardBusy(m)} onChange={() => tab.onToggle(m.id)} style={{ width: 17, height: 17, accentColor: 'var(--accent)', flexShrink: 0 }} />
+                  {check(m)}
                 </label>
               ))}
             </div>
           )}
           {pages > 1 && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14, marginTop: 13 }}>
-              <button className="secondary" onClick={() => setPage(p - 1)} disabled={p === 0} style={{ padding: '5px 12px', fontSize: 12.5 }}>‹ Prev</button>
-              <span style={{ color: 'var(--muted)', fontSize: 12 }}>Page {p + 1} of {pages}</span>
-              <button className="secondary" onClick={() => setPage(p + 1)} disabled={p >= pages - 1} style={{ padding: '5px 12px', fontSize: 12.5 }}>Next ›</button>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12 }}>
+              <Tool title="Previous page" onClick={() => setPage(p - 1)} disabled={p === 0}><IcoChevron size={14} rot={90} /></Tool>
+              <span style={{ color: 'var(--muted)', fontSize: 11 }}>{p + 1} / {pages}</span>
+              <Tool title="Next page" onClick={() => setPage(p + 1)} disabled={p >= pages - 1}><IcoChevron size={14} rot={-90} /></Tool>
             </div>
           )}
         </>
