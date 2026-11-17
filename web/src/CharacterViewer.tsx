@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
 import { SLOTS, BAG_REPLACEMENT, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
 import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem, type PhysicsSummary } from './render/character-engine';
-import { SequencePanel, SEQ_STORE, sigOf, type SeqEntry } from './SequencePanel';
+import { SEQ_STORE, sigOf, type SeqEntry } from './sequence';
 import { parseCrowdFile, layoutCrowd, pickPoses, pickPosesFor, pickOutfit, rng, seedOf, DEFAULT_LAYOUT, type CrowdLayout, type CrowdEntry, type CrowdSlot, type PoseChoice, type Garment } from './crowd/crowd';
 import { PosePickerModal } from './crowd/PosePicker';
 import { Dopesheet, keyId, splitKeySel } from './Dopesheet';
@@ -11,7 +11,7 @@ import { PoseEditorPanel } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
 import { PhysicsPanel } from './physics/PhysicsSection';
 import { Chip, IconBtn, IconSegmented, Panel, PanelLayoutContext, Section, Segmented, Switch, Tool, useMobileUI, usePanelLayout, type PanelId } from './ui/Panel';
-import { IcoAutoPose, IcoBlocks, IcoBookmark, IcoBox, IcoCamera, IcoCheck, IcoChevron, IcoCopy, IcoDownload, IcoExpand, IcoExport, IcoEye, IcoEyeOff, IcoFilm, IcoFolderDown, IcoFolderOpen, IcoFrame, IcoGear, IcoGlobe, IcoGrid, IcoImage, IcoInfo, IcoLink, IcoList, IcoLock, IcoLoop, IcoMinus, IcoMove, IcoPause, IcoPencil, IcoPlay, IcoPlus, IcoRedo, IcoReset, IcoRestart, IcoSave, IcoShare, IcoShirt, IcoSideCollapse, IcoSideExpand, IcoSun, IcoSword, IcoTrash, IcoUndo, IcoUser, IcoUsers, IcoVideo, IcoX, Svg } from './ui/icons';
+import { IcoAutoPose, IcoBlocks, IcoBookmark, IcoBox, IcoCamera, IcoCheck, IcoChevron, IcoCopy, IcoDownload, IcoExpand, IcoExport, IcoEye, IcoEyeOff, IcoFilm, IcoFolderDown, IcoFolderOpen, IcoFrame, IcoGear, IcoGlobe, IcoGrid, IcoImage, IcoInfo, IcoLink, IcoList, IcoLock, IcoLoop, IcoMinus, IcoMove, IcoPause, IcoPencil, IcoPlay, IcoPlus, IcoRedo, IcoReset, IcoRestart, IcoSave, IcoShare, IcoShirt, IcoSideCollapse, IcoSideExpand, IcoSun, IcoSword, IcoTimeline, IcoTrash, IcoUndo, IcoUser, IcoUsers, IcoVideo, IcoX, Svg } from './ui/icons';
 import BodyTypePanel from './BodyTypePanel';
 import type { BodyRig } from './body/plz-body';
 import { readScene, writeScene, type SceneDoc, type ActorSave, type CharPreset, type ScenePreset } from './scene-doc';
@@ -31,8 +31,11 @@ import { eventLabel, gunStateAt } from './link/gun-events';
 import type { LinkEvent } from './link/contract';
 import type { GunworksLink } from './link/session';
 import type { LinkResultClip } from './link/contract';
+import { createMemorySource } from './link/memory-source';
+import { CommandPalette, type PaletteItem } from './CommandPalette';
+import type { AssetSource } from './platform/fsa-source';
 import { xLengthSeconds } from './link/memory-source';
-import { PROJECT_KIND, workspaceFingerprint, projectLibrary, projectStats, newProjectId, readCurrentProject, readExportNaming, writeCurrentProject, writeExportNaming, type CurrentProject, type ProjectFile, type ProjectRecord } from './projects';
+import { PROJECT_KIND, parseProjectFile, uniqueName, workspaceFingerprint, projectLibrary, projectStats, newProjectId, readCurrentProject, readExportNaming, writeCurrentProject, writeExportNaming, type CurrentProject, type ProjectFile, type ProjectRecord } from './projects';
 import { ProjectsModal, type ProjectInfo } from './ProjectsModal';
 import { listAnimals, listAnimalTextures, animalTextures, animalIdleClip, resolveAnimal } from '@shared/animals.js';
 import { AnimalTab, type AnimalDef, type AnimalTex, type AnimalClip } from './AnimalPanel';
@@ -100,8 +103,6 @@ function startDrag(e: React.PointerEvent, onFrac: (fx: number, fy: number) => vo
 const IcoPhysics = ({ size }: { size?: number }) => <Svg size={size}><circle cx={12} cy={12} r={8} /><path d="M12 4v16M4 12h16" /><path d="M12 4a8 8 0 0 1 8 8h-8zM12 20a8 8 0 0 1-8-8h8z" fill="currentColor" /></Svg>;
 const IcoIso = ({ size }: { size?: number }) => <Svg size={size}><path d="M12 3l9 9-9 9-9-9z" /><path d="M12 8l4 4-4 4-4-4z" /></Svg>;
 const IcoCar = ({ size }: { size?: number }) => <Svg size={size}><path d="M5 17H3v-5l2-5h14l2 5v5h-2" /><path d="M3 12h18" /><circle cx={7.5} cy={17} r={2} /><circle cx={16.5} cy={17} r={2} /><path d="M9.5 17h5" /></Svg>;
-const IcoSequence = ({ size }: { size?: number }) => <Svg size={size}><rect x={2} y={7.5} width={6.3} height={9} rx={1.5} /><rect x={15.7} y={7.5} width={6.3} height={9} rx={1.5} /><path d="M9.6 12h4.8M12.6 9.9 14.7 12l-2.1 2.1" /></Svg>;
-const IcoTimeline = ({ size }: { size?: number }) => <Svg size={size}><path d="M3 7.5h18M3 12.75h18M3 18h18" /><rect x={6} y={4.8} width={5.4} height={5.4} rx={1} fill="currentColor" stroke="none" /><rect x={12} y={15.3} width={5.4} height={5.4} rx={1} fill="currentColor" stroke="none" /></Svg>;
 
 /** A wrapping single choice styled like Segmented, for option lists too long for one row. */
 function SegWrap<T extends string | number>({ value, options, onChange, mobile, maxW = 130 }: { value: T | null; options: { id: T; label: string; title?: string }[]; onChange: (v: T) => void; mobile?: boolean; maxW?: number }) {
@@ -218,6 +219,9 @@ const bgStyle = (b: BgConfig): React.CSSProperties =>
   : { background: `linear-gradient(${b.angle}deg, ${b.color1}, ${b.color2})` };
 
 type Tab = 'animate' | 'clothing' | 'held' | 'character' | 'build' | 'export';
+const UI_MEMORY = 'pz-viewer-ui';
+const readUiMemory = (): { tab?: string; scope?: string } => { try { return JSON.parse(localStorage.getItem(UI_MEMORY) || '{}') || {}; } catch { return {}; } };
+const REMEMBERED_TABS: Tab[] = ['animate', 'clothing', 'held', 'character', 'build'];
 type FavKind = 'clothing' | 'held' | 'hair' | 'beard';
 type ExportOpts = { pngRes: number; gifRes: number; gifColors: number; gifFps: number; mp4Res: number; mp4Fps: number; mp4Codec: VideoCodec; mp4Quality: VideoQuality };
 type Light = { ambient: number; keyBright: number; kx: number; ky: number; kz: number };
@@ -249,6 +253,7 @@ const FLOOR_PRESETS: [string, string[]][] = [
 const SCALE_PRESETS: [string, number][] = [['Child', 0.75], ['Teen', 0.9], ['Adult', 1]];
 const SCALE_MIN = 0.1, SCALE_MAX = 2;
 interface Clip { id: string; name: string; actor: string; format: string; isMod: boolean; rel: string; modName?: string | null }
+const DROPPED = 'dropped:';
 type AnimClipItem = Clip & GridItem & { savedPose?: { name: string; data: PoseData; base: Clip } };
 type AnimalClipItem = AnimalClip & GridItem;
 interface HairStyle { name: string; model?: string; texture?: string; isMod?: boolean; modName?: string | null }
@@ -291,6 +296,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const emitCharName = (n: string | null) => { charNameRef.current = n; onCharacterName?.(n); };
   const [importOpen, setImportOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
+  const [groupText, setGroupText] = useState<string | undefined>(undefined);
+  const [dropHover, setDropHover] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => { const h = () => setSearchOpen(true); window.addEventListener('pz-search', h); return () => window.removeEventListener('pz-search', h); }, []);
   const sceneLoadRef = useRef<Promise<void> | null>(null); // the boot restore of the autosaved scene, which a group build must not overlap
   const lookErrorsRef = useRef<string[] | null>(null); // set during a group build: garments that failed to load
   const restoreAbortRef = useRef(false); // a group build replaces the scene, so it stops the boot restore rather than waiting it out
@@ -347,12 +356,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [pairExportOpen, setPairExportOpen] = useState(false);
   const [exportRows, setExportRows] = useState<AnimClipItem[] | null>(null);
   const saveProjectRef = useRef<(() => Promise<boolean>) | null>(null);
-  const [animScope, setAnimScope] = useState<LibScope>('all'); // which set the Animate tab lists
+  const [animScope, setAnimScope] = useState<LibScope>(() => { const v = readUiMemory().scope; return v === 'edited' || v === 'saved' || v === 'worklist' ? v : 'all'; });
   const [restoreDismissed, setRestoreDismissed] = useState(false); // hides the restore nag for this session; the offer stays in the animations browser
   const [resetConfirm, setResetConfirm] = useState<{ name: string } | null>(null); // "save edited animation before resetting to idle?" prompt
   const [loadConfirm, setLoadConfirm] = useState<{ clip: AnimClipItem; name: string } | null>(null); // "save edits before loading a different animation?" prompt
   const [playing, setPlaying] = useState(true);
-  const [tab, setTab] = useState<Tab>('character');
+  const [tab, setTab] = useState<Tab>(() => { const v = readUiMemory().tab as Tab; return REMEMBERED_TABS.includes(v) ? v : 'character'; });
+  useEffect(() => { try { localStorage.setItem(UI_MEMORY, JSON.stringify({ tab: REMEMBERED_TABS.includes(tab) ? tab : readUiMemory().tab, scope: animScope })); } catch { /* storage off */ } }, [tab, animScope]);
   const [equipTick, setEquipTick] = useState(0);
   const [, setBusy] = useState('');
   const [panelW, setPanelW] = useState(() => Number(localStorage.getItem('pz-panel-w')) || 480);
@@ -438,8 +448,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const playheadRef = useRef<HTMLDivElement>(null); // dopesheet playhead, positioned by onFrame without a re-render
   const trackGeomRef = useRef({ pad: 6, usable: 1, frames: 1 }); // dopesheet scene-frame->px mapping (inset so edge diamonds do not overflow), read by onSceneFrame + the Dopesheet
 
-  const clips: Clip[] = useMemo(() => listClips(index), [index]);
-  const clipItems = useMemo(() => clips.map((c) => ({ ...c, key: c.id, label: c.name, facet: clipCategory(c.name), source: c.modName || 'Vanilla' })), [clips]);
+  const [droppedClips, setDroppedClips] = useState<Clip[]>([]);
+  const clips: Clip[] = useMemo(() => [...droppedClips, ...(listClips(index) as Clip[])], [index, droppedClips]);
+  const clipItems = useMemo(() => clips.map((c) => ({ ...c, key: c.id, label: c.name, facet: c.id.startsWith(DROPPED) ? 'Dropped' : clipCategory(c.name), source: c.modName || 'Vanilla' })), [clips]);
   const clipNames = useMemo(() => clips.map((c) => c.name), [clips]);
   const [currentClipId, setCurrentClipId] = useState<string | null>(null);
   // Each item's shown label is its translated display name when one is available (else the raw
@@ -701,11 +712,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const lastSheetTab = useRef<PanelId>('equip');
   useEffect(() => { if (editState.active && isMobile) openPanel('pose'); }, [editState.active, isMobile]); // a phone has no Pose button: editing brings its tab up
   const [timelineOpen, setTimelineOpen] = useState(false); // the scene timeline outside pose editing (position keys, follow, paths)
-  const [seqOpen, setSeqOpen] = useState(false);
-  const [seqEntries, setSeqEntriesState] = useState<SeqEntry[]>(() => { try { return JSON.parse(localStorage.getItem(SEQ_STORE) || '[]'); } catch { return []; } });
-  const setSeqEntries = (e: SeqEntry[]) => { setSeqEntriesState(e); try { localStorage.setItem(SEQ_STORE, JSON.stringify(e)); } catch { /* storage off: the sequence lives for this session */ } };
-  const [seqBuilt, setSeqBuilt] = useState<string | null>(null);
-  const [seqBuilding, setSeqBuilding] = useState(false);
+  const [seqBuilding, setSeqBuilding] = useState<string | null>(null);
   useEffect(() => { const el = bottomBarRef.current; if (!el) { setBottomBarH(0); return; } const ro = new ResizeObserver(() => setBottomBarH(el.offsetHeight)); ro.observe(el); setBottomBarH(el.offsetHeight); return () => ro.disconnect(); }, [editState.active, isMobile]);
   const [toolbarW, setToolbarW] = useState(0);
   useEffect(() => { const el = toolbarRef.current; if (!el) return; const ro = new ResizeObserver(() => setToolbarW(el.offsetWidth)); ro.observe(el); setToolbarW(el.offsetWidth); return () => ro.disconnect(); }, [isMobile]);
@@ -838,6 +845,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const eng = engineRef.current; if (!eng) return;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((v) => !v); return; }
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       const hasSel = kb.current.hasSel, tiles = kb.current.tilesActive, editing = kb.current.editing;
@@ -858,13 +866,15 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         if (matchBind(e, kbd.viewIso)) { e.preventDefault(); eng.setCamMode('iso'); return; }
       }
       if (!editing && matchBind(e, kbd.savePose)) { e.preventDefault(); void saveProjectRef.current?.(); return; }
+      if (!editing && matchBind(e, kbd.undo)) { e.preventDefault(); eng.undo(); return; }
+      if (!editing && (matchBind(e, kbd.redo) || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); eng.redo(); return; }
       if (!hasSel && !tiles && !editing) return; // no build/edit context: leave the remaining keys alone
       // Deselect / cancel: clear a keyframe selection first, else drop a modal transform / placement.
       if (matchBind(e, kbd.deselect)) { if (eng.boneModalActive()) { e.preventDefault(); eng.cancelBoneModal(); return; } if (keySelRef.current.size) { e.preventDefault(); setKeySel(new Set()); return; } eng.modalCancel(); eng.cancelPropPlacement(); eng.clearSelection(); return; } // never clears the ACTIVE survivor, only the transform selection
       // Delete: selected keyframes, else the selected prop. Backspace stays an alias while Delete is the default bind.
       if (matchBind(e, kbd.delete) || (kbd.delete?.key === 'Delete' && e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey)) {
         if (keySelRef.current.size) { e.preventDefault(); const { bones, scene } = splitKeySel(keySelRef.current); if (bones.length) eng.deleteKeys(bones); if (scene.length) eng.deleteSceneKeys(scene); setKeySel(new Set()); setBoneTick((t) => t + 1); return; }
-        if (hasSel) { e.preventDefault(); const n = eng.selectedActorCount(); if (n && !window.confirm(`Delete ${n === 1 ? 'this survivor' : `${n} survivors`}? Their outfit, pose and animation edits go too. This can't be undone.`)) return; eng.deleteSelectedProp(); return; }
+        if (hasSel) { e.preventDefault(); const n = eng.selectedActorCount(); eng.deleteSelectedProp(); if (n) setNowPlaying(`Deleted ${n === 1 ? 'a survivor' : `${n} survivors`}. Ctrl+Z brings ${n === 1 ? 'it' : 'them'} back`); return; }
         return;
       }
       if (editing && matchBind(e, kbd.saveAs)) { e.preventDefault(); saveAsRef.current(); return; }
@@ -1157,23 +1167,34 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     void playAnimItem(clip);
   };
   const discardAndLoad = (clip: AnimClipItem) => { discardCurrentClip(); void playAnimItem(clip); };
-  const playSequence = async () => {
-    const eng = engineRef.current; if (!eng || !seqEntries.length) return;
+  /** Blend a survivor's sequence into one clip and play it on that survivor. */
+  const buildSequence = async (actorId: string) => {
+    const eng = engineRef.current; if (!eng) return;
+    const entries = eng.actorSequence(actorId);
+    if (!entries.length) return;
     const items: SeqItem[] = [];
-    for (const e of seqEntries) {
+    for (const e of entries) {
       const base = clips.find((c) => c.rel === e.rel) ?? clips.find((c) => c.id === e.id);
       if (!base) { setNowPlaying(`${e.name}: not in the loaded animations (is its mod active?)`); return; }
       const data = e.savedName ? pose.posePresets[e.savedName] : null;
-      if (e.savedName && !data) { setNowPlaying(`${e.name}: that saved animation no longer exists`); return; }
+      if (e.savedName && !data) { setNowPlaying(`${e.name}: that saved pose no longer exists`); return; }
       items.push({ clip: base, edit: data, label: e.name, loops: e.loops, blend: e.blend });
     }
-    setSeqBuilding(true);
+    setSeqBuilding(actorId);
     try {
-      await eng.playSequence(items);
-      setSeqBuilt(sigOf(seqEntries)); setPlaying(true); setCurrentClipId(null);
-      setEditState({ active: false, clip: 'Sequence', editable: false, bones: [] });
-    } catch (err) { setNowPlaying(String((err as Error)?.message ?? err)); } finally { setSeqBuilding(false); }
+      await eng.playSequence(items, actorId, sigOf(entries));
+      if (actorId === eng.activeActorId()) { setCurrentClipId(null); setEditState({ active: false, clip: 'Sequence', editable: false, bones: [] }); }
+      setPlaying(true); setBoneTick((t) => t + 1);
+    } catch (err) { setNowPlaying(String((err as Error)?.message ?? err)); } finally { setSeqBuilding(null); }
   };
+  const buildSequenceRef = useRef(buildSequence); buildSequenceRef.current = buildSequence;
+  useEffect(() => {
+    const eng = engineRef.current; if (!eng || !index) return;
+    let old: SeqEntry[] = [];
+    try { old = JSON.parse(localStorage.getItem(SEQ_STORE) || '[]'); } catch { /* unreadable: nothing to move */ }
+    if (Array.isArray(old) && old.length && !eng.actorSequence(eng.activeActorId()).length) eng.applyActorPlacement(eng.activeActorId(), { sequence: old });
+    try { localStorage.removeItem(SEQ_STORE); } catch { /* storage off */ }
+  }, [index]);
   const saveAndLoad = (name: string, clip: AnimClipItem) => { pose.savePose(name); discardCurrentClip(); void playAnimItem(clip); };
   /** A new animation is the normal editing flow on a held pose: Idle's first frame, or the frame on screen. */
   const newAnimation = async (from: 'idle' | 'frame', frames: number, name: string) => {
@@ -1673,6 +1694,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     }
     const pr = doc.pair, ph = pr && idMap.get(pr.holder), pd = pr && idMap.get(pr.held);
     eng.restorePair(pr && ph && pd ? { ...pr, holder: ph, held: pd } : null);
+    for (let i = 0; i < doc.characters.length; i++) {
+      const live = liveIds[i];
+      if (live && doc.characters[i].sequence?.length) await buildSequenceRef.current(live);
+    }
     await loadTiles(doc.tiles);
     await loadProps(doc.props?.map((p) => (p.attach && p.attach.kind !== 'prop' && p.attach.actorId && idMap.get(p.attach.actorId) ? { ...p, attach: { ...p.attach, actorId: idMap.get(p.attach.actorId) } } : p)));
     const act = idMap.get(doc.activeId ?? '') ?? eng.listActors()[0]?.id;
@@ -1769,6 +1794,57 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     return true;
   };
   saveProjectRef.current = saveProject;
+  const dropSeq = useRef(0);
+  const openDropped = async (files: File[]) => {
+    const anims = files.filter((f) => /\.(x|fbx|glb)$/i.test(f.name));
+    if (anims.length) {
+      const n = ++dropSeq.current, modName = 'Dropped files';
+      const items = await Promise.all(anims.map(async (f) => ({ path: `media/anims_X/dropped${n}/${f.name}`, bytes: new Uint8Array(await f.arrayBuffer()) })));
+      (ctx.resolver as { sources: AssetSource[] }).sources.unshift(createMemorySource(items, { id: DROPPED + n, modName }));
+      const added: Clip[] = anims.map((f, i) => ({ id: `${DROPPED}${n}:${f.name}`, name: f.name.replace(/\.[^.]+$/, ''), actor: 'Dropped', format: f.name.split('.').pop()!.toLowerCase(), isMod: true, rel: items[i].path.toLowerCase(), modName }));
+      setDroppedClips((p) => [...added, ...p]);
+      setTab('animate'); setAnimScope('all'); setDrawerOpen(true);
+      tryLoadClip({ ...added[0], key: added[0].id, label: added[0].name } as AnimClipItem);
+      if (added.length > 1) setNowPlaying(`Added ${added.length} animations under Dropped`);
+      return;
+    }
+    const f = files[0]; if (!f) return;
+    const text = await f.text();
+    if (text.includes('PZSS1;')) { setGroupText(text); setGroupOpen(true); return; }
+    let raw: unknown;
+    try { raw = JSON.parse(text); } catch { setNowPlaying(`${f.name}: drop an .x, .fbx or .glb animation, a project or a crowd file`); return; }
+    if ((raw as { kind?: string })?.kind === PROJECT_KIND) {
+      try {
+        const data = parseProjectFile(raw);
+        const taken = (await projectLibrary.list().catch(() => [] as ProjectRecord[])).map((r) => r.name);
+        const now = Date.now(), name = uniqueName(data.name || f.name.replace(/\..*$/, ''), taken);
+        if (projectDirty) await saveProject(currentProject ? undefined : `Before ${name}`);
+        const rec: ProjectRecord = { id: newProjectId(), name, createdAt: now, savedAt: data.savedAt || now, stats: projectStats(data), data: { ...data, name } };
+        await projectLibrary.put(rec);
+        await openProjectFile(rec.data, rec);
+      } catch (e) { setNowPlaying('could not open the project: ' + (e instanceof Error ? e.message : String(e))); }
+      return;
+    }
+    if (Array.isArray((raw as { clips?: unknown })?.clips)) { await animProject.loadFile(f); setTab('animate'); return; }
+    setNowPlaying(`${f.name}: not a Survivor Studio project or animation project`);
+  };
+  const paletteItems = (): PaletteItem[] => {
+    const eng = engineRef.current;
+    const wornNow = new Set((eng?.clothingState() ?? []).map((c: { name: string }) => c.name));
+    const out: PaletteItem[] = [];
+    for (const p of savedPoseClips) out.push({ key: p.id, kind: 'saved', label: p.name, sub: p.savedPose?.base.name, search: `${p.name} ${p.savedPose?.base.name ?? ''}`, on: p.id === currentClipId });
+    for (const c of clipItems) out.push({ key: c.id, kind: 'anim', label: c.name, sub: c.modName || c.facet, search: `${c.name} ${c.modName || ''} ${c.facet}`, on: c.id === currentClipId });
+    for (const c of clothing) out.push({ key: c.name, kind: 'clothing', label: c.label, sub: c.modName || (c.label !== c.name ? c.name : c.facet), search: `${c.search} ${c.facet}`, on: wornNow.has(c.name) });
+    for (const h of held) out.push({ key: h.name, kind: 'held', label: h.label, sub: h.modName || (h.label !== h.name ? h.name : h.group), search: h.search, on: !!eng?.isHeld(h.name) });
+    return out;
+  };
+  const pickPalette = (it: PaletteItem) => {
+    if (it.kind === 'clothing') { const c = clothing.find((x) => x.name === it.key); if (c) { setTab('clothing'); toggleCloth(c); } return; }
+    if (it.kind === 'held') { const h = held.find((x) => x.name === it.key); if (h) { setTab('held'); toggleHeld(h); } return; }
+    const a = crowdPoseItems.find((x) => x.id === it.key);
+    if (a) { setTab('animate'); tryLoadClip(a); }
+  };
+  const dragHasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
   const newProject = () => openProjectFile({
     kind: PROJECT_KIND, version: 1, name: '', savedAt: 0, savedAnimations: {},
     scene: {
@@ -2425,7 +2501,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           badge={(it) => <ClipStatusMark engine={engineRef.current} name={it.name} boneTick={boneTick} bump={() => setBoneTick((t) => t + 1)} />}
           onWorklist={() => setWorklistOpen(true)}
           onExport={(rows) => setExportRows(rows)}
-          onDeleteSaved={(n) => pose.deletePose(n)} />
+          onDeleteSaved={(n) => pose.deletePose(n)} onRenameSaved={pose.renamePose} />
         </div>
       </div>
       {activeAnimal && (tab === 'clothing' || tab === 'held') && (
@@ -2624,7 +2700,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   return (
     <div ref={containerRef} style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 8 : 0, height: isMobile ? (mobileViewH || '80vh') : proMode ? '100vh' : 'calc(100vh - 128px)', minHeight: isMobile ? 0 : 460 }}>
       {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={applyImport} />}
-      {groupOpen && <GroupPhotoModal poses={pose.posePresets} clips={clips} poseItems={crowdPoseItems} renderPoseThumb={renderClipThumb} onAdd={extendGroupPhoto} sceneNames={actors.filter((a) => !a.animal).map((a) => a.name)} onClose={() => setGroupOpen(false)} onBuild={buildGroupPhoto} onFrame={(o) => engineRef.current?.frameCrowd(o)} cam={camCtl} picking={focusPicking} people={actors.filter((a) => !a.animal).length} onArrange={arrangeCrowd} onRepose={reposeCrowd} />}
+      {searchOpen && <CommandPalette items={paletteItems} onPick={pickPalette} onClose={() => setSearchOpen(false)} />}
+      {groupOpen && <GroupPhotoModal initialText={groupText} poses={pose.posePresets} clips={clips} poseItems={crowdPoseItems} renderPoseThumb={renderClipThumb} onAdd={extendGroupPhoto} sceneNames={actors.filter((a) => !a.animal).map((a) => a.name)} onClose={() => { setGroupOpen(false); setGroupText(undefined); }} onBuild={buildGroupPhoto} onFrame={(o) => engineRef.current?.frameCrowd(o)} cam={camCtl} picking={focusPicking} people={actors.filter((a) => !a.animal).length} onArrange={arrangeCrowd} onRepose={reposeCrowd} />}
       {resetConfirm && idleClip && (
         <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setResetConfirm(null)}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: 430, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 18 }}>
@@ -2710,7 +2787,19 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           </div>
         );
       })()}
-      <div ref={viewportRef} style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', background: 'var(--well)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
+      <div ref={viewportRef}
+        onDragOver={(e) => { if (!dragHasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!dropHover) setDropHover(true); }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropHover(false); }}
+        onDrop={(e) => { if (!dragHasFiles(e)) return; e.preventDefault(); setDropHover(false); void openDropped(Array.from(e.dataTransfer.files)); }}
+        style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', background: 'var(--well)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
+        {dropHover && (
+          <div style={{ position: 'absolute', inset: 8, zIndex: 80, pointerEvents: 'none', border: '2px dashed var(--accent)', borderRadius: 10, background: 'var(--accent-soft)', display: 'grid', placeItems: 'center' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, color: 'var(--accent-text)', fontSize: 13, fontWeight: 600 }}>
+              <IcoFolderDown size={26} />Drop to open
+              <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--muted)' }}>Animation, project or crowd file</span>
+            </div>
+          </div>
+        )}
         {/* studio layer: background sits behind the (transparent) WebGL canvas. With a framing
             aspect it's clipped to the viewfinder rect (outside stays the neutral letterbox); in
             "Fit" mode there's no viewfinder, so it fills the whole view. */}
@@ -2841,6 +2930,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             boneTick={boneTick} presetNames={Object.keys(presets)}
             onAdd={(kind, name) => { void addSurvivor(kind, name); }} bump={() => setBoneTick((t) => t + 1)} onClose={() => setModelOpen(false)}
             onExportPair={() => setPairExportOpen(true)}
+            onOpenTimeline={() => setTimelineOpen(true)}
             animals={{
               list: animals,
               thumb: (def) => animalThumb(def, defaultCoat(def), null),
@@ -3083,6 +3173,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             return (
               <Dopesheet
                 engine={eng}
+                seq={{ catalog: crowdPoseItems, currentId: currentClipId, building: seqBuilding, build: (id) => { void buildSequence(id); } }}
                 physics={physicsOn ? physics : null}
                 events={gwJob && gwCurrent && gwMarkers.length ? {
                   label: 'Events',
@@ -3108,16 +3199,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               />
             );
           })()}
-          {seqOpen && !editState.active && !timelineOpen && engineRef.current && (
-            <SequencePanel engine={engineRef.current} entries={seqEntries} setEntries={setSeqEntries} catalog={crowdPoseItems} currentId={currentClipId}
-              builtSig={seqBuilt} building={seqBuilding} onPlay={() => { void playSequence(); }} onClose={() => setSeqOpen(false)} isMobile={isMobile} />
-          )}
           {!editState.active && !timelineOpen && ( // the dopesheet toolbar carries the transport while it is open; this standalone bar is for plain playback
           <div style={{ display: 'flex', gap: isMobile ? 4 : 6, alignItems: 'center', padding: isMobile ? '4px 6px' : '4px 8px' }}>
           <Tool onClick={togglePlay} title={playing ? 'Pause' : 'Play'}>{playing ? <IcoPause size={16} /> : <IcoPlay size={16} />}</Tool>
           <Tool onClick={() => { engineRef.current?.replay(); setPlaying(true); }} title="Replay from start"><IcoRestart size={15} /></Tool>
-          <Tool active={seqOpen} onClick={() => setSeqOpen((v) => !v)} title="Play clips in a row"><IcoSequence size={16} /></Tool>
-          <Tool active={timelineOpen} onClick={() => { setTimelineOpen((v) => !v); setSeqOpen(false); }} title="Scene timeline"><IcoTimeline size={16} /></Tool>
+          <Tool active={timelineOpen} onClick={() => setTimelineOpen((v) => !v)} title="Timeline: every survivor's clips, sequences, camera and moves"><IcoTimeline size={16} /></Tool>
           {editState.active && !isMobile
             ? <span style={{ flex: 1 }} /> // in edit mode the dopesheet strip above is the scrubber
             : <input ref={scrubRef} type="range" min={0} max={1000} defaultValue={0}
@@ -4252,8 +4338,8 @@ const GROUP_PREFS_KEY = 'pz-group-photo';
 const GROUP_PREFS_BASE: GroupPhotoPrefs = { max: 100, seed: 'plz', scatter: 0, layout: { ...DEFAULT_LAYOUT }, downDeg: 18, fill: 0.92, aspect: 3, keepFramed: true, picked: {}, clipIds: [] };
 
 // Side panel (no backdrop, so the crowd stays in view): build a crowd from a crowd file, then re-arrange it live.
-function GroupPhotoModal({ poses, clips, poseItems, renderPoseThumb, onClose, onBuild, onAdd, sceneNames, onFrame, cam, picking, people, onArrange, onRepose }: {
-  poses: Record<string, PoseData>; clips: Clip[]; poseItems: AnimClipItem[]; renderPoseThumb: (it: AnimClipItem) => ReactNode; onClose: () => void; onBuild: (o: GroupPhotoOptions) => Promise<string>; onAdd: (o: GroupPhotoOptions & { reframe: boolean }) => Promise<string>; sceneNames: string[]; onFrame: (o: CrowdFrame) => void;
+function GroupPhotoModal({ initialText, poses, clips, poseItems, renderPoseThumb, onClose, onBuild, onAdd, sceneNames, onFrame, cam, picking, people, onArrange, onRepose }: {
+  initialText?: string; poses: Record<string, PoseData>; clips: Clip[]; poseItems: AnimClipItem[]; renderPoseThumb: (it: AnimClipItem) => ReactNode; onClose: () => void; onBuild: (o: GroupPhotoOptions) => Promise<string>; onAdd: (o: GroupPhotoOptions & { reframe: boolean }) => Promise<string>; sceneNames: string[]; onFrame: (o: CrowdFrame) => void;
   cam: CameraCtl; picking: boolean;
   people: number; onArrange: (o: ArrangeOptions) => void; onRepose: (o: { seed: string; poses: PoseChoice[]; roll: number }) => Promise<string>;
 }) {
@@ -4264,7 +4350,8 @@ function GroupPhotoModal({ poses, clips, poseItems, renderPoseThumb, onClose, on
     return GROUP_PREFS_BASE;
   });
   useEffect(() => { try { localStorage.setItem(GROUP_PREFS_KEY, JSON.stringify(prefs)); } catch { /* per-viewer convenience only */ } }, [prefs]);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText ?? '');
+  useEffect(() => { if (initialText) setText(initialText); }, [initialText]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const parsed = useMemo(() => parseCrowdFile(text), [text]);

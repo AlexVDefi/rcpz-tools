@@ -3,6 +3,8 @@ import type { CharacterEngine, LaneKind, SceneKeyRef, PhysicsSummary } from './r
 import { KIND_TONE } from './render/physics-overlay';
 import type { Interp } from './anim-edit/fcurve';
 import { GraphEditor } from './GraphEditor';
+import { ClipBar, ClipMenu } from './TimelineClip';
+import type { SeqCatalogItem } from './sequence';
 import { getSettings, matchBind } from './settings';
 import { ToolGroup } from './ui/Panel';
 import { IcoCamera, IcoChevron, IcoCopy, IcoFilter, IcoHere, IcoKey, IcoLoop, IcoMinus, IcoMove, IcoPaste, IcoPause, IcoPin, IcoPlay, IcoPlus, IcoRecord, IcoReset, IcoRestart, IcoSearch, IcoSliders, IcoSnow, IcoTrash, IcoUser, IcoX, Svg } from './ui/icons';
@@ -102,7 +104,10 @@ export type EventLane = {
   onRemove: (index: number) => void;
 };
 
+export type TimelineSeq = { catalog: SeqCatalogItem[]; currentId: string | null; build: (actorId: string) => void; building: string | null };
+
 type DopesheetProps = {
+  seq?: TimelineSeq | null;
   engine: CharacterEngine;
   boneTick: number;                                             // parent bumps this to force a re-read of engine values
   bump: () => void;                                             // request a parent re-render after mutating the engine
@@ -122,7 +127,8 @@ type DopesheetProps = {
 };
 const PHYS_LABEL = { air: 'airborne', weak: 'weak support', strong: 'support' } as const;
 
-export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbingRef, playheadRef, trackGeomRef, onToast, playing, onTogglePlay, onReplay, loop, onToggleLoop, speed, onSpeed, isMobile, onClose, events = null, physics = null }: DopesheetProps) {
+export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbingRef, playheadRef, trackGeomRef, onToast, playing, onTogglePlay, onReplay, loop, onToggleLoop, speed, onSpeed, isMobile, onClose, events = null, physics = null, seq = null }: DopesheetProps) {
+  const [clipMenu, setClipMenu] = useState<{ id: string; left: number; bottom: number } | null>(null);
   const [evOpen, setEvOpen] = useState(true);
   const [evSel, setEvSel] = useState<number | null>(null);
   const [evDrag, setEvDrag] = useState<{ i: number; tp: number; moved: boolean } | null>(null);
@@ -151,7 +157,8 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const [viewW, setViewW] = useState(0);            // scroll-viewport width, so the timeline can fill the panel and grey the area past the animation end
   const scrollRef = useRef<HTMLDivElement>(null);   // horizontal scroll viewport
   const rulerRef = useRef<HTMLDivElement>(null);    // track area, for mapping cursor x to a tick
-  const fittedRef = useRef(false);                  // fit-to-panel done once the viewport width is known
+  const fittedRef = useRef(false);
+  const autoFitRef = useRef(true);                  // keep the whole scene in view as it grows, until the user zooms by hand                  // fit-to-panel done once the viewport width is known
   const thumbRef = useRef<HTMLDivElement>(null);    // custom slim scrollbar thumb
   const thumbDragRef = useRef<{ startX: number; startLeft: number } | null>(null);
   const panRef = useRef<{ startX: number; startLeft: number; startY: number; startTop: number } | null>(null); // middle-mouse drag pan (X + Y)
@@ -226,6 +233,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
       const frac = innerW > 0 ? (el.scrollLeft + cursorX) / innerW : 0;
       const nz = Math.max(0.02, Math.min(40, +(z * (e.deltaY < 0 ? 1.25 : 1 / 1.25)).toFixed(3)));
       pendingScrollRef.current = frac * (bw * nz) - cursorX; // keep the frame under the cursor fixed
+      autoFitRef.current = false;
       setZoom(nz);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -252,7 +260,12 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const dfToTick = (df: number) => cs ? df * (cs.hi - cs.lo) / Math.max(1e-6, cs.len) : df;
   const xOfTick = (t: number) => xOfF(tickToF(t));
   const clampZoom = (z: number) => Math.max(0.02, Math.min(40, +z.toFixed(3)));
-  const doFit = () => { const cw = scrollRef.current?.clientWidth; if (cw) { pendingScrollRef.current = 0; setZoom(Math.max(0.02, (cw - 2) / baseWidth)); requestAnimationFrame(updateThumb); } };
+  useLayoutEffect(() => { // the scene grew or shrank (a clip moved, a sequence was built): keep it all in view
+    if (!fittedRef.current || !autoFitRef.current) return;
+    const cw = scrollRef.current?.clientWidth; if (!cw) return;
+    pendingScrollRef.current = 0; setZoom(Math.max(0.02, (cw - 2) / baseWidth));
+  }, [SF]); // eslint-disable-line react-hooks/exhaustive-deps
+  const doFit = () => { autoFitRef.current = true; const cw = scrollRef.current?.clientWidth; if (cw) { pendingScrollRef.current = 0; setZoom(Math.max(0.02, (cw - 2) / baseWidth)); requestAnimationFrame(updateThumb); } };
   const kid = keyId, parseSel = parseKeySel;
   const selSet = selOnly ? new Set(eng.selectedBoneNames()) : null; // per-bone rows: only the bone(s) actually selected
   type Lane = (typeof tl.tracks)[number] & { freeze?: (typeof tl.boneFreeze)[number] };
@@ -277,11 +290,14 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const gridStep = Math.max(1, Math.ceil(6 / Math.max(0.01, pxPerFrame)));           // keep >= ~6px between drawn lines
   const labelStep = gridStep * Math.max(1, Math.round(48 / (pxPerFrame * gridStep))); // a frame number roughly every 48px
   const HEAD = 19, LANE = 15, SUM = 15, SECH = 16;  // ruler header, lane, summary and section-header heights (px)
-  const sceneRows = sections.scene ? 0 : sceneLanes.length + (partner ? 1 : 0);
-  const sceneBlockH = SECH + sceneRows * LANE;      // the SCENE section, pinned above the scrolling bone lanes
+  const CLIPH = 18;                                  // a survivor lane's clip row, under its position keys
+  const laneH = (L: (typeof sceneLanes)[number]) => (L.kind === 'actor' ? LANE + CLIPH : LANE);
+  const sceneTops = sceneLanes.reduce<number[]>((acc, _L, i) => { acc.push(i ? acc[i - 1] + laneH(sceneLanes[i - 1]) : 0); return acc; }, []);
+  const sceneLanesH = sceneLanes.reduce((sum, L) => sum + laneH(L), 0);
+  const sceneBlockH = SECH + (sections.scene ? 0 : sceneLanesH + (partner ? LANE : 0)); // the SCENE section, pinned above the scrolling bone lanes
   const EVL = 20, evBlockH = events ? SECH + (evOpen ? EVL : 0) : 0;
   const bonesTop = sceneBlockH + evBlockH + SECH;
-  const sceneLaneTop = (i: number) => HEAD + SECH + i * LANE;
+  const sceneLaneTop = (i: number) => HEAD + SECH + (sceneTops[i] ?? 0);
   const laneTop = (ti: number) => HEAD + bonesTop + SUM + ti * LANE; // y of bone lane `ti` inside the ruler
   const summaryTicks = [...new Set(tl.tracks.flatMap((t) => t.keys))].sort((a, b) => a - b);
   const gutterW = isMobile ? 0 : 66;
@@ -386,7 +402,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   );
   const eventCtl = events && <SheetTool m={m} on={evMenu} title="Add an event at the playhead" onClick={(e) => toggleEvMenu(e.currentTarget)}><IcoFlag /></SheetTool>;
   const zoomCtl = (
-    <Stepper icon={<IcoSearch size={13} />} title="Zoom (or scroll)" minus="Zoom out" plus="Zoom in" onMinus={() => setZoom((z) => clampZoom(z / 1.15))} onPlus={() => setZoom((z) => clampZoom(z * 1.15))}>
+    <Stepper icon={<IcoSearch size={13} />} title="Zoom (or scroll)" minus="Zoom out" plus="Zoom in" onMinus={() => { autoFitRef.current = false; setZoom((z) => clampZoom(z / 1.15)); }} onPlus={() => { autoFitRef.current = false; setZoom((z) => clampZoom(z * 1.15)); }}>
       <span className="ds-val" style={{ width: m ? 46 : 40, cursor: 'default' }}>{zoom < 1 ? zoom.toFixed(2) : zoom.toFixed(1)}x</span>
     </Stepper>
   );
@@ -527,6 +543,10 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           <SheetTool m={m} title="Clear selection" onClick={() => setFreezeSel(null)}><IcoX size={14} /></SheetTool>
         </div>
       )}
+      {clipMenu && (
+        <ClipMenu engine={eng} actorId={clipMenu.id} at={clipMenu} catalog={seq?.catalog ?? []} currentId={seq?.currentId ?? null}
+          building={seq?.building === clipMenu.id} onBuild={(id) => seq?.build(id)} onClose={() => setClipMenu(null)} bump={bump} />
+      )}
       {events && evMenu && (
         <div onPointerDown={(e) => e.stopPropagation()} style={{ position: 'fixed', left: evAt.current.left, bottom: evAt.current.bottom, zIndex: 60, minWidth: 240, maxHeight: Math.max(160, Math.min(420, window.innerHeight - evAt.current.bottom - 16)), overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: 6, boxShadow: '0 8px 24px var(--scrim)' }}>
           <div style={{ display: 'flex', alignItems: 'center', padding: '2px 6px 6px' }}>
@@ -555,7 +575,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
             extra={objLanes > 1 && <span role="button" aria-pressed={solo} onClick={(e) => { e.stopPropagation(); toggleSolo(); }} title={solo ? `Show all ${objLanes}` : 'Show selected survivor only'} style={{ marginLeft: 6, padding: '1px 5px', borderRadius: 999, fontSize: 10, border: `1px solid ${solo ? 'transparent' : 'var(--line)'}`, color: solo ? 'var(--accent-text)' : 'var(--muted)', background: solo ? 'var(--accent-soft)' : 'transparent' }}>{solo ? `1/${objLanes}` : 'All'}</span>} />
           {!sections.scene && sceneLanes.map((L) => (
             <div key={L.kind + L.id} title={`${L.label}${L.follow ? ' (follows another)' : ''}`}
-              style={{ height: LANE, fontSize: 11, color: 'var(--muted)', opacity: L.hidden ? 0.45 : 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{L.label}</div>
+              style={{ height: laneH(L), fontSize: 11, color: 'var(--muted)', opacity: L.hidden ? 0.45 : 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{L.label}</div>
           ))}
           {!sections.scene && partner && (
             <div role="button" onClick={() => { eng.setActiveActorId(partner.id); bump(); }} title={`Pose ${partner.label}`}
@@ -657,7 +677,15 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               return (<>
               <div style={{ height: SECH }} />
               {!sections.scene && sceneLanes.map((L, li) => (
-                <div key={L.kind + L.id} style={{ height: LANE, position: 'relative', background: li % 2 ? 'rgba(255,255,255,.018)' : 'transparent' }}>
+                <div key={L.kind + L.id} style={{ height: laneH(L), position: 'relative', background: li % 2 ? 'rgba(255,255,255,.018)' : 'transparent' }}>
+                  {L.kind === 'actor' && L.clip && (
+                    <ClipBar engine={eng} actorId={L.id} clip={L.clip} fps={st.fps} xOfF={xOfF} pxPerFrame={pxPerFrame} lastX={lastX}
+                      top={LANE} height={CLIPH - 3} active={L.id === activeLane} bump={bump}
+                      onOpen={(el) => { const r = el.getBoundingClientRect(); setClipMenu({ id: L.id, left: r.left, bottom: Math.max(8, window.innerHeight - r.top + 6) }); }} />
+                  )}
+                  {L.kind === 'actor' && !L.clip && (
+                    <div style={{ position: 'absolute', left: PAD, top: LANE, height: CLIPH - 3, display: 'flex', alignItems: 'center', fontSize: 10, color: 'var(--muted)', pointerEvents: 'none' }}>No clip</div>
+                  )}
                   {L.keys.map((k) => {
                     const id = sceneKeyId(L.kind, L.id, k.frame), selected = keySel.has(id);
                     const primary = !!keyDrag && keyDrag.bone === `${L.kind}:${L.id}` && keyDrag.from === k.frame;

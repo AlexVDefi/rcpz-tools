@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Panel, Section, Switch, Tool, useMobileUI } from './ui/Panel';
-import { IcoChevron, IcoCopy, IcoEye, IcoEyeOff, IcoLock, IcoPlus, IcoTrash, IcoX, Svg } from './ui/icons';
+import { IcoChevron, IcoCopy, IcoEye, IcoEyeOff, IcoLock, IcoPlus, IcoTimeline, IcoTrash, IcoX, Svg } from './ui/icons';
 import type { CharacterEngine, ActorInfo } from './render/character-engine';
 import { AnimalPicker, coatLabel, type AnimalDef, type AnimalTex, type AnimalClip } from './AnimalPanel';
 import { PairSection } from './pair/PairSection';
@@ -29,6 +29,7 @@ export type ModelPanelProps = {
   onClose: () => void;
   onExportPair: () => void;
   onGroupPhoto?: () => void;
+  onOpenTimeline?: () => void;
 };
 
 const secLabel: CSSProperties = { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 4 };
@@ -41,7 +42,7 @@ const AXIS = ['X', 'Y', 'Z'];
 const MAX_ACTORS = 8;
 const IcoFacing = () => <Svg size={12}><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></Svg>;
 
-export function ModelPanel({ engine, actors, activeId, selActors, selProps, boneTick, presetNames, onAdd, animals, bump, onClose, onExportPair, onGroupPhoto }: ModelPanelProps) {
+export function ModelPanel({ engine, actors, activeId, selActors, selProps, boneTick, presetNames, onAdd, animals, bump, onClose, onExportPair, onGroupPhoto, onOpenTimeline }: ModelPanelProps) {
   void boneTick;
   const [addOpen, setAddOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -79,8 +80,8 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
       <Tool active={a.locked} onClick={() => { eng?.setActorLocked(a.id, !a.locked); bump(); }} title={a.locked ? 'Locked in place' : 'Lock in place'}><IcoLock /></Tool>
       <Tool onClick={() => { eng?.clearSelection(); bump(); }} title="Deselect (stays active)"><IcoX size={15} /></Tool>
       <span style={{ flex: 1 }} />
-      <Tool danger onClick={() => { const act = eng?.actorById(a.id); if (act && window.confirm(`Delete ${a.name}? Their outfit, pose and animation edits go too. This can't be undone.`)) { eng?.removeActor(act); bump(); } }} disabled={!canDelete}
-        title={!canDelete ? 'Need at least one survivor' : 'Delete (Del)'}><IcoTrash /></Tool>
+      <Tool danger onClick={() => { const act = eng?.actorById(a.id); if (act) { eng?.removeActor(act); bump(); } }} disabled={!canDelete}
+        title={!canDelete ? 'Need at least one survivor' : 'Delete (Del, Ctrl+Z to undo)'}><IcoTrash /></Tool>
     </div>
   );
   return (
@@ -179,16 +180,10 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
         <Section id="model-anim" label="Animation">
           {(<>
             <div style={{ fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title="Pick clips on the Animate tab">{a.clip.name ?? 'No clip'}</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
-              <span style={{ ...rowLabel, width: 34 }}>Start</span>
-              <input type="number" step={0.1} value={Number(a.clip.start.toFixed(2))} onChange={(e) => { eng?.setActorClipTiming(a.id, Number(e.target.value), a.clip.speed, a.clip.loop); bump(); }} style={fieldStyle} />
-              <span style={unit}>s</span>
-              <span style={{ ...rowLabel, marginLeft: 'auto' }}>Speed</span>
-              <input type="number" step={0.05} min={0.05} value={Number(a.clip.speed.toFixed(2))} onChange={(e) => { eng?.setActorClipTiming(a.id, a.clip.start, Number(e.target.value), a.clip.loop); bump(); }} style={fieldStyle} />
-            </div>
-            <div style={{ marginTop: 8 }}>
-              <Switch on={a.clip.loop} onChange={(v) => { eng?.setActorClipTiming(a.id, a.clip.start, a.clip.speed, v); bump(); }} label="Loop" title="Loop this clip" />
-            </div>
+            {onOpenTimeline && (
+              <button type="button" className="secondary" onClick={onOpenTimeline} title="Start, speed, loop and sequences live on the timeline"
+                style={{ marginTop: 8, height: 28, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoTimeline size={14} />Timing</button>
+            )}
             {held && <div style={{ fontSize: 11, color: 'var(--warn)', marginTop: 6 }}>Timed by {pair?.holderName}</div>}
           </>)}
         </Section>

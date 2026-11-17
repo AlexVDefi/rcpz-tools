@@ -110,7 +110,7 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
     inp.click();
   }, [loadFile]);
 
-  return { savedAt, restorable, restore, dismissRestore, forget, saveFile, saveToFolder, pickFile };
+  return { savedAt, restorable, restore, dismissRestore, forget, saveFile, saveToFolder, pickFile, loadFile };
 }
 
 /** "just now" / "4 min ago" / "2 h ago" - a relative stamp the autosave line can show without a timer. */

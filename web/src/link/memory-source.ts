@@ -18,7 +18,7 @@ export function createMemorySource(files: LinkFile[], opts: { id: string; modNam
   }
   const read = (rel: string) => {
     const b = byPath.get(norm(rel));
-    if (!b) throw new Error(`not in the Gunworks session: ${rel}`);
+    if (!b) throw new Error(`not in ${opts.modName}: ${rel}`);
     return b;
   };
   return {

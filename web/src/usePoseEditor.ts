@@ -70,6 +70,17 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     setPosePresets((p) => { const n = { ...p }; delete n[name]; return n; });
     if (savedName === name) resetSession();
   };
+  const renamePose = (from: string, to: string): boolean => {
+    const n = to.trim();
+    if (!n || n === from) return false;
+    if (posePresets[n]) { toast(`"${n}" is taken`); return false; }
+    if (!posePresets[from]) return false;
+    setPosePresets((p) => { const out: Record<string, PoseData> = {}; for (const [k, v] of Object.entries(p)) out[k === from ? n : k] = v; return out; });
+    for (const [k, v] of sessionsRef.current) if (v.savedName === from) sessionsRef.current.set(k, { ...v, savedName: n });
+    if (savedName === from) setSavedName(n);
+    engineRef.current?.renameSavedPoseRefs(from, n);
+    return true;
+  };
   /** Add a project's saved poses to the browser-wide library; nothing already in it is replaced or removed. */
   const mergeLibrary = (incoming: Record<string, PoseData>) => {
     setPosePresets((p) => {
@@ -112,7 +123,7 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     catch (e) { toast('save failed: ' + (e instanceof Error ? e.message : String(e))); }
   };
 
-  return { posePresets, poseName, setPoseName, collapsed, setCollapsed, dirty, markDirty, resetSession, savedName, saveOpen, setSaveOpen, saveName, setSaveName, saveAsMode, setSaveAsMode, commitSave, requestSaveAs, savePose, loadPose, deletePose, mergeLibrary, quickSave, requestSave, downloadEditedX, saveToFolder };
+  return { posePresets, poseName, setPoseName, collapsed, setCollapsed, dirty, markDirty, resetSession, savedName, saveOpen, setSaveOpen, saveName, setSaveName, saveAsMode, setSaveAsMode, commitSave, requestSaveAs, savePose, loadPose, deletePose, renamePose, mergeLibrary, quickSave, requestSave, downloadEditedX, saveToFolder };
 }
 
 export type PoseEditor = ReturnType<typeof usePoseEditor>;

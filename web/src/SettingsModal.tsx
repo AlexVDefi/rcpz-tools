@@ -21,9 +21,9 @@ const lbl = { fontSize: 13, color: 'var(--text)' } as const;
 const val = { fontSize: 11, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums', minWidth: 36, textAlign: 'right' } as const;
 const hidden = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 
-export function SettingsModal({ onClose }: { onClose: () => void }) {
+export function SettingsModal({ onClose, initialTab = 'camera' }: { onClose: () => void; initialTab?: 'camera' | 'keys' | 'nodes' }) {
   const [s, setS] = useState<Settings>(getSettings());
-  const [tab, setTab] = useState<'camera' | 'keys' | 'nodes'>('camera');
+  const [tab, setTab] = useState<'camera' | 'keys' | 'nodes'>(initialTab);
   const [capturing, setCapturing] = useState<string | null>(null);
   useEffect(() => {
     if (capturing) return;

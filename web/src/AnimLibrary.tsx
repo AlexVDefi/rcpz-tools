@@ -5,7 +5,7 @@ import { isEditableClipFormat } from './anim-edit/xwrite';
 import { STATUS_LABEL, worklistProgress, type WorklistStatus } from './anim-worklist';
 import type { PoseData } from './usePoseEditor';
 import { Segmented, Switch, Tool, ToolGroup } from './ui/Panel';
-import { IcoCheckAll, IcoCopy, IcoDownload, IcoList, IcoPaste, IcoReset, IcoTrash, IcoUndo, IcoX, Svg } from './ui/icons';
+import { IcoCheck, IcoCheckAll, IcoCopy, IcoDownload, IcoList, IcoPaste, IcoPencil, IcoReset, IcoTrash, IcoUndo, IcoX, Svg } from './ui/icons';
 
 export type LibScope = 'all' | 'edited' | 'saved' | 'worklist';
 export type LibClip = GridItem & { id: string; name: string; rel: string; format: string; savedPose?: { name: string; data: PoseData } };
@@ -27,6 +27,7 @@ type Props<T extends LibClip> = {
   onWorklist: () => void;
   onExport: (rows: T[]) => void;
   onDeleteSaved: (name: string) => void;
+  onRenameSaved: (from: string, to: string) => boolean;
 };
 
 const STATUS_TONE: Record<WorklistStatus, string> = { todo: 'var(--muted)', wip: 'var(--warn)', done: 'var(--ok)' };
@@ -38,7 +39,7 @@ const pill = { fontSize: 11, color: 'var(--ok)', border: '1px solid var(--line)'
 const bar = { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderTop: '1px solid var(--line)', flexWrap: 'wrap' } as const;
 
 /** Every animation in one place: browse, filter to what you edited, saved or planned, then act on a selection. */
-export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, setScope, currentClipId, boneTick, bump, toast, onPick, renderThumb, badge, modifiedOf, onWorklist, onExport, onDeleteSaved }: Props<T>) {
+export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, setScope, currentClipId, boneTick, bump, toast, onPick, renderThumb, badge, modifiedOf, onWorklist, onExport, onDeleteSaved, onRenameSaved }: Props<T>) {
   void boneTick;
   const work = engine?.worklist() ?? null;
   const progress = worklistProgress(work);
@@ -66,8 +67,10 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
   const [mode, setMode] = useState<'offset' | 'timeline'>('offset');
   const [keepTarget, setKeepTarget] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
   const lastIdx = useRef<number | null>(null);
   useEffect(() => { setSel(new Set()); lastIdx.current = null; }, [effective]);
+  useEffect(() => { setRenaming(null); }, [sel]);
 
   const selectable = (it: T) => !!it.savedPose || isEditableClipFormat(it.format);
   const picked = items.filter((i) => sel.has(i.id));
@@ -111,6 +114,11 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
     if (!names.length || !window.confirm(`Delete ${names.length === 1 ? `the saved pose "${names[0]}"` : plural(names.length, 'saved pose')}? This can't be undone.`)) return;
     for (const n of names) onDeleteSaved(n);
     setSel(new Set());
+  };
+  const commitRename = () => {
+    if (!renaming) return;
+    if (renaming.to.trim() === renaming.from || !renaming.to.trim()) { setRenaming(null); return; }
+    if (onRenameSaved(renaming.from, renaming.to)) { toast(`Renamed to "${renaming.to.trim()}"`); setSel(new Set()); }
   };
   const mark = (s: WorklistStatus) => {
     if (!engine) return;
@@ -205,7 +213,17 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
         </div>
       )}
 
-      {!!picked.length && (
+      {renaming && (
+        <div style={bar}>
+          <input autoFocus value={renaming.to} aria-label="New name" onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setRenaming({ ...renaming, to: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); else if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }}
+            style={{ flex: 1, minWidth: 0, height: 26, boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '0 8px', fontSize: 12 }} />
+          <Tool primary onClick={commitRename} title="Rename (Enter)"><IcoCheck size={14} /></Tool>
+          <Tool onClick={() => setRenaming(null)} title="Cancel (Esc)"><IcoX /></Tool>
+        </div>
+      )}
+      {!!picked.length && !renaming && (
         <div style={bar}>
           <span style={{ fontSize: 12, fontWeight: 600 }}>{picked.length} selected</span>
           <Tool onClick={() => setSel(new Set())} title="Clear selection"><IcoX /></Tool>
@@ -218,6 +236,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
             </ToolGroup>
           )}
           {!!clearable.length && <Tool onClick={clearEdits} title={`Clear edits on ${plural(clearable.length, 'animation')} (undoable)`}><IcoReset size={15} /></Tool>}
+          {savedPicked.length === 1 && picked.length === 1 && <Tool onClick={() => setRenaming({ from: savedPicked[0].savedPose!.name, to: savedPicked[0].savedPose!.name })} title="Rename"><IcoPencil size={15} /></Tool>}
           {!!savedPicked.length && <Tool danger onClick={deleteSaved} title={`Delete ${plural(savedPicked.length, 'saved pose')}`}><IcoTrash size={15} /></Tool>}
           <button type="button" className={`pz-tool${xfer ? '' : ' pz-primary'}`} disabled={!exportable.length} onClick={() => onExport(exportable)}
             title={exportable.length ? `Export ${plural(exportable.length, 'animation')} as .x` : 'Only edited animations and saved poses export'}>

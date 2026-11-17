@@ -28,9 +28,10 @@ import { cloudConfigured } from './cloud/config';
 import { listLanguages, loadItemNames, languageLabel, type DisplayNames } from './item-names';
 import { CHANGELOG } from './changelog';
 import { SettingsModal } from './SettingsModal';
+import { ShortcutHelp } from './ShortcutHelp';
 import type { ProjectInfo } from './ProjectsModal';
 import { IconBtn } from './ui/Panel';
-import { IcoAlert, IcoCheck, IcoChevron, IcoDownload, IcoExpand, IcoFolder, IcoFolderDown, IcoFolderOpen, IcoGear, IcoGlobe, IcoHelp, IcoHome, IcoLink, IcoPlus, IcoPuzzle, IcoRefresh, IcoShare, IcoTrash, IcoUser, IcoUsers, IcoX } from './ui/icons';
+import { IcoAlert, IcoCheck, IcoChevron, IcoDownload, IcoExpand, IcoFolder, IcoFolderDown, IcoFolderOpen, IcoGear, IcoGlobe, IcoHelp, IcoHome, IcoLink, IcoPlus, IcoPuzzle, IcoRefresh, IcoSearch, IcoShare, IcoTrash, IcoUser, IcoUsers, IcoX } from './ui/icons';
 import logoUrl from './assets/logo.png';
 import kofiUrl from './assets/kofi_symbol.svg';
 
@@ -111,7 +112,17 @@ export function App() {
   // Land on the Mods view right after returning from Steam sign-in.
   useEffect(() => { if (steam.justArrived) setView('mods'); }, [steam.justArrived]);
   const [authOpen, setAuthOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<false | 'camera' | 'keys'>(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  useEffect(() => {
+    if (view !== 'character') return;
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))) return;
+      e.preventDefault(); setKeysOpen(true);
+    };
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
+  }, [view]);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [projectInfo, setProjectInfo] = useState<ProjectInfo>({ name: null, dirty: false });
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -533,8 +544,9 @@ export function App() {
                 </>
               )}
               {view === 'character' && <ProjectsButton info={projectInfo} onClick={() => setProjectsOpen(true)} />}
-              {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen(true)}><IcoGear size={ico} /></NavBtn>}
-              <HelpButton extra={creditLinks} />
+              {view === 'character' && <NavBtn title="Search everything (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('pz-search'))}><IcoSearch size={ico} /></NavBtn>}
+              {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen('camera')}><IcoGear size={ico} /></NavBtn>}
+              <HelpButton extra={creditLinks} onShortcuts={view === 'character' ? () => setKeysOpen(true) : undefined} />
             </div>
           )}
         </div>
@@ -550,14 +562,15 @@ export function App() {
             {isAdmin && <NavBtn title="Admin: users and modders" onClick={() => setAdminOpen(true)}><IcoUsers size={ico} /></NavBtn>}
             {auth.configured && <AccountChip auth={auth} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />}
             {index != null && langs.length > 1 && <LanguageSelect langs={langs} value={itemLang} onChange={setItemLang} loading={langLoading} />}
-            {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen(true)}><IcoGear size={ico} /></NavBtn>}
+            {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen('camera')}><IcoGear size={ico} /></NavBtn>}
             {wide && <NavBtn title="Pro mode: hide the header" onClick={() => setProMode(true)}><IcoExpand size={ico} /></NavBtn>}
-            <HelpButton />
+            <HelpButton onShortcuts={view === 'character' ? () => setKeysOpen(true) : undefined} />
           </div>
         )}
       </header>}
 
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsModal initialTab={settingsOpen} onClose={() => setSettingsOpen(false)} />}
+      {keysOpen && <ShortcutHelp onClose={() => setKeysOpen(false)} onRebind={() => { setKeysOpen(false); setSettingsOpen('keys'); }} />}
       {authOpen && <AuthModal auth={auth} onClose={() => setAuthOpen(false)} />}
       {deleteOpen && auth.user && (
         <DeleteAccountModal auth={auth} uploads={uploads} onClose={() => setDeleteOpen(false)}
@@ -909,7 +922,7 @@ function ProjectsButton({ info, onClick }: { info: ProjectInfo; onClick: () => v
   );
 }
 
-function HelpButton({ extra }: { extra?: ReactNode }) {
+function HelpButton({ extra, onShortcuts }: { extra?: ReactNode; onShortcuts?: () => void }) {
   const [open, setOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -934,6 +947,10 @@ function HelpButton({ extra }: { extra?: ReactNode }) {
               style={{ ...SM_BTN, flex: 1, justifyContent: 'center', borderRadius: 6 }}>
               <HistoryIcon />Changelog
             </button>
+            {onShortcuts && (
+              <button className="secondary" onClick={() => { setOpen(false); onShortcuts(); }} title="Keyboard shortcuts (?)"
+                style={{ ...SM_BTN, flex: 1, justifyContent: 'center', borderRadius: 6 }}>Shortcuts</button>
+            )}
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer" title="rcpz-tools on GitHub" aria-label="rcpz-tools on GitHub"
               style={{ display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)', textDecoration: 'none' }}>
               <GithubIcon size={15} />

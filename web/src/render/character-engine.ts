@@ -89,6 +89,9 @@ export type SerGrip = { hand: string; f: [number, number, number, number]; tg?: 
 export type SeqEdit = { lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; baked?: Record<string, SerKey[]> };
 export type SeqItem = { clip: Clip; edit?: SeqEdit | null; label: string; loops: number; blend: number }; // blend: seconds this clip fades in over, from the last one's final pose
 export type SeqSegment = { label: string; start: number; dur: number; blend: number };
+/** One sequence entry as a survivor keeps it: which clip (or saved pose), how many times, and the fade into it. */
+export type SeqEntry = { key: string; rel: string; id: string; name: string; format: string; savedName?: string; loops: number; blend: number };
+export type LaneClip = { start: number; len: number; loop: boolean; speed: number; name: string; segments: SeqSegment[] | null; seqCount: number; seqBuilt: boolean };
 type ProjEntry = { clip: Clip; keys: Map<string, BoneKey[]>; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; boneFreeze?: Map<string, number>; editedAt: number; baked?: Map<string, BoneKey[]>; grips?: Map<string, GripTrack> }; // one clip's stored edits; baked: its IK limbs keyed every frame, read only by export
 // The cross-clip transfer clipboard. `nodes` is what the user picked (handles, with the bones each one
 // drives) so the UI can talk in "R hand" rather than three Bip01 names; `keys` carries the data.
@@ -181,6 +184,7 @@ export type ActorPlacement = {
   follow: { target: string; bone: string | null; offset: [number, number, number]; lag: number } | null;
   startOffset: number; clipSpeed: number; clipLoop: boolean;
   clip: { id: string; name: string; format: string; rel: string } | null;
+  sequence?: SeqEntry[];
   posKeys: { f: number; p: [number, number, number]; e?: 'linear' | 'smooth'; c?: SerCurve }[];
   anim: AnimProject;
 };
@@ -325,6 +329,8 @@ export class Actor {
   gameFramed = false; // the loaded clip plays as an .x, so it sits at the game's own root height
   xInfo: { text: string; setName: string | null; tps: number; span: [number, number]; frames: number[] } | null = null; // a converted clip's .x is ~1 MB: parse it once, not per frame
   seqLayout: SeqSegment[] | null = null; // set while a stitched sequence is the loaded clip
+  sequence: SeqEntry[] = [];               // the clips this survivor plays in a row, kept even while another clip plays
+  seqSig: string | null = null;            // the entries seqLayout was built from
 
   constructor(id: string, name: string, parent: THREE.Object3D) {
     this.id = id; this.name = name;
@@ -690,13 +696,13 @@ export class CharacterEngine {
    *  where the active survivor's clip sits on that ruler (so bone keys can be remapped onto it). */
   sceneTimeline(): {
     frames: number; fps: number; frame: number;
-    lanes: { kind: LaneKind; id: string; label: string; locked: boolean; hidden: boolean; follow: boolean; keys: { frame: number; interp: Interp }[] }[];
+    lanes: { kind: LaneKind; id: string; label: string; locked: boolean; hidden: boolean; follow: boolean; keys: { frame: number; interp: Interp }[]; clip?: LaneClip | null }[];
     clip: { start: number; len: number; loops: number; lo: number; hi: number } | null;
   } {
     const frames = this.sceneFrameCount();
     const lanes = [
       { kind: 'camera' as const, id: 'cam', label: 'Camera', locked: false, hidden: false, follow: false, keys: this.camKeys.map((k) => ({ frame: k.f, interp: k.interp ?? 'bezier' })) },
-      ...this.actors.map((a) => ({ kind: 'actor' as const, id: a.id, label: a.name, locked: a.locked, hidden: !a.visible, follow: !!a.follow, keys: a.posKeys.map((k) => ({ frame: k.f, interp: k.interp ?? 'bezier' })) })),
+      ...this.actors.map((a) => ({ kind: 'actor' as const, id: a.id, label: a.name, locked: a.locked, hidden: !a.visible, follow: !!a.follow, keys: a.posKeys.map((k) => ({ frame: k.f, interp: k.interp ?? 'bezier' })), clip: this.laneClip(a) })),
       ...this.props.filter((p) => p.posKeys?.length).map((p) => ({ kind: 'prop' as const, id: p.id, label: (p.obj.userData.propName as string) || 'prop', locked: false, hidden: false, follow: !!p.attach, keys: p.posKeys!.map((k) => ({ frame: k.f, interp: k.interp ?? 'bezier' })) })),
     ];
     const a = this.active;
@@ -707,6 +713,14 @@ export class CharacterEngine {
       if (len > 1e-6) clip = { start, len, loops: s.loop ? Math.max(1, Math.ceil((frames - start) / len)) : 1, lo, hi };
     }
     return { frames, fps: this.fps, frame: this.t * this.fps, lanes, clip };
+  }
+  /** Where a survivor's clip sits on the scene ruler, in scene frames, with its sequence segments when one is playing. */
+  private laneClip(a: Actor): LaneClip | null {
+    if (!a.rigs.clip && !a.sequence.length) return null;
+    const s = this.playSpan(a), sp = Math.max(1e-6, a.clipSpeed);
+    const len = a.rigs.clip ? s.len * this.fps : 0;
+    const segments = a.seqLayout ? a.seqLayout.map((g) => ({ label: g.label, start: (g.start / sp) * this.fps, dur: (g.dur / sp) * this.fps, blend: (g.blend / sp) * this.fps })) : null;
+    return { start: s.start * this.fps, len, loop: s.loop, speed: a.clipSpeed, name: a.seqLayout ? 'Sequence' : (a.currentClip?.name ?? a.editClipName ?? ''), segments, seqCount: a.sequence.length, seqBuilt: !!a.seqLayout };
   }
   private laneKeys(kind: LaneKind, id: string): PosKey[] | null {
     if (kind === 'camera') return this.camKeys;
@@ -1011,6 +1025,7 @@ export class CharacterEngine {
       follow: a.follow ? { target: a.follow.targetId, bone: a.follow.boneName, offset: [a.follow.offset.x, a.follow.offset.y, a.follow.offset.z], lag: a.follow.lagFrames } : null,
       startOffset: a.startOffset, clipSpeed: a.clipSpeed, clipLoop: a.clipLoop,
       clip: a.currentClip ? { ...a.currentClip } : null,
+      ...(a.sequence.length ? { sequence: a.sequence.map((e) => ({ ...e })) } : {}),
       posKeys: a.posKeys.map((k) => ({ f: k.f, p: [k.pos.x, k.pos.y, k.pos.z] as [number, number, number], c: this.serCurve(k) })),
       anim: this.withActor(a, () => this.exportProject()),
     };
@@ -1027,6 +1042,7 @@ export class CharacterEngine {
     if (v.startOffset != null) a.startOffset = v.startOffset;
     if (v.clipSpeed != null) a.clipSpeed = Math.max(0.05, v.clipSpeed);
     if (v.clipLoop != null) { a.clipLoop = v.clipLoop; a.rigs.setLoop(v.clipLoop); }
+    if (v.sequence !== undefined) a.sequence = (v.sequence ?? []).map((e) => ({ ...e }));
     if (v.posKeys) a.posKeys = v.posKeys.map((k) => ({ ...(k.c ? this.desCurve(k.c) : legacySceneCurve(k.e ?? 'linear')), f: k.f, pos: new THREE.Vector3(k.p[0], k.p[1], k.p[2]) }));
     if (v.anim) this.withActor(a, () => this.importProject(v.anim!));
     if (v.follow !== undefined) a.follow = v.follow ? { targetId: v.follow.target, boneName: v.follow.bone, offset: new THREE.Vector3(...v.follow.offset), lagFrames: v.follow.lag } : null;
@@ -3192,20 +3208,38 @@ export class CharacterEngine {
   removeActor(a: Actor) {
     if (!a.animal && !this.actors.some((x) => x !== a && !x.animal)) return; // a scene always keeps one survivor
     const i = this.actors.indexOf(a); if (i < 0) return;
-    if (this.pair && (this.pair.holder === a.id || this.pair.held === a.id)) this.clearPair();
-    for (const p of this.props) if (p.attach && p.attach.kind !== 'prop' && p.attach.actorId === a.id) p.attach = null; // its attached props stay where they are
-    for (const x of this.actors) if (x.follow?.targetId === a.id) x.follow = null;
-    const line = this.pathLines.get(a.id);
-    if (line) { this.scene.remove(line); line.geometry.dispose(); this.pathLines.delete(a.id); }
-    this.actors.splice(i, 1);
-    this.followOrder = null;
-    this.applySelection(this.selection.filter((o) => !(o.kind === 'actor' && o.actor === a)));
-    if (this.active === a) this.setActiveActor(this.actors[Math.min(i, this.actors.length - 1)]);
-    for (const kind of [...new Set(a.rigs.rigs.map((r) => r.kind))]) a.rigs.removeKind(kind);
-    a.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
-    this.scene.remove(a.root);
-    this.dropNameLabel(a);
-    this.emitActors();
+    const pair = this.pair && (this.pair.holder === a.id || this.pair.held === a.id) ? this.pairConfig() : null;
+    const attached = this.props.filter((p) => p.attach && p.attach.kind !== 'prop' && p.attach.actorId === a.id).map((p) => ({ p, attach: this.cloneAttach(p.attach) }));
+    const followers = this.actors.filter((x) => x.follow?.targetId === a.id).map((x) => ({ x, follow: x.follow }));
+    const wasActive = this.active === a;
+    const detach = () => {
+      if (this.pair && (this.pair.holder === a.id || this.pair.held === a.id)) this.clearPair();
+      for (const { p } of attached) p.attach = null; // its attached props stay where they are
+      for (const { x } of followers) x.follow = null;
+      const line = this.pathLines.get(a.id);
+      if (line) { this.scene.remove(line); line.geometry.dispose(); this.pathLines.delete(a.id); }
+      const at = this.actors.indexOf(a); if (at >= 0) this.actors.splice(at, 1);
+      this.followOrder = null;
+      this.applySelection(this.selection.filter((o) => !(o.kind === 'actor' && o.actor === a)));
+      if (this.active === a) this.setActiveActor(this.actors[Math.min(i, this.actors.length - 1)]);
+      this.scene.remove(a.root);
+      this.dropNameLabel(a);
+      this.emitActors();
+    };
+    const reattach = () => {
+      if (this.actors.includes(a)) return;
+      this.actors.splice(Math.min(i, this.actors.length), 0, a);
+      this.scene.add(a.root);
+      for (const { p, attach } of attached) if (this.props.includes(p)) p.attach = this.cloneAttach(attach);
+      for (const { x, follow } of followers) if (this.actors.includes(x)) x.follow = follow;
+      if (pair) this.restorePair(pair);
+      this.followOrder = null;
+      this.applyActorTransform(a); this.rebuildPathLine(a); this.syncNameLabels();
+      if (wasActive) this.setActiveActor(a);
+      this.solveScene(); this.emitActors();
+    };
+    detach();
+    this.pushProp(reattach, detach);
   }
 
   private nameLabels = false;
@@ -3310,6 +3344,37 @@ export class CharacterEngine {
     a.startOffset = start; a.clipSpeed = Math.max(0.05, speed); a.clipLoop = loop;
     a.rigs.setLoop(loop); a.finished = false;
     this.emitActors();
+  }
+  actorClipTiming(id: string): { start: number; speed: number; loop: boolean } | null {
+    const a = this.actorById(id); return a ? { start: a.startOffset, speed: a.clipSpeed, loop: a.clipLoop } : null;
+  }
+  /** One undo step for a timing change already applied live (a drag on the timeline, a field edit). */
+  commitClipTiming(id: string, before: { start: number; speed: number; loop: boolean }) {
+    const a = this.actorById(id); if (!a) return;
+    const after = { start: a.startOffset, speed: a.clipSpeed, loop: a.clipLoop };
+    if (after.start === before.start && after.speed === before.speed && after.loop === before.loop) return;
+    const set = (v: typeof after) => { const x = this.actorById(id); if (x) this.setActorClipTiming(id, v.start, v.speed, v.loop); };
+    this.pushProp(() => set(before), () => set(after));
+  }
+  actorSeqSig(id: string): string | null { return this.actorById(id)?.seqSig ?? null; }
+  /** A saved pose was renamed: sequences that use it follow, and still count as built. */
+  renameSavedPoseRefs(from: string, to: string) {
+    for (const a of this.actors) {
+      let hit = false;
+      for (const e of a.sequence) if (e.savedName === from) { e.savedName = to; if (e.name === from) e.name = to; hit = true; }
+      if (hit && a.seqSig) {
+        try { a.seqSig = JSON.stringify((JSON.parse(a.seqSig) as unknown[][]).map((r) => (r[1] === from ? [r[0], to, r[2], r[3]] : r))); } catch { a.seqSig = null; }
+      }
+    }
+    this.emitActors();
+  }
+  actorSequence(id: string): SeqEntry[] { return this.actorById(id)?.sequence.map((e) => ({ ...e })) ?? []; }
+  setActorSequence(id: string, entries: SeqEntry[]) {
+    const a = this.actorById(id); if (!a) return;
+    const before = a.sequence.map((e) => ({ ...e })), after = entries.map((e) => ({ ...e }));
+    const set = (v: SeqEntry[]) => { const x = this.actorById(id); if (x) { x.sequence = v.map((e) => ({ ...e })); this.emitActors(); } };
+    set(after);
+    this.pushProp(() => set(before), () => set(after));
   }
   /** target '' clears the constraint. offset is in the TARGET's facing space, so "behind" stays behind. */
   setActorFollow(id: string, cfg: { target: string; bone: string | null; offset: [number, number, number]; lag: number } | null) {
@@ -3531,6 +3596,7 @@ export class CharacterEngine {
     dst.pos.copy(src.pos).add(new THREE.Vector3(0.7, 0, 0));
     dst.facing = src.facing; dst.stickToFloor = src.stickToFloor; dst.autoFace = src.autoFace;
     dst.startOffset = src.startOffset; dst.clipSpeed = src.clipSpeed; dst.clipLoop = src.clipLoop;
+    dst.sequence = src.sequence.map((e) => ({ ...e, key: `${e.key}c` }));
     dst.posKeys = src.posKeys.map((k) => ({ ...copyCurve(k), f: k.f, pos: k.pos.clone() }));
     this.applyActorTransform(dst); this.rebuildPathLine(dst); this.emitActors();
   }
@@ -4300,7 +4366,7 @@ export class CharacterEngine {
     try { await this.loadClip(clip); } finally { a.loadingClip = false; }
   }
   private async loadClip(clip: Clip) {
-    this.active.spanSecCache = null; this.active.seqLayout = null;
+    this.active.spanSecCache = null; this.active.seqLayout = null; this.active.seqSig = null;
     const baked = this.bakedLimbs();
     this.syncCurrentToProject(); // stash the outgoing clip's edits so switching clips never loses them
     const out = this.editClipKey ? this.project.get(this.editClipKey) : undefined; if (out && baked.size) out.baked = baked;
@@ -4511,8 +4577,10 @@ export class CharacterEngine {
   }
   /** Stitch the entries and load the result as the active survivor's clip: it plays, scrubs, loops and exports like
    *  any clip, but is not pose-editable (edit its entries instead). */
-  async playSequence(items: SeqItem[]): Promise<SeqSegment[]> {
-    return this.withActorAsync(this.active, async () => {
+  async playSequence(items: SeqItem[], actorId?: string, sig?: string): Promise<SeqSegment[]> {
+    const target = (actorId ? this.actorById(actorId) : null) ?? this.active;
+    const isActive = target === this.active;
+    return this.withActorAsync(target, async () => {
       const a = this.active;
       if (!items.length) throw new Error('add animations to the sequence first');
       if (a.animal || !a.bodyRestTree) throw new Error('sequences play on a survivor');
@@ -4525,7 +4593,7 @@ export class CharacterEngine {
         const baked = this.bakedLimbs();
         this.syncCurrentToProject();
         const out = this.editClipKey ? this.project.get(this.editClipKey) : undefined; if (out && baked.size) out.baked = baked;
-        if (this.editMode) this.exitEditMode();
+        if (this.editMode && isActive) this.exitEditMode();
         this.editClipKey = null; this.currentClip = null;
         if (this.boneBase.size) this.restoreBase();
         this.boneBase.clear(); this.propClipRel.clear(); this.poleTargets.clear();
@@ -4537,8 +4605,8 @@ export class CharacterEngine {
         this.groundToClip();
         this.rigs.restart();
         this.playing = true; this.finished = false;
-        a.seqLayout = segments;
-        this.onClipName?.(oldRig.length ? `Sequence${OLD_RIG_TAG}: ${oldRig.join(', ')}` : `Sequence: ${items.map((i) => i.label).join(' > ')}`);
+        a.seqLayout = segments; a.seqSig = sig ?? null;
+        if (isActive) this.onClipName?.(oldRig.length ? `Sequence${OLD_RIG_TAG}: ${oldRig.join(', ')}` : `Sequence: ${items.map((i) => i.label).join(' > ')}`);
       } finally { a.loadingClip = false; }
       return segments;
     });
