@@ -9,6 +9,7 @@
 // come from asset-index.js / mesh-converter.js. Callers may wrap `converter` with a
 // cache (keyed by realPath+mtime) - the core stays cache-agnostic.
 
+import { EXCLUSIVE_LOCATIONS, MULTI_ITEM_LOCATIONS } from './body-location-rules.js';
 import { parseScriptText, walkBlocks, prop } from './script-parser.js';
 
 /** Human mod name for the source that provided item at `sourceIndex` (null = vanilla). */
@@ -111,6 +112,13 @@ const CLOTHING_RENDER_ORDER = [
   'torsoextravestbullet', 'cuirass', 'tail', 'fullrobe', 'back', 'lefteye', 'righteye', 'eyes', 'scarf', 'zeddmg',
 ];
 const CLOTHING_LAYER = new Map(CLOTHING_RENDER_ORDER.map((n, i) => [n, i]));
+const EXCLUSIVE = new Set(EXCLUSIVE_LOCATIONS), MULTI_ITEM = new Set(MULTI_ITEM_LOCATIONS);
+/** Whether two worn items' BodyLocations can't be worn together (BodyLocations.lua: one per slot, setExclusive pairs). */
+export function clothingLocationsClash(a, b) {
+  if (!a || !b || a === 'other' || b === 'other') return false;
+  if (a === b) return !MULTI_ITEM.has(a);
+  return EXCLUSIVE.has(a < b ? `${a}|${b}` : `${b}|${a}`);
+}
 /** Draw layer (higher = on top) for a clothing BodyLocation id, matching PZ's BodyLocations order. */
 export function clothingLayer(location) { const i = CLOTHING_LAYER.get(location); return i === undefined ? -1 : i; }
 

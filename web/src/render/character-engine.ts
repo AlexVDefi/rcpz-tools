@@ -1675,10 +1675,18 @@ export class CharacterEngine {
 
   /** Resize the renderer to a full-frame (w,h) export target and pause the live loop so the
    *  caller can drive frames. Returns a restore fn that reinstates the viewport + loop. */
+  /** Editing aids that must never reach an exported image: pose nodes, gizmo, outlines, paths, the build grid and ghosts. */
+  private editorHelpers(): THREE.Object3D[] {
+    const all: (THREE.Object3D | null | undefined)[] = [this.boneOverlay, this.partnerOverlay, this.gripGuide, this.gizmo?.getHelper(), this.tileGrid, this.ghost, this.pairPhys?.ghost,
+      ...this.outline.map((o) => o.out), ...this.pathLines.values(), ...this.ghostParts.map((g) => g.mesh)];
+    return all.filter((o): o is THREE.Object3D => !!o);
+  }
   beginExport(w: number, h: number): () => void {
     const prev = { vw: this.vw, vh: this.vh, rect: this.viewRect, aspect: this.perspCam.aspect, pr: this.renderer.getPixelRatio(), playing: this.playing, turntable: this.turntable, t: this.t, spin: this.spin };
     this.paused = true;
     const physV = this.physics?.overlay.group.visible ?? false; if (this.physics) this.physics.overlay.group.visible = false;
+    const helpers = this.editorHelpers().filter((o) => o.visible);
+    for (const o of helpers) o.visible = false;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
     this.vw = w; this.vh = h; this.viewRect = null;
@@ -1695,6 +1703,7 @@ export class CharacterEngine {
       this.t = prev.t; this.spin = prev.spin;
       this.paused = false; this.exportQuality = 'frames';
       if (this.physics) this.physics.overlay.group.visible = physV;
+      for (const o of helpers) o.visible = true;
       this.poseAllActors(); this.solveScene();
       this.fit();
     };
@@ -4389,7 +4398,7 @@ export class CharacterEngine {
     this.framesCache = null; this.active.spanSecCache = null;
     this.editClipName = clip.name;
     this.editClipKey = clip.rel || clip.name; this.currentClip = clip;
-    this.emitHistory();
+    this.emitHistory(); this.emitActors();
     const saved = this.project.get(this.editClipKey); // restore any prior edits for this clip
     this.lengthScale = saved?.lengthScale ?? 1; this.clipEnd = saved?.clipEnd ?? null; this.freezeAt = saved?.freezeAt ?? null; this.boneFreeze = new Map(saved?.boneFreeze ?? []);
     if (saved) for (const [n, k] of saved.keys) this.boneKeys.set(n, this.cloneKeys(k));
@@ -8722,8 +8731,13 @@ export class CharacterEngine {
     const p = hand.worldToLocal(wrist.lerp(knuckle.getWorldPosition(new THREE.Vector3()), 0.5));
     return [+p.x.toFixed(4), +p.y.toFixed(4), +(-p.z).toFixed(4)]; // attachments are read in PZ handedness: z flips into three space
   }
-  async toggleHeld(item: { name: string }, hand: 'right' | 'left' | 'palm' = 'right') {
+  async toggleHeld(item: { name: string }, hand?: 'right' | 'left' | 'palm') {
     if (this.held.has(item.name)) { this.unequipHeld(item.name); return false; }
+    if (!hand) { // the free hand first, like the game; with both full the new item replaces the right hand's
+      const inHand = (side: 'right' | 'left') => [...this.held.keys()].filter((n) => !this.hidden.has(n) && this.heldSide(n) === side);
+      hand = !inHand('right').length ? 'right' : !inHand('left').length ? 'left' : 'right';
+      if (hand === 'right') for (const n of inHand('right')) this.unequipHeld(n);
+    }
     return await this.attachHeld(item, hand);
   }
 

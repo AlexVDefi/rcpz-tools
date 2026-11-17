@@ -41,7 +41,7 @@ button:hover:not(:disabled) { filter: brightness(1.1); }
 button:active:not(:disabled) { transform: translateY(1px); }
 button.secondary { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
 button.secondary:hover:not(:disabled) { border-color: var(--accent); }
-button:disabled { opacity: 0.5; cursor: default; }
+button:disabled { opacity: 0.45; cursor: default; filter: saturate(0.2); }
 a { color: var(--accent); }
 code { background: #00000055; padding: 1px 5px; border-radius: 4px; }
 @keyframes thumbspin { to { transform: rotate(360deg); } }
@@ -236,3 +236,4 @@ details[open] .chev { transform: rotate(180deg); }
   /* share gallery: smaller cards fit two-up comfortably */
   .share-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
 }
+@media (hover: none) and (pointer: coarse) { .pz-hide-touch { display: none !important; } }

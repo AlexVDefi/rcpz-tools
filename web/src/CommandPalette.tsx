@@ -53,11 +53,11 @@ export function CommandPalette({ items, onPick, onClose }: { items: () => Palett
         style={{ width: 600, maxWidth: '94vw', maxHeight: '70vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 70px var(--scrim)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--line)' }}>
           <span style={{ display: 'grid', color: 'var(--muted)' }}><IcoSearch size={15} /></span>
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search clothing, items, animations, saved poses" aria-label="Search"
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search everything" aria-label="Search"
             style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: 14 }} />
           <kbd style={kbd}>Esc</kbd>
         </div>
-        <div style={{ padding: '8px 14px', borderBottom: '1px solid var(--line)' }}>
+        <div style={{ padding: '8px 14px', borderBottom: '1px solid var(--line)', overflowX: 'auto' }}>
           <Segmented value={kind} onChange={setKind} options={KINDS.map((k) => ({ id: k.id, label: k.label }))} />
         </div>
         <div ref={listRef} style={{ overflow: 'auto', padding: 4, minHeight: 0 }}>
@@ -74,7 +74,7 @@ export function CommandPalette({ items, onPick, onClose }: { items: () => Palett
           ))}
           {hits.length > LIMIT && <div style={{ padding: '6px 10px', fontSize: 11, color: 'var(--muted)' }}>{hits.length - LIMIT} more, keep typing</div>}
         </div>
-        <div style={{ display: 'flex', gap: 14, padding: '7px 14px', borderTop: '1px solid var(--line)', fontSize: 11, color: 'var(--muted)' }}>
+        <div className="pz-hide-touch" style={{ display: 'flex', gap: 14, padding: '7px 14px', borderTop: '1px solid var(--line)', fontSize: 11, color: 'var(--muted)' }}>
           <span><kbd style={kbd}>Enter</kbd> open</span>
           <span><kbd style={kbd}>Shift+Enter</kbd> keep searching</span>
           <span><kbd style={kbd}>Tab</kbd> type</span>

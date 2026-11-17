@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
+import { clothingLocationsClash, listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
 import { SLOTS, BAG_REPLACEMENT, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
 import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem, type PhysicsSummary } from './render/character-engine';
 import { SEQ_STORE, sigOf, type SeqEntry } from './sequence';
@@ -626,7 +626,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     try {
       const a = await resolveIconAssets(ctx, rec) as { meshGlb: Uint8Array | null; texture: Uint8Array | null; scale: number; subMesh: string | null };
       if (a.meshGlb) { await engineRef.current?.beginPropPlacement(a.meshGlb, a.texture, a.scale, rec.item, a.subMesh, rec.wornBone); if (isMobile) setDrawerOpen(false); } // prop rides the cursor; click to drop
-    } catch (e) { console.warn('prop place failed', e); }
+      else setNowPlaying(`${rec.item}: its model isn't in the loaded game files`);
+    } catch (e) { console.warn('prop place failed', e); setNowPlaying(`${rec.item}: couldn't load its model`); }
   };
   const vehicles = useMemo<VehicleDef[]>(() => { try { return listVehicles(index) as VehicleDef[]; } catch { return []; } }, [index]);
   const vehicleByKey = useMemo(() => new Map(vehicles.map((v) => [v.key, v])), [vehicles]);
@@ -1062,7 +1063,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         setStatus(''); setEquipTick((t) => t + 1);
         if (pendingImportRef.current) { const p = pendingImportRef.current; pendingImportRef.current = null; await applyLookRef.current?.(p); }
         else if (pendingPresetRef.current) { const p = pendingPresetRef.current; pendingPresetRef.current = null; await applyPresetLookRef.current?.(p); }
-        else if (initedGenderRef.current !== gender) setSkin((SKIN_TONES as Record<string, string[]>)[gender][0]); // fresh gender -> default tone
+        else if (initedGenderRef.current !== gender) { setSkin((SKIN_TONES as Record<string, string[]>)[gender][0]); if (initedGenderRef.current) carryLookRef.current(gender); } // fresh gender -> default tone
         // (same gender re-run, e.g. when the idle clip finishes loading, leaves the current look alone)
         initedGenderRef.current = gender; bootedRef.current = true;
         loadedSig.current.set(activeId, sig);
@@ -1101,11 +1102,17 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     let preset: CharPreset | null = null;
     if (kind === 'duplicate') { if (src !== activeId) eng.setActiveActorId(src); preset = buildPresetRef.current?.(eng.actorById(src)?.name + ' copy') ?? null; }
     else if (kind === 'preset' && presetName) preset = presets[presetName] ?? null;
+    const dupClip = kind === 'duplicate' ? eng.actorById(src)?.currentClip ?? null : null;
     const before = eng.activeActorId();
     const a = eng.addActor(preset?.name);
     if (kind === 'duplicate') eng.copyPlacement(before, a.id);
     if (preset) { pendingPresetRef.current = preset; setGender(preset.gender); }
     openPanel('model');
+    if (dupClip) {
+      await waitBody();
+      if (eng.activeActorId() !== a.id) return;
+      try { await eng.playClip(dupClip); setCurrentClipId(dupClip.id); setPlaying(true); setBoneTick((t) => t + 1); } catch { /* the copy keeps its idle */ }
+    }
   };
   const addSurvivorRef = useRef(addSurvivor); addSurvivorRef.current = addSurvivor;
   /** Add an animal and give it its mesh, a coat (its best match unless one is given) and a clip
@@ -1212,7 +1219,17 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     discardCurrentClip();
     void playClip(idleClip);
   };
-  const toggleCloth = (it: { name: string }) => guard(() => engineRef.current!.toggleClothing(it, pendingTints[it.name] ?? null));
+  const toggleCloth = (it: { name: string }) => guard(async () => {
+    const eng = engineRef.current!;
+    if (!eng.isEquipped(it.name)) { // one item per slot, and exclusive slots knock each other off, as in the game
+      const locOf = (n: string) => clothing.find((c) => c.name === n)?.location;
+      const loc = locOf(it.name);
+      const off = eng.clothingState().map((c: { name: string }) => c.name).filter((n: string) => clothingLocationsClash(loc, locOf(n)));
+      for (const n of off) await eng.unequipClothing(n);
+      if (off.length) setNowPlaying(`Took off ${off.map((n: string) => nameToLabel.get(n) ?? n).join(', ')}`);
+    }
+    return eng.toggleClothing(it, pendingTints[it.name] ?? null);
+  });
   const setClothTint = (name: string, tint: number[] | null) => guard(() => engineRef.current!.setClothingTint(name, tint));
   // The colour shown on a tintable garment's swatch: the live tint if it's worn, else the pending pick.
   const shownClothTint = (name: string): number[] | null =>
@@ -1230,6 +1247,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const applyHairPart = (kind: 'hair' | 'beard', style: HairStyle) => {
     (kind === 'hair' ? setHairSel : setBeardSel)(style.name);
     engineRef.current?.applyPart(kind, { name: style.name, model: style.model, texture: style.texture }, hexRgb(kind === 'hair' ? hairColor : beardColor)).catch(() => {});
+  };
+  const carryLookRef = useRef<(g: 'male' | 'female') => void>(() => {});
+  carryLookRef.current = (g) => { // hair models are per gender: keep the same style when the other list has it, else go bald
+    if (hairSel !== 'None') applyHairPart('hair', (g === 'female' ? hairData.hair.female : hairData.hair.male).find((h) => h.name === hairSel) ?? { name: 'None' });
+    if (g === 'female' && beardSel !== 'None') applyHairPart('beard', { name: 'None' });
   };
   const recolourPart = (kind: 'hair' | 'beard', hex: string) => {
     (kind === 'hair' ? setHairColor : setBeardColor)(hex);
@@ -2226,7 +2248,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     await eng.clearAllHeld().catch(() => {});
     eng.clearBodyAttachments();
     eng.clearItemTints();
-    applyBodyShape(null);
+    applyBodyShape(null); applyCharScale(1);
     const tone0 = (SKIN_TONES as Record<string, string[]>)[gender][0];
     setSkin(tone0); await eng.setSkin(tone0).catch(() => {});
     setEquipTick((t) => t + 1); emitCharName(null); setNowPlaying('new character');
@@ -4046,7 +4068,7 @@ function ScaleInput({ value, onCommit }: { value: number; onCommit: (v: number) 
     setDraft(null);
   };
   return (
-    <input type="number" min={SCALE_MIN} max={SCALE_MAX} step={0.01} value={draft ?? value.toFixed(3)}
+    <input type="number" min={SCALE_MIN} max={SCALE_MAX} step={0.01} value={draft ?? value.toFixed(2)}
       onChange={(e) => setDraft(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setDraft(null); }}
       title={`${SCALE_MIN} to ${SCALE_MAX}, 1 is a normal adult`}
@@ -4094,7 +4116,8 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
   onToggleDress: (on: boolean) => void;
   bodyType: React.ReactNode;
 }) {
-  const [kind, setKind] = useState<'hair' | 'beard'>('hair');
+  const [kindPick, setKind] = useState<'hair' | 'beard'>('hair');
+  const kind = gender === 'female' ? 'hair' : kindPick; // beards are male-only in the game
   const isMobile = useIsMobile(); // phones can't reach local PZ saves, so hide the save-import action
 
   const hairItems = useMemo(() => [NONE_HAIR, ...(gender === 'female' ? hairData.hair.female : hairData.hair.male).map(toHairItem)], [hairData, gender]);
@@ -4247,7 +4270,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
           extraControls={(
             <>
               <div style={{ flex: 'none' }}>
-                <Segmented<'hair' | 'beard'> value={kind} onChange={setKind} options={[{ id: 'hair', label: 'Hair' }, { id: 'beard', label: 'Beard' }]} />
+                {gender === 'male' && <Segmented<'hair' | 'beard'> value={kind} onChange={setKind} options={[{ id: 'hair', label: 'Hair' }, { id: 'beard', label: 'Beard' }]} />}
               </div>
               <ColorPicker value={color} onChange={(hex) => onRecolour(kind, hex)} title="Color"
                 match={kind === 'beard' ? { on: matchBeard, onToggle: onToggleMatchBeard, label: 'Match hair colour' } : undefined} />

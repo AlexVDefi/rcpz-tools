@@ -78,6 +78,12 @@ export function AssetGrid<T extends GridItem>({
   const [width, setWidth] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const dupLabels = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const it of items) n.set(it.label, (n.get(it.label) || 0) + 1);
+    return new Set([...n].filter(([, c]) => c > 1).map(([l]) => l));
+  }, [items]);
+  const subOf = (it: T) => (dupLabels.has(it.label) && it.key !== it.label ? `${it.facet} · ${it.key.replace(/^.*[.\/]/, '')}` : it.facet);
   const facets = useMemo(() => {
     const counts = new Map<string, number>();
     for (const it of items) counts.set(it.facet, (counts.get(it.facet) || 0) + 1);
@@ -228,7 +234,7 @@ export function AssetGrid<T extends GridItem>({
                       style={{ display: 'grid', cursor: 'pointer', color: favActive?.(it) ? 'var(--sel)' : 'var(--muted)', opacity: favActive?.(it) ? 1 : 0.6, flexShrink: 0 }}>{favActive?.(it) ? <IcoStarFill size={14} /> : <IcoStar size={14} />}</span>
                   )}
                   <span style={{ fontSize: 12, color: 'var(--text)', fontWeight: on ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.label}</span>
-                  <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>{it.facet}{it.isMod && it.source ? ` · ${it.source}` : ''}</span>
+                  <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>{subOf(it)}{it.isMod && it.source ? ` · ${it.source}` : ''}</span>
                   <span style={{ flex: 1 }} />
                   {listExtra?.(it)}
                   {modifiedOf && <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0, minWidth: 62, textAlign: 'right' }}>{ago(modifiedOf(it))}</span>}
@@ -263,7 +269,7 @@ export function AssetGrid<T extends GridItem>({
                           {badge?.(it)}
                           <div style={{ fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.label}</div>
                         </div>
-                        <div style={{ fontSize: 11, lineHeight: 1.3, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modifiedOf?.(it) ? ago(modifiedOf(it)) : it.facet}</div>
+                        <div style={{ fontSize: 11, lineHeight: 1.3, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modifiedOf?.(it) ? ago(modifiedOf(it)) : subOf(it)}</div>
                       </div>
                     </button>
                   );
