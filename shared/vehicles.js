@@ -22,14 +22,20 @@ const emptyAcc = () => ({ model: { file: null, scale: 1, offset: [0, 0, 0], rota
 const globRe = (pattern) => new RegExp(`^${String(pattern).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i');
 
 function loadPart(acc, block, id) {
-  const part = acc.parts.get(id) || { wheel: null, modelFile: null };
+  const part = acc.parts.get(id) || { wheel: null, modelFile: null, modelScale: 1, modelOffset: [0, 0, 0], modelRotate: [0, 0, 0] };
   const w = prop(block, 'wheel'); if (w) part.wheel = w.trim();
-  for (const c of block.children) if (c.type === 'model') { const f = prop(c, 'file'); if (f) part.modelFile = f.trim(); }
+  for (const c of block.children) {
+    if (c.type !== 'model') continue;
+    const f = prop(c, 'file'); if (f) part.modelFile = f.trim();
+    const s = prop(c, 'scale'); if (s) part.modelScale = parseFloat(s) || 1;
+    if (prop(c, 'offset')) part.modelOffset = vec3(prop(c, 'offset'));
+    if (prop(c, 'rotate')) part.modelRotate = vec3(prop(c, 'rotate'));
+  }
   acc.parts.set(id, part);
 }
 
 function copyWheels(from, to, pattern) { const re = globRe(pattern); for (const [id, w] of from.wheels) if (re.test(id)) to.wheels.set(id, { ...w, offset: [...w.offset] }); }
-function copyParts(from, to, pattern) { const re = globRe(pattern); for (const [id, p] of from.parts) if (re.test(id)) to.parts.set(id, { ...p }); }
+function copyParts(from, to, pattern) { const re = globRe(pattern); for (const [id, p] of from.parts) if (re.test(id)) to.parts.set(id, { ...p, modelOffset: [...(p.modelOffset || [0, 0, 0])], modelRotate: [...(p.modelRotate || [0, 0, 0])] }); }
 
 /** One vehicle (or template) body merged the way VehicleScript.Load does, with templates already resolved. */
 function loadInto(acc, block, ctx, depth) {
@@ -115,7 +121,8 @@ export function listVehicles(index) {
       const part = [...acc.parts.values()].find((p) => p.wheel === id && p.modelFile);
       const file = part?.modelFile || 'Vehicles_Wheel';
       const wm = models.get(bare(file).toLowerCase());
-      if (wm && wm.mesh) wheels.push({ id, ...w, mesh: wm.mesh, texture: wm.texture, meshScale: wm.scale, invertX: wm.invertX });
+      if (wm && wm.mesh) wheels.push({ id, ...w, mesh: wm.mesh, texture: wm.texture, meshScale: wm.scale, invertX: wm.invertX,
+        partScale: part?.modelScale ?? 1, partOffset: part?.modelOffset ?? [0, 0, 0], partRotate: part?.modelRotate ?? [0, 0, 0] });
     }
     out.push({
       key: v.key, name: v.name, module: v.module, label: prettyName(v.name), facet: v.isMod ? 'Modded' : facetOf(v.name),
@@ -172,9 +179,10 @@ async function textureBytes(ctx, name) {
   return hit ? hit.src.readBytes(hit.realPath) : null;
 }
 
-/** Meshes, textures and part placement for one vehicle, in PZ units (BaseVehicle.updateTransform with the wheels at rest). */
+/** Meshes, textures and part placement for one vehicle, in PZ units (BaseVehicle.updateTransform with the wheels at rest).
+ *  The game translates by the model and wheel offsets unscaled; only the meshes take the vehicle's model scale. */
 export async function resolveVehicle(ctx, v, skin = 0) {
-  const S = v.scale, o = v.offset, root = [-o[0] * S, o[1] * S, o[2] * S];
+  const S = v.scale, o = v.offset, root = [-o[0], o[1], o[2]];
   const bs = S * v.body.meshScale;
   const body = {
     glb: await meshGlb(ctx, v.body.mesh), texture: await textureBytes(ctx, v.skins[skin] ?? v.skins[0] ?? v.body.texture),
@@ -185,10 +193,11 @@ export async function resolveVehicle(ctx, v, skin = 0) {
     if (!glbs.has(w.mesh)) glbs.set(w.mesh, await meshGlb(ctx, w.mesh).catch(() => null));
     if (!texs.has(w.texture)) texs.set(w.texture, await textureBytes(ctx, w.texture));
     const glb = glbs.get(w.mesh); if (!glb) continue;
-    const ws = S * w.meshScale;
+    const ws = S * (w.partScale ?? 1) * w.meshScale, po = w.partOffset ?? [0, 0, 0];
     wheels.push({
       id: w.id, glb, texture: texs.get(w.texture),
-      pos: [root[0] - w.offset[0] * S, root[1] + w.offset[1] * S, root[2] + w.offset[2] * S],
+      pos: [root[0] - w.offset[0] - po[0] * S, root[1] + w.offset[1] + po[1] * S, root[2] + w.offset[2] + po[2] * S],
+      rot: w.partRotate ?? [0, 0, 0],
       scale: [ws * (w.invertX ? -1 : 1), ws, ws],
     });
   }

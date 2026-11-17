@@ -5,7 +5,7 @@ import { glbToGltf, bytesToTexture } from './loaders';
 export type VehicleAsset = {
   key: string; skin: number;
   body: { glb: Uint8Array; texture: Uint8Array | null; pos: number[]; rot: number[]; scale: number[] };
-  wheels: { id: string; glb: Uint8Array; texture: Uint8Array | null; pos: number[]; scale: number[] }[];
+  wheels: { id: string; glb: Uint8Array; texture: Uint8Array | null; pos: number[]; scale: number[]; rot?: number[] }[];
 };
 type Lighting = { ambient?: number[]; keyDir?: number[]; keyColour?: number[] };
 
@@ -29,7 +29,7 @@ export async function assembleVehicle(v: VehicleAsset, paint: number[], lighting
   const wheelMats = new Map<Uint8Array | null, THREE.Material>();
   for (const w of v.wheels) {
     let m = wheelMats.get(w.texture); if (!m) { m = makeVehicleMaterial(await tex(w.texture), lighting, null); wheelMats.set(w.texture, m); }
-    await part(w.glb, m, w.pos, w.scale);
+    await part(w.glb, m, w.pos, w.scale, w.rot);
   }
   return root;
 }

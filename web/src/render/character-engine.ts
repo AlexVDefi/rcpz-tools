@@ -1060,7 +1060,7 @@ export class CharacterEngine {
   }
   sceneFps() { return this.fps; }
   sceneFrameCount(): number { return this.sceneFramesOverride ?? Math.max(1, Math.round(this.sceneDuration() * this.fps)); }
-  private applyActorYaw(a: Actor) { a.root.rotation.y = this.pairHolderOf(a) ? this.yawOf(a, this.t) : (a.autoFace ? a.travelYaw : a.facing) + this.spin; }
+  private applyActorYaw(a: Actor) { a.root.rotation.y = this.pairHolderOf(a) ? this.yawOf(a, this.t) : (a.autoFace ? a.travelYaw : a.facing) + this.spin + this.castYaw; }
   /** Resolve every actor's world transform for the master playhead: follow, own keys, auto-face, floor.
    *  Runs before updateStickyProps, or a bone-attached prop lags its actor by a frame. */
   private updateSceneTransforms() {
@@ -1072,7 +1072,7 @@ export class CharacterEngine {
       a.root.position.set(p.x, p.y, p.z);
       if (a.autoFace) a.travelYaw = this.travelYawOf(a, this.t);
       this.applyActorYaw(a);
-      if (this.pairHolderOf(a)) { a.pos.copy(a.root.position); a.facing = a.root.rotation.y - this.spin; } // a drag or a modal starts from where the pair put it
+      if (this.pairHolderOf(a)) { a.pos.copy(a.root.position); a.facing = a.root.rotation.y - this.spin - this.castYaw; } // a drag or a modal starts from where the pair put it
       if (a.stickToFloor) a.root.position.y = this.floorYUnder(a);
       if (deepMatrices) a.root.updateMatrixWorld(true); else a.root.updateWorldMatrix(false, false);
       if (a.ring) a.ring.visible = a.visible && this.selection.some((o) => o.kind === 'actor' && o.actor === a);
@@ -1106,7 +1106,7 @@ export class CharacterEngine {
   private yawOf(a: Actor, t: number): number {
     const h = this.pairHolderOf(a);
     if (h) return this.yawOf(h, t) + this.rightSign(h) * this.pair!.yaw * Math.PI / 180;
-    return (a.autoFace ? this.travelYawOf(a, t) : a.facing) + this.spin;
+    return (a.autoFace ? this.travelYawOf(a, t) : a.facing) + this.spin + this.castYaw;
   }
   /** Where an actor is at scene time t: its follow target sampled at t - lag plus a facing-space offset,
    *  with its own position keys added on top. Pure, so scrub and export resolve exactly like playback. */
@@ -1701,9 +1701,12 @@ export class CharacterEngine {
     this.blurOff++;
     const others = this.actors.filter((a) => a !== this.active && a.root.visible); // a portrait of one survivor, not of whoever stands in front
     for (const a of others) a.root.visible = false;
+    let castBack: number | null = null;
     try {
       this.applyCameraPreset('front');             // ...so the front framing is computed for it
+      const prevCast = this.castYaw; this.castYaw = 0;
       for (const a of this.actors) { a.facing = 0; this.applyActorYaw(a); } // S: face the camera
+      castBack = prevCast;
       this.drawFrame();
       const cap = document.createElement('canvas'); cap.width = w; cap.height = h;
       const ctx = cap.getContext('2d')!;
@@ -1716,6 +1719,7 @@ export class CharacterEngine {
       this.camera = prev.camera; this.preset = prev.preset; this.camMode = prev.camMode; this.lensMm = prev.lens;
       this.orbit.state.radius = prev.orbit.radius; this.orbit.state.theta = prev.orbit.theta; this.orbit.state.phi = prev.orbit.phi; this.orbit.state.roll = prev.orbit.roll;
       this.orbit.setTarget(prev.orbit.target);
+      if (castBack != null) this.castYaw = castBack;
       for (const [id, f] of prev.facing) { const a = this.actorById(id); if (a) { a.facing = f; this.applyActorYaw(a); } }
       restore();                                   // reinstates viewport + fit() (uses the restored camera)
       this.onCamMode = cb;
@@ -1724,8 +1728,16 @@ export class CharacterEngine {
 
   // Negate: the compass degrees are mirrored east-west relative to three's Y rotation
   // (N/S sit on the axis, so they're unaffected; E/W and diagonals need the flip).
-  setFacing(deg: number) { const r = -deg * Math.PI / 180; for (const a of this.actors) { a.facing = r; this.applyActorYaw(a); } this.emitActors(); } // the iso compass turns the whole cast, as it always did
+  /** The iso compass turns the whole cast as one, on top of each survivor's own facing, so turning one survivor survives a view change. */
+  setFacing(deg: number) { this.castYaw = -deg * Math.PI / 180; for (const a of this.actors) this.applyActorYaw(a); this.emitActors(); }
+  /** setFacing for a loaded scene: scenes saved before the compass was separate baked it into every survivor's facing. */
+  adoptCompass(deg: number) {
+    const r = -deg * Math.PI / 180;
+    if (r !== 0 && this.actors.length && this.actors.every((a) => Math.abs(a.facing - r) < 1e-6)) for (const a of this.actors) a.facing = 0;
+    this.setFacing(deg);
+  }
   private gridWanted = true;
+  private castYaw = 0;
   setGridVisible(on: boolean) { this.gridWanted = on; if (!this.floorMesh) this.grid.visible = on; }
 
   private floorMesh: THREE.Mesh | null = null;
@@ -3349,7 +3361,7 @@ export class CharacterEngine {
     const d = a.pos.clone().sub(h.root.position).applyAxisAngle(UP_AXIS, -hy);
     p.right = +(s * d.x * T).toFixed(4);
     p.fwd = +(d.z * T).toFixed(4);
-    p.yaw = +normDeg(s * (a.facing + this.spin - hy) * 180 / Math.PI).toFixed(2);
+    p.yaw = +normDeg(s * (a.facing + this.spin + this.castYaw - hy) * 180 / Math.PI).toFixed(2);
   }
   static pairToGame(o: PairOffset): GrappleOffset {
     const y = o.yaw * Math.PI / 180, c = Math.cos(y), s = Math.sin(y);
@@ -3379,7 +3391,7 @@ export class CharacterEngine {
     if (h.follow?.targetId === d.id) h.follow = null;
     d.follow = null;
     this.updateSceneTransforms();
-    d.pos.copy(d.root.position); d.facing = d.root.rotation.y - this.spin;
+    d.pos.copy(d.root.position); d.facing = d.root.rotation.y - this.spin - this.castYaw;
     this.pair = { holder: h.id, held: d.id, right: 0, fwd: 0, yaw: 0 };
     if (offset) Object.assign(this.pair, offset); else this.adoptPairFromHeld(d);
     this.pairChanged(before);
@@ -3397,7 +3409,7 @@ export class CharacterEngine {
   clearPair() {
     const p = this.pair; if (!p) return;
     const before = { ...p }, d = this.actorById(p.held);
-    if (d) { this.updateSceneTransforms(); d.pos.copy(d.root.position); d.facing = d.root.rotation.y - this.spin; }
+    if (d) { this.updateSceneTransforms(); d.pos.copy(d.root.position); d.facing = d.root.rotation.y - this.spin - this.castYaw; }
     this.pair = null;
     this.pairChanged(before);
   }

@@ -1552,7 +1552,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const applyScene = (s: ScenePreset) => {
     const eng = engineRef.current;
     setBg(s.bg); setTurntable(s.turntable); setStudioAspect(s.studioAspect); setCamPreset(s.camPreset);
-    setFacing(s.facing); eng?.setFacing(s.camPreset === 'iso' && s.facing != null ? s.facing : 0); // the facing compass only applies under iso; other cameras face the character forward
+    setFacing(s.facing); eng?.adoptCompass(s.camPreset === 'iso' && s.facing != null ? s.facing : 0); // the facing compass only applies under iso; other cameras face the character forward
     setLight({ ...s.light }); (['ambient', 'keyBright', 'kx', 'ky', 'kz'] as const).forEach((k) => eng?.setLight(k, s.light[k]));
     setGrid(s.grid); eng?.setGridVisible(s.grid);
     setShadow(s.shadow); eng?.setShadowVisible(s.shadow);
