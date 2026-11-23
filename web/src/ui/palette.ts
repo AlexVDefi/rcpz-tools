@@ -1,4 +1,4 @@
-const FALLBACK = { accent: '#5b8cff', ok: '#33cc66', warn: '#ffb034', danger: '#ff6b6b', sel: '#ffd23f', teal: '#33cc99', text: '#e7e7ea', muted: '#9a9aa6' };
+const FALLBACK = { accent: '#3d6fe6', ok: '#33cc66', warn: '#ffb034', danger: '#ff6b6b', sel: '#ffd23f', teal: '#33cc99', text: '#e7e7ea', muted: '#9a9aa6' };
 export type Tone = keyof typeof FALLBACK;
 
 /** The CSS palette tokens from index.css, for three.js overlays that cannot use var(). */

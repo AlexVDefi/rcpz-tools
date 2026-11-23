@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getSettings, subscribeSettings, bindLabel, KEY_ACTIONS, type Settings } from './settings';
 import { IconBtn } from './ui/Panel';
 import { IcoX } from './ui/icons';
+import { Dialog } from './ui/Dialog';
 
 type Row = [label: string, keys: string];
 
@@ -31,15 +32,13 @@ export function ShortcutHelp({ onClose, onRebind }: { onClose: () => void; onReb
   const [s, setS] = useState<Settings>(getSettings());
   useEffect(() => subscribeSettings(setS), []);
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); onClose(); } };
+    const h = (e: KeyboardEvent) => { if (e.key === '?') { e.preventDefault(); onClose(); } };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div role="dialog" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}
-        style={{ width: 760, maxWidth: '94vw', maxHeight: '86vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 70px var(--scrim)' }}>
+    <Dialog onClose={onClose} labelledBy="shortcuts-title" zIndex={500} style={{ width: 760, maxWidth: '94vw', maxHeight: '86vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '12px 12px 12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Keyboard shortcuts</span>
+          <span id="shortcuts-title" style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Keyboard shortcuts</span>
           {onRebind && <button type="button" className="secondary" onClick={onRebind} style={{ height: 26, padding: '0 10px', fontSize: 12 }}>Change keys</button>}
           <IconBtn small title="Close (Esc)" onClick={onClose}><IcoX /></IconBtn>
         </div>
@@ -56,7 +55,6 @@ export function ShortcutHelp({ onClose, onRebind }: { onClose: () => void; onReb
             </div>
           ))}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

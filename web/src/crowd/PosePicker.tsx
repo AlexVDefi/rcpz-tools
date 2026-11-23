@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AssetGrid, type GridItem } from '../AssetGrid';
 import { Segmented, Tool } from '../ui/Panel';
 import { IcoCheck, IcoCheckAll, IcoHandGrab, IcoHandOpen, IcoMinus, IcoTrash } from '../ui/icons';
+import { Dialog } from '../ui/Dialog';
 
 type View = 'all' | 'picked' | 'unpicked' | 'holding';
 const VIEWS: [View, string][] = [['all', 'All'], ['picked', 'Picked'], ['unpicked', 'Not picked'], ['holding', 'Holding']];
@@ -32,10 +33,9 @@ export function PosePickerModal<T extends GridItem>({ items, keyOf, picked, arme
     </span>
   );
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 1180, maxWidth: '95vw', height: '88vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}>
+    <Dialog onClose={onClose} labelledBy="posepicker-title" zIndex={500} style={{ width: 1180, maxWidth: '95vw', height: '88vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 14, fontWeight: 600 }}>Group photo poses</span>
+          <span id="posepicker-title" style={{ fontSize: 14, fontWeight: 600 }}>Group photo poses</span>
           <span className="infoi">i<span className="tip">Click a pose to pick it. <b>Shift-click</b> picks a range. Search <b>-word</b> to exclude.</span></span>
           <span style={{ fontSize: 11, color: 'var(--muted)', flex: 1 }}>{picked.size} picked</span>
           <button onClick={onClose} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', fontSize: 12 }}><IcoCheck size={14} />Done</button>
@@ -71,7 +71,6 @@ export function PosePickerModal<T extends GridItem>({ items, keyOf, picked, arme
               );
             }} />
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

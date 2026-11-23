@@ -5,6 +5,7 @@ import { deleteAccount } from './api';
 import { fmtBytes } from './config';
 import { IconBtn } from '../ui/Panel';
 import { IcoX } from '../ui/icons';
+import { Dialog } from '../ui/Dialog';
 
 // Permanently-delete-account dialog. States plainly that this also deletes every shared item, and
 // requires the user to type DELETE so it can't happen by a stray click. On success it signs the
@@ -38,11 +39,9 @@ export function DeleteAccountModal({ auth, uploads, onClose, onDeleted }: {
   const btn = { flex: 1, height: 28, fontSize: 12 } as const;
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={busy ? undefined : onClose}>
-      <div onClick={(e) => e.stopPropagation()}
-        style={{ width: 420, maxWidth: '94vw', background: 'var(--panel)', border: '1px solid var(--danger)', borderRadius: 12, padding: 16, boxShadow: '0 24px 70px var(--scrim)' }}>
+    <Dialog onClose={busy ? undefined : onClose} labelledBy="delete-account-title" zIndex={600} style={{ width: 420, maxWidth: '94vw', border: '1px solid var(--danger)', padding: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-          <div style={{ flex: 1, fontSize: 16, fontWeight: 700, color: 'var(--danger-soft)' }}>Delete your account</div>
+          <div id="delete-account-title" style={{ flex: 1, fontSize: 16, fontWeight: 700, color: 'var(--danger-soft)' }}>Delete your account</div>
           <IconBtn small title="Close" disabled={busy} onClick={onClose}><IcoX /></IconBtn>
         </div>
 
@@ -69,7 +68,6 @@ export function DeleteAccountModal({ auth, uploads, onClose, onDeleted }: {
             {busy ? 'Deleting' : 'Delete permanently'}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

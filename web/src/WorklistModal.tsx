@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { parseWorklist, worklistProgress, STATUS_COLOR, type Worklist } from './anim-worklist';
 import type { CharacterEngine } from './render/character-engine';
 import { IconBtn, Tool } from './ui/Panel';
 import { IcoFolderOpen, IcoReset, IcoTrash, IcoX } from './ui/icons';
+import { Dialog } from './ui/Dialog';
 
 type Props = {
   engine: CharacterEngine;
@@ -27,7 +28,7 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
   const [name, setName] = useState('');
   const [importing, setImporting] = useState(!current);
 
-  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
+
 
   const preview = useMemo(() => (text.trim() ? parseWorklist(text, name.trim() || 'Worklist') : null), [text, name]);
   const progress = useMemo(() => worklistProgress(current), [current, boneTick]);
@@ -56,11 +57,10 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
   const th = { padding: '8px 10px', fontWeight: 500, textAlign: 'right', width: 58 } as const;
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 480, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(760px, 94vw)', height: 'min(720px, 90vh)', display: 'flex', flexDirection: 'column', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 24px 70px var(--scrim)' }}>
+    <Dialog onClose={onClose} labelledBy="worklist-title" zIndex={480} style={{ width: 'min(760px, 94vw)', height: 'min(720px, 90vh)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 12px 12px 16px', borderBottom: '1px solid var(--line)' }}>
-          <span style={{ flex: 1, fontWeight: 600, fontSize: 14 }} title="Clips you plan to make">Worklist</span>
+          <span id="worklist-title" style={{ flex: 1, fontWeight: 600, fontSize: 14 }} title="Clips you plan to make">Worklist</span>
           <IconBtn small title="Close (Esc)" onClick={onClose}><IcoX /></IconBtn>
         </div>
 
@@ -135,7 +135,6 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
             </button>
           </div>
         </>)}
-      </div>
-    </div>
+    </Dialog>
   );
 }

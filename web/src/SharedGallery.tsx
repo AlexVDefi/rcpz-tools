@@ -5,6 +5,7 @@ import type { ShareMeta } from './cloud/share-meta';
 import { playerUrl } from './cloud/api';
 import { fmtBytes } from './cloud/config';
 import { Tool } from './ui/Panel';
+import { Dialog } from './ui/Dialog';
 import { IcoCheck, IcoChevron, IcoCopy, IcoInfo, IcoPlay, IcoRefresh, IcoShare, IcoTrash, IcoX, Svg } from './ui/icons';
 import logoUrl from './assets/logo.png';
 
@@ -98,8 +99,7 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowLeft') go(-1);
+      if (e.key === 'ArrowLeft') go(-1);
       else if (e.key === 'ArrowRight') go(1);
     };
     window.addEventListener('keydown', onKey);
@@ -127,8 +127,7 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
   // Rendered into <body> so the fixed overlay is always relative to the viewport, never to the
   // Shared tab's animated (transformed) container - which is what pushed the toolbar off-screen.
   return createPortal(
-    <div className="viewer-overlay" onClick={onClose}>
-      <div className="viewer-body" onClick={(e) => e.stopPropagation()}>
+    <Dialog onClose={onClose} label="Shared render" zIndex={550} className="viewer-body" scrimStyle={{ backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }} style={{ boxShadow: undefined }}>
         <div className="viewer-bar">
           <span className="viewer-kind">{(row.kind || 'file').toUpperCase()}</span>
           <span className="viewer-meta">{new Date(row.created_at).toLocaleDateString()} · {fmtBytes(row.size)}</span>
@@ -169,8 +168,7 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
           )}
           <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 11 }}>{index + 1} of {rows.length}</span>
         </div>
-      </div>
-    </div>,
+    </Dialog>,
     document.body,
   );
 }

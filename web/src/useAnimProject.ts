@@ -82,7 +82,7 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     a.href = url; a.download = 'pz-anim-project.json'; document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
-    toast('saved pz-anim-project.json');
+    toast('Downloaded pz-anim-project.json');
   }, [projectJson, toast]);
 
   const saveToFolder = useCallback(async () => {

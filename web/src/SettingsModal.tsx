@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getSettings, setSettings, resetSettings, subscribeSettings, KEY_ACTIONS, NODE_ROLES, bindLabel, bindKeyOf, type Settings, type CamButton, type Bind } from './settings';
 import { IconBtn, Segmented, Switch, Tool } from './ui/Panel';
 import { IcoReset, IcoX } from './ui/icons';
+import { Dialog } from './ui/Dialog';
 
 const CAM_BUTTONS: { id: CamButton; label: string }[] = [
   { id: 'left', label: 'Left mouse' },
@@ -25,11 +26,6 @@ export function SettingsModal({ onClose, initialTab = 'camera' }: { onClose: () 
   const [s, setS] = useState<Settings>(getSettings());
   const [tab, setTab] = useState<'camera' | 'keys' | 'nodes'>(initialTab);
   const [capturing, setCapturing] = useState<string | null>(null);
-  useEffect(() => {
-    if (capturing) return;
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
-  }, [capturing, onClose]);
 
   useEffect(() => subscribeSettings(setS), []);
   const apply = (next: Settings) => setSettings(next); // live: the engine + keybind handler react via the store
@@ -78,10 +74,9 @@ export function SettingsModal({ onClose, initialTab = 'camera' }: { onClose: () 
   const note = TAB_NOTE[tab];
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 560, maxWidth: '94vw', maxHeight: '86vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 70px var(--scrim)' }}>
+    <Dialog onClose={capturing ? undefined : onClose} labelledBy="settings-title" zIndex={500} style={{ width: 560, maxWidth: '94vw', maxHeight: '86vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '12px 12px 12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Settings</span>
+          <span id="settings-title" style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Settings</span>
           <IconBtn small title="Close" onClick={onClose}><IcoX /></IconBtn>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--line)' }}>
@@ -144,7 +139,6 @@ export function SettingsModal({ onClose, initialTab = 'camera' }: { onClose: () 
           <Tool title="Reset all settings to defaults" onClick={() => { if (confirm('Reset all settings to defaults?')) resetSettings(); }}><IcoReset /></Tool>
           <button onClick={onClose} style={{ height: 28, padding: '0 16px', fontSize: 12, fontWeight: 600 }}>Done</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

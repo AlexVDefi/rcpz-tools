@@ -4,6 +4,7 @@ import { nativeBridge } from '../platform/native-fs';
 import { makeZip } from '../anim-edit/zip';
 import { Switch, Tool } from '../ui/Panel';
 import { IcoCopy, IcoDownload, IcoFolderDown, IcoX } from '../ui/icons';
+import { Dialog } from '../ui/Dialog';
 import { defaultPairNames, heldNodeXml, holderNodeXml, offsetsRecord, type PairNames } from './grapple-export';
 
 const input: CSSProperties = { height: 28, boxSizing: 'border-box', fontSize: 12, padding: '0 8px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)', minWidth: 0 };
@@ -43,7 +44,7 @@ export function PairExportModal({ engine, onClose, toast }: Props) {
       const url = URL.createObjectURL(new Blob([makeZip(out) as BlobPart], { type: 'application/zip' }));
       const a = document.createElement('a'); a.href = url; a.download = `${names.holderAnim}-pair.zip`;
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-      toast(`Exported ${names.holderAnim} + ${names.heldAnim}`);
+      toast(`Downloaded ${a.download}`);
       onClose();
     } finally { setBusy(false); }
   };
@@ -70,10 +71,9 @@ export function PairExportModal({ engine, onClose, toast }: Props) {
   );
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 470, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(620px, 96vw)', maxHeight: '92vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
+    <Dialog onClose={busy ? undefined : onClose} labelledBy="pair-export-title" zIndex={470} style={{ width: 'min(620px, 96vw)', maxHeight: '92vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, padding: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Export paired animation</span>
+          <span id="pair-export-title" style={{ fontWeight: 600, fontSize: 14 }}>Export paired animation</span>
           <span style={{ fontSize: 11, color: 'var(--muted)' }}>{p.holderName} holds {p.heldName}</span>
           <span style={{ flex: 1 }} />
           <Tool onClick={onClose} title="Close"><IcoX size={15} /></Tool>
@@ -106,7 +106,6 @@ export function PairExportModal({ engine, onClose, toast }: Props) {
           {!!nativeBridge()?.writeFile && <button className="secondary" disabled={busy} onClick={() => void saveFolder()} title="Both clips, both AnimNode files and this record" style={btn}><IcoFolderDown size={14} />Save to folder</button>}
           <button disabled={busy} onClick={downloadZip} title="Both clips, both AnimNode files and this record" style={btn}><IcoDownload size={14} />Download zip</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

@@ -65,7 +65,7 @@ export async function exportPng(eng: ExportEngine, w: number, h: number, bg: BgC
  *  before the loop point, with the per-frame delay set so it plays at `speed` (the viewer's
  *  playback rate). This yields a seamless loop. mode 'fixed': a `seconds`-long real-time GIF. */
 export async function exportGif(eng: ExportEngine, w: number, h: number, bg: BgConfig,
-  opts: { mode: 'clip' | 'fixed'; seconds: number; fps: number; speed: number; content: Content; colors?: number; onProgress?: (p: number) => void }): Promise<Blob> {
+  opts: { mode: 'clip' | 'fixed'; seconds: number; fps: number; speed: number; content: Content; colors?: number; onProgress?: (p: number) => void; signal?: AbortSignal }): Promise<Blob> {
   const restore = eng.beginExport(w, h);
   const cap = document.createElement('canvas'); cap.width = w; cap.height = h;
   const ctx = cap.getContext('2d', { willReadFrequently: true })!;
@@ -97,6 +97,7 @@ export async function exportGif(eng: ExportEngine, w: number, h: number, bg: BgC
       eng.renderFrame();
       composite(ctx, w, h, eng, bg);
       framesData.push(ctx.getImageData(0, 0, w, h).data);
+      opts.signal?.throwIfAborted();
       opts.onProgress?.(((i + 1) / frames) * 0.6);
       if (i % 4 === 0) await new Promise((r) => setTimeout(r, 0)); // yield so the UI can paint progress
     }
@@ -115,6 +116,7 @@ export async function exportGif(eng: ExportEngine, w: number, h: number, bg: BgC
     for (let i = 0; i < frames; i++) {
       const index = applyPalette(framesData[i], palette, format);
       gif.writeFrame(index, w, h, { palette, delay, transparent: tIndex >= 0, transparentIndex: tIndex >= 0 ? tIndex : 0 });
+      opts.signal?.throwIfAborted();
       opts.onProgress?.(0.6 + ((i + 1) / frames) * 0.4);
       if (i % 8 === 0) await new Promise((r) => setTimeout(r, 0));
     }
@@ -164,7 +166,7 @@ export function codecSupported(codec: VideoCodec): boolean { return codec === 'a
 /** Real-time video capture via MediaRecorder. Always composites over the chosen background
  *  (video codecs here don't carry alpha). Returns the blob + file extension. */
 export async function exportVideo(eng: ExportEngine, w: number, h: number, bg: BgConfig,
-  opts: { seconds: number; fps: number; content: Content; codec?: VideoCodec; quality?: VideoQuality; onProgress?: (p: number) => void }): Promise<{ blob: Blob; ext: string }> {
+  opts: { seconds: number; fps: number; content: Content; codec?: VideoCodec; quality?: VideoQuality; onProgress?: (p: number) => void; signal?: AbortSignal }): Promise<{ blob: Blob; ext: string }> {
   const restore = eng.beginExport(w, h);
   eng.setExportQuality?.('realtime');
   const cap = document.createElement('canvas'); cap.width = w; cap.height = h;
@@ -191,10 +193,17 @@ export async function exportVideo(eng: ExportEngine, w: number, h: number, bg: B
     opts.onProgress?.(p);
     requestAnimationFrame(frameLoop);
   };
-  return await new Promise<{ blob: Blob; ext: string }>((resolve) => {
-    rec.onstop = () => { running = false; restore(); resolve({ blob: new Blob(chunks, { type: mime }), ext: mime.includes('mp4') ? 'mp4' : 'webm' }); };
+  return await new Promise<{ blob: Blob; ext: string }>((resolve, reject) => {
+    const signal = opts.signal;
+    const timer = setTimeout(() => rec.stop(), opts.seconds * 1000);
+    const onAbort = () => { clearTimeout(timer); if (rec.state !== 'inactive') rec.stop(); };
+    rec.onstop = () => {
+      running = false; restore(); signal?.removeEventListener('abort', onAbort);
+      if (signal?.aborted) reject(signal.reason ?? new DOMException('Cancelled', 'AbortError'));
+      else resolve({ blob: new Blob(chunks, { type: mime }), ext: mime.includes('mp4') ? 'mp4' : 'webm' });
+    };
+    signal?.addEventListener('abort', onAbort);
     rec.start();
     requestAnimationFrame(frameLoop);
-    setTimeout(() => rec.stop(), opts.seconds * 1000);
   });
 }

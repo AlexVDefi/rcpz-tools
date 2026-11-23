@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { wordMatcher } from './search';
 import { Segmented } from './ui/Panel';
 import { IcoBookmark, IcoFilm, IcoSearch, IcoShirt, IcoSword } from './ui/icons';
+import { Dialog } from './ui/Dialog';
 
 export type PaletteKind = 'clothing' | 'held' | 'anim' | 'saved';
 export type PaletteItem = { key: string; kind: PaletteKind; label: string; sub?: string; search: string; on?: boolean };
@@ -48,9 +49,7 @@ export function CommandPalette({ items, onPick, onClose }: { items: () => Palett
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 520, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', paddingTop: '12vh' }} onMouseDown={onClose}>
-      <div role="dialog" aria-label="Search everything" onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKey}
-        style={{ width: 600, maxWidth: '94vw', maxHeight: '70vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 70px var(--scrim)' }}>
+    <Dialog onClose={onClose} label="Search everything" zIndex={520} align="top" onKeyDown={onKey} style={{ width: 600, maxWidth: '94vw', maxHeight: '70vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--line)' }}>
           <span style={{ display: 'grid', color: 'var(--muted)' }}><IcoSearch size={15} /></span>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search everything" aria-label="Search"
@@ -79,8 +78,7 @@ export function CommandPalette({ items, onPick, onClose }: { items: () => Palett
           <span><kbd style={kbd}>Shift+Enter</kbd> keep searching</span>
           <span><kbd style={kbd}>Tab</kbd> type</span>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

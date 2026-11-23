@@ -7,6 +7,7 @@ import type { CharacterEngine } from './render/character-engine';
 import type { PoseData } from './usePoseEditor';
 import { Segmented, Tool } from './ui/Panel';
 import { IcoDownload, IcoFolderDown, IcoX } from './ui/icons';
+import { Dialog } from './ui/Dialog';
 
 export type ExportClip = GridItem & { id: string; name: string; rel: string; format: string };
 type ExportRow<T extends ExportClip> = T & { savedPose?: { name: string; data: PoseData; base?: unknown } };
@@ -35,7 +36,6 @@ export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, cur
   const [affixText, setAffixText] = useState(() => readExportNaming().text);
   const [busy, setBusy] = useState<'zip' | 'folder' | null>(null);
   useEffect(() => { writeExportNaming({ affix, text: affixText }); }, [affix, affixText]);
-  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
 
   const bake = async () => {
     const text = affixText.trim();
@@ -65,7 +65,7 @@ export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, cur
       a.href = url; a.download = (affix === 'prefix' && affixText.trim() ? affixText.trim().replace(/_+$/, '') + '-' : '') + 'anims.zip';
       document.body.appendChild(a); a.click(); a.remove();
       URL.revokeObjectURL(url);
-      toast(`Exported ${files.length} clip${files.length === 1 ? '' : 's'}${errors.length ? ` (${errors.length} skipped)` : ''}`);
+      toast(`Downloaded ${a.download} with ${files.length} clip${files.length === 1 ? '' : 's'}${errors.length ? `. ${errors.length} skipped` : ''}`);
       onClose();
     } finally { setBusy(null); }
   };
@@ -89,10 +89,9 @@ export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, cur
   const sample = (affix === 'prefix' ? affixText : '') + (names[0] || currentClip || 'Bob_Idle') + (affix === 'suffix' ? affixText : '');
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 470, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(480px, 96vw)', display: 'flex', flexDirection: 'column', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
+    <Dialog onClose={busy ? undefined : onClose} labelledBy="anim-export-title" zIndex={470} style={{ width: 'min(480px, 96vw)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 10px 10px 16px', borderBottom: '1px solid var(--line)' }}>
-          <span style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>Export animations</span>
+          <span id="anim-export-title" style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>Export animations</span>
           <Tool onClick={onClose} title="Close (Esc)"><IcoX size={14} /></Tool>
         </div>
 
@@ -136,7 +135,6 @@ export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, cur
             <IcoDownload size={14} />{busy === 'zip' ? 'Baking' : rows.length ? `Export ${rows.length}` : 'Export'}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

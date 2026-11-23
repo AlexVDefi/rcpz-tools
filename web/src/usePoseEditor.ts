@@ -111,7 +111,7 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     const url = URL.createObjectURL(new Blob([baked.text], { type: 'application/octet-stream' }));
     a.href = url; a.download = baked.name + '.x'; document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
-    toast(`saved ${baked.name}.x (${baked.bones} bone${baked.bones === 1 ? '' : 's'})`);
+    toast(`Downloaded ${baked.name}.x (${baked.bones} bone${baked.bones === 1 ? '' : 's'})`);
   };
   const saveToFolder = async () => {
     const eng = engineRef.current; const b = nativeBridge();

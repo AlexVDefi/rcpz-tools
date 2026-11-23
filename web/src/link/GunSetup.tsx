@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { LinkModelPick, LinkPalm } from './contract';
 import { IcoHandOpen, IcoPlus, IcoSearch, IcoX } from '../ui/icons';
+import { Dialog } from '../ui/Dialog';
 
 export interface ModelChoice { key: string; name: string; module: string; mesh: string; texture?: string; scale: number; pack: boolean; attachments?: Record<string, { offset: number[]; rotate: number[]; scale?: number }> }
 export type GwPick = LinkModelPick & { held: string };
@@ -22,10 +23,9 @@ function ModelPicker({ models, title, onPick, onClose }: { models: ModelChoice[]
     return models.filter(hit).sort((a, b) => Number(b.pack) - Number(a.pack)).slice(0, 300);
   }, [models, q]);
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 480, display: 'grid', placeItems: 'center', padding: 16 }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(520px, 96vw)', height: 'min(560px, 88vh)', display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 12 }}>
+    <Dialog onClose={onClose} labelledBy="gunsetup-title" zIndex={480} style={{ width: 'min(520px, 96vw)', height: 'min(560px, 88vh)', display: 'flex', flexDirection: 'column', gap: 8, padding: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>{title}</span>
+          <span id="gunsetup-title" style={{ fontWeight: 600, fontSize: 14 }}>{title}</span>
           <span style={{ flex: 1 }} />
           <button className="iconbtn" onClick={onClose} title="Close" aria-label="Close" style={ib}><IcoX /></button>
         </div>
@@ -40,8 +40,7 @@ function ModelPicker({ models, title, onPick, onClose }: { models: ModelChoice[]
           ))}
           {!shown.length && <div style={{ ...muted, padding: 10 }}>No match</div>}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

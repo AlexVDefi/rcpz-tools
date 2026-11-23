@@ -65,6 +65,8 @@ import type { ShareMeta } from './cloud/share-meta';
 import type { DisplayNames } from './item-names';
 import { cloudConfigured, fmtBytes } from './cloud/config';
 import { useIsMobile } from './useIsMobile';
+import { Dialog, dialogOpen } from './ui/Dialog';
+import { notify, toast, toastError, toastSuccess } from './ui/Toasts';
 const SAVES_KEY = 'pz-saves-folder'; // remembered Zomboid folder for the import dialog (session-scoped, like the game/mods handles)
 const TOUR_KEY = 'pz-viewer-tour-done'; // set once the first-time guided tour has been seen
 
@@ -627,8 +629,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     try {
       const a = await resolveIconAssets(ctx, rec) as { meshGlb: Uint8Array | null; texture: Uint8Array | null; scale: number; subMesh: string | null };
       if (a.meshGlb) { await engineRef.current?.beginPropPlacement(a.meshGlb, a.texture, a.scale, rec.item, a.subMesh, rec.wornBone); if (isMobile) setDrawerOpen(false); } // prop rides the cursor; click to drop
-      else setNowPlaying(`${rec.item}: its model isn't in the loaded game files`);
-    } catch (e) { console.warn('prop place failed', e); setNowPlaying(`${rec.item}: couldn't load its model`); }
+      else notify(`${rec.item}: its model isn't in the loaded game files`);
+    } catch (e) { console.warn('prop place failed', e); notify(`${rec.item}: couldn't load its model`); }
   };
   const vehicles = useMemo<VehicleDef[]>(() => { try { return listVehicles(index) as VehicleDef[]; } catch { return []; } }, [index]);
   const vehicleByKey = useMemo(() => new Map(vehicles.map((v) => [v.key, v])), [vehicles]);
@@ -725,8 +727,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [, setBoneSearch] = useState('');
   const [saveAsName, setSaveAsName] = useState('');
   const capturePreview = (): string | undefined => { try { return engineRef.current?.snapshotFront(260, 340, '#1b1d24'); } catch { return undefined; } };
-  const pose = usePoseEditor({ engineRef, editState, contextKey: activeId, saveAsName, capture: capturePreview, bump: () => setBoneTick((t) => t + 1), toast: setNowPlaying, onSavedAs: (n) => { setSaveAsName(n); setCurrentClipId(`saved-pose:${n}`); } });
-  const animProject = useAnimProject({ engineRef, boneTick, bump: () => setBoneTick((t) => t + 1), toast: setNowPlaying });
+  const pose = usePoseEditor({ engineRef, editState, contextKey: activeId, saveAsName, capture: capturePreview, bump: () => setBoneTick((t) => t + 1), toast: notify, onSavedAs: (n) => { setSaveAsName(n); setCurrentClipId(`saved-pose:${n}`); } });
+  const animProject = useAnimProject({ engineRef, boneTick, bump: () => setBoneTick((t) => t + 1), toast: notify });
   const savedPoseClips = useMemo<AnimClipItem[]>(() => {
     const out: AnimClipItem[] = [];
     for (const [name, data] of Object.entries(pose.posePresets)) {
@@ -851,7 +853,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((v) => !v); return; }
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (document.querySelector('[role="dialog"], [style*="position: fixed"][style*="inset: 0"][style*="background: var(--scrim)"]')) return; // a modal is up: Delete or Esc must not act on the scene behind it
+      if (dialogOpen()) return; // Delete or Esc must not act on the scene behind a modal
       if ((e.key === ' ' || e.key === 'Enter') && !focusByPointer && t?.closest('button, a, [role="button"], [role="switch"], [role="radio"], [role="tab"]')) return; // a control reached with Tab gets its own key; a clicked one keeps the shortcut
       const hasSel = kb.current.hasSel, tiles = kb.current.tilesActive, editing = kb.current.editing;
       const kbd = settingsRef.current.keys; // user-configurable binds
@@ -879,7 +881,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       // Delete: selected keyframes, else the selected prop. Backspace stays an alias while Delete is the default bind.
       if (matchBind(e, kbd.delete) || (kbd.delete?.key === 'Delete' && e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey)) {
         if (keySelRef.current.size) { e.preventDefault(); const { bones, scene } = splitKeySel(keySelRef.current); if (bones.length) eng.deleteKeys(bones); if (scene.length) eng.deleteSceneKeys(scene); setKeySel(new Set()); setBoneTick((t) => t + 1); return; }
-        if (hasSel) { e.preventDefault(); const n = eng.selectedActorCount(); eng.deleteSelectedProp(); if (n) setNowPlaying(`Deleted ${n === 1 ? 'a survivor' : `${n} survivors`}. Ctrl+Z brings ${n === 1 ? 'it' : 'them'} back`); return; }
+        if (hasSel) { e.preventDefault(); const n = eng.selectedActorCount(); eng.deleteSelectedProp(); if (n) toast(`Deleted ${n === 1 ? 'a survivor' : `${n} survivors`}`, { action: { label: 'Undo', run: () => { engineRef.current?.undo(); } } }); return; }
         return;
       }
       if (editing && matchBind(e, kbd.saveAs)) { e.preventDefault(); saveAsRef.current(); return; }
@@ -968,7 +970,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) { setDrawerOpen(false); setSceneOpen(false); setEquipOpen(false); } else openPanel('prop'); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
     eng.onActors = (list, id) => { setActors(list); setActiveId(id); };
     eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length && !isMobileRef.current) openPanel('model'); }; // a phone's sheet would cover the body the tap was aimed at
-    eng.onActorWarn = (m) => setNowPlaying(m);
+    eng.onActorWarn = (m) => notify(m);
     eng.onDuplicateActor = (srcId) => { void addSurvivorRef.current?.('duplicate', undefined, srcId); };
     eng.onMarquee = (r) => setMarqueeRect(r); // shift-drag box: draw it over the canvas
     eng.onTwist = (info) => setTwistInfo(info); // scroll-rotate: show the live angle + active axis over the bone
@@ -1154,7 +1156,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const defaultCoat = (def: AnimalDef) => coatsOfDef(def).find((t) => !t.dead)?.name ?? null;
 
   async function guard(fn: () => Promise<unknown>) {
-    try { await fn(); } catch (e) { setNowPlaying('error: ' + (e instanceof Error ? e.message : String(e))); }
+    try { await fn(); } catch (e) { notify('error: ' + (e instanceof Error ? e.message : String(e))); }
     finally { setBusy(''); setEquipTick((t) => t + 1); }
   }
   const playClip = (c: Clip) => guard(async () => { const wasEditing = editState.active; const eng = engineRef.current!; await eng.playClip(c); setPlaying(true); setCurrentClipId(c.id); setEditState({ active: false, clip: c.name, editable: !!eng.canEditClip(), bones: [] }); if (wasEditing && eng.canEditClip()) { eng.enterEditMode(); openPanel('pose'); } }); // keep editing when browsing to another clip
@@ -1190,9 +1192,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const items: SeqItem[] = [];
     for (const e of entries) {
       const base = clips.find((c) => c.rel === e.rel) ?? clips.find((c) => c.id === e.id);
-      if (!base) { setNowPlaying(`${e.name}: not in the loaded animations (is its mod active?)`); return; }
+      if (!base) { notify(`${e.name}: not in the loaded animations (is its mod active?)`); return; }
       const data = e.savedName ? pose.posePresets[e.savedName] : null;
-      if (e.savedName && !data) { setNowPlaying(`${e.name}: that saved pose no longer exists`); return; }
+      if (e.savedName && !data) { notify(`${e.name}: that saved pose no longer exists`); return; }
       items.push({ clip: base, edit: data, label: e.name, loops: e.loops, blend: e.blend });
     }
     setSeqBuilding(actorId);
@@ -1200,7 +1202,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       await eng.playSequence(items, actorId, sigOf(entries));
       if (actorId === eng.activeActorId()) { setCurrentClipId(null); setEditState({ active: false, clip: 'Sequence', editable: false, bones: [] }); }
       setPlaying(true); setBoneTick((t) => t + 1);
-    } catch (err) { setNowPlaying(String((err as Error)?.message ?? err)); } finally { setSeqBuilding(null); }
+    } catch (err) { notify(String((err as Error)?.message ?? err)); } finally { setSeqBuilding(null); }
   };
   const buildSequenceRef = useRef(buildSequence); buildSequenceRef.current = buildSequence;
   useEffect(() => {
@@ -1234,7 +1236,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const loc = locOf(it.name);
       const off = eng.clothingState().map((c: { name: string }) => c.name).filter((n: string) => clothingLocationsClash(loc, locOf(n)));
       for (const n of off) await eng.unequipClothing(n);
-      if (off.length) setNowPlaying(`Took off ${off.map((n: string) => nameToLabel.get(n) ?? n).join(', ')}`);
+      if (off.length) notify(`Took off ${off.map((n: string) => nameToLabel.get(n) ?? n).join(', ')}`);
     }
     return eng.toggleClothing(it, pendingTints[it.name] ?? null);
   });
@@ -1309,7 +1311,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     pickFocus: () => {
       const e = engineRef.current; if (!e) return;
       cancelFocusPick(); setFocusPicking(true);
-      focusPickOff.current = e.armFocusPick((hit) => { focusPickOff.current = null; setFocusPicking(false); if (!hit) setNowPlaying('nothing to focus on there'); });
+      focusPickOff.current = e.armFocusPick((hit) => { focusPickOff.current = null; setFocusPicking(false); if (!hit) notify('nothing to focus on there'); });
     },
     cancelPick: cancelFocusPick,
     nameOf: (id) => actors.find((a) => a.id === id)?.name ?? null,
@@ -1326,7 +1328,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     applyView: (v) => { if (engineRef.current?.camMode === 'iso') leaveIso(); engineRef.current?.applyShot(v.shot); },
     deleteView: (name) => setCamViews((list) => list.filter((v) => v.name !== name)),
     keys: {
-      add: () => { const e = engineRef.current; if (!e) return; const f = e.keyCameraAtPlayhead(); setBoneTick((t) => t + 1); setNowPlaying(`camera keyed at frame ${f}`); },
+      add: () => { const e = engineRef.current; if (!e) return; const f = e.keyCameraAtPlayhead(); setBoneTick((t) => t + 1); notify(`camera keyed at frame ${f}`); },
       remove: () => { if (engineRef.current?.deleteCameraKeyAtPlayhead()) setBoneTick((t) => t + 1); },
       clear: () => { engineRef.current?.clearCameraKeys(); setBoneTick((t) => t + 1); },
       step: (dir) => { engineRef.current?.stepCameraKey(dir); },
@@ -1389,26 +1391,33 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const skipTour = useCallback(() => setTourStep(null), []);
 
   // Render the current view to a blob for the chosen format (shared by local export + online share).
-  const renderBlob = async (kind: 'png' | 'gif' | 'mp4', onProgress: (p: number) => void): Promise<{ blob: Blob; ext: string }> => {
+  const renderBlob = async (kind: 'png' | 'gif' | 'mp4', onProgress: (p: number) => void, signal?: AbortSignal): Promise<{ blob: Blob; ext: string }> => {
     const eng = engineRef.current!;
     const aspect = studioAspect ?? eng.getCurrentAspect();
     const content: Content = turntable ? 'turntable' : 'anim';
     if (kind === 'png') { const [w, h] = evenDims(aspect, exp.pngRes); onProgress(1); return { blob: await exportPng(eng, w, h, bg), ext: 'png' }; }
-    if (kind === 'gif') { const [w, h] = evenDims(aspect, exp.gifRes); return { blob: await exportGif(eng, w, h, bg, { mode: gifMode, seconds: 5, fps: exp.gifFps, speed, content, colors: exp.gifColors, onProgress }), ext: 'gif' }; }
-    const [w, h] = evenDims(aspect, exp.mp4Res); return exportVideo(eng, w, h, bg, { seconds: mp4Seconds, fps: exp.mp4Fps, content, codec: exp.mp4Codec, quality: exp.mp4Quality, onProgress });
+    if (kind === 'gif') { const [w, h] = evenDims(aspect, exp.gifRes); return { blob: await exportGif(eng, w, h, bg, { mode: gifMode, seconds: 5, fps: exp.gifFps, speed, content, colors: exp.gifColors, onProgress, signal }), ext: 'gif' }; }
+    const [w, h] = evenDims(aspect, exp.mp4Res); return exportVideo(eng, w, h, bg, { seconds: mp4Seconds, fps: exp.mp4Fps, content, codec: exp.mp4Codec, quality: exp.mp4Quality, onProgress, signal });
   };
 
+  const exportAbort = useRef<AbortController | null>(null);
   const runExport = async (kind: 'png' | 'gif' | 'mp4') => {
     const eng = engineRef.current; if (!eng || exporting || sharing) return;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const label = kind === 'png' ? 'PNG' : kind === 'gif' ? 'GIF' : 'video';
+    const ctl = new AbortController(); exportAbort.current = ctl;
     try {
       setExporting({ label, progress: 0 });
-      const { blob, ext } = await renderBlob(kind, (p) => setExporting({ label, progress: p }));
-      download(blob, `pz-character-${stamp}.${ext}`);
-    } catch (e) { setNowPlaying('export error: ' + (e instanceof Error ? e.message : String(e))); }
-    finally { setExporting(null); }
+      const { blob, ext } = await renderBlob(kind, (p) => setExporting({ label, progress: p }), ctl.signal);
+      const name = `pz-character-${stamp}.${ext}`;
+      download(blob, name);
+      toastSuccess(`Downloaded ${name}`);
+    } catch (e) {
+      if (ctl.signal.aborted) toast(`Cancelled the ${label} export`);
+      else toastError(`Could not export the ${label}: ${e instanceof Error ? e.message : String(e)}`, { label: 'Try again', run: () => void runExportRef.current(kind) });
+    } finally { setExporting(null); exportAbort.current = null; }
   };
+  const runExportRef = useRef(runExport); runExportRef.current = runExport;
 
   // Developer-mode export: a compact, human-readable JSON of the whole current character + scene - what's
   // equipped, its meshes/textures/sources, hair/beard/body/skin, the animation and scene. Joins the engine's
@@ -1456,8 +1465,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const json = JSON.stringify(buildCharacterData(), null, 2);
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       download(new Blob([json], { type: 'application/json' }), `pz-character-data-${stamp}.json`);
-      setNowPlaying('exported character data (JSON)');
-    } catch (e) { setNowPlaying('character data export failed: ' + (e instanceof Error ? e.message : String(e))); }
+      toastSuccess(`Downloaded pz-character-data-${stamp}.json`);
+    } catch (e) { notify('character data export failed: ' + (e instanceof Error ? e.message : String(e))); }
   };
 
   // ---- online sharing (optional; only when signed in) ----
@@ -1563,7 +1572,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       setPresets((pr) => ({ ...pr, [nm]: preset }));
       emitCharName(nm);
     } else emitCharName(null);
-    setNowPlaying(`imported${nm ? ' & saved ' + nm : ''}: ${worn}/${p.clothing?.length || 0} clothing` + gearNote + (eng.bodyShapeCode() ? ', PLZ body type' : '') + (p.warnings.length ? '. ' + p.warnings.join('; ') : ''));
+    notify(`imported${nm ? ' & saved ' + nm : ''}: ${worn}/${p.clothing?.length || 0} clothing` + gearNote + (eng.bodyShapeCode() ? ', PLZ body type' : '') + (p.warnings.length ? '. ' + p.warnings.join('; ') : ''));
   };
   applyLookRef.current = applyLook;
 
@@ -1802,10 +1811,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       setCurrentProject(rec ? { id: rec.id, name: rec.name, sig: projectSigRef.current() } : null);
       setProjectDirty(false);
       if (rec && !rec.thumb) { const thumb = capturePreview(); if (thumb) await projectLibrary.put({ ...rec, thumb }).catch(() => {}); } // an imported file carries no thumbnail
-      setNowPlaying((rec ? `opened "${rec.name}"` : 'new project') + (missing.length ? ` - not in the loaded game/mods: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? ` +${missing.length - 4} more` : ''}` : ''));
+      notify((rec ? `opened "${rec.name}"` : 'new project') + (missing.length ? ` - not in the loaded game/mods: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? ` +${missing.length - 4} more` : ''}` : ''));
       return true;
     } catch (e) {
-      setNowPlaying('could not open the project: ' + (e instanceof Error ? e.message : String(e)));
+      notify('could not open the project: ' + (e instanceof Error ? e.message : String(e)));
       return false;
     } finally { projectBusyRef.current = false; setEquipTick((t) => t + 1); }
   };
@@ -1818,9 +1827,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const data: ProjectFile = { kind: PROJECT_KIND, version: 1, name, savedAt: now, scene: buildScene(), savedAnimations: pose.posePresets, exportNaming: readExportNaming() };
     const rec: ProjectRecord = { id: asNew || !currentProject ? newProjectId() : currentProject.id, name, createdAt: prev?.createdAt ?? now, savedAt: now, thumb: capturePreview(), stats: projectStats(data), data };
     try { await projectLibrary.put(rec); }
-    catch (e) { setNowPlaying('could not save the project: ' + (e instanceof Error ? e.message : String(e))); return false; }
+    catch (e) { notify('could not save the project: ' + (e instanceof Error ? e.message : String(e))); return false; }
     setCurrentProject({ id: rec.id, name, sig: projectSig() }); setProjectDirty(false);
-    setNowPlaying(`saved project "${name}"`);
+    toastSuccess(`Saved project "${name}"`);
     return true;
   };
   saveProjectRef.current = saveProject;
@@ -1835,14 +1844,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       setDroppedClips((p) => [...added, ...p]);
       setTab('animate'); setAnimScope('all'); setDrawerOpen(true);
       tryLoadClip({ ...added[0], key: added[0].id, label: added[0].name } as AnimClipItem);
-      if (added.length > 1) setNowPlaying(`Added ${added.length} animations under Dropped`);
+      if (added.length > 1) notify(`Added ${added.length} animations under Dropped`);
       return;
     }
     const f = files[0]; if (!f) return;
     const text = await f.text();
     if (text.includes('PZSS1;')) { setGroupText(text); setGroupOpen(true); return; }
     let raw: unknown;
-    try { raw = JSON.parse(text); } catch { setNowPlaying(`${f.name}: drop an .x, .fbx or .glb animation, a project or a crowd file`); return; }
+    try { raw = JSON.parse(text); } catch { notify(`${f.name}: drop an .x, .fbx or .glb animation, a project or a crowd file`); return; }
     if ((raw as { kind?: string })?.kind === PROJECT_KIND) {
       try {
         const data = parseProjectFile(raw);
@@ -1852,11 +1861,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         const rec: ProjectRecord = { id: newProjectId(), name, createdAt: now, savedAt: data.savedAt || now, stats: projectStats(data), data: { ...data, name } };
         await projectLibrary.put(rec);
         await openProjectFile(rec.data, rec);
-      } catch (e) { setNowPlaying('could not open the project: ' + (e instanceof Error ? e.message : String(e))); }
+      } catch (e) { notify('could not open the project: ' + (e instanceof Error ? e.message : String(e))); }
       return;
     }
     if (Array.isArray((raw as { clips?: unknown })?.clips)) { await animProject.loadFile(f); setTab('animate'); return; }
-    setNowPlaying(`${f.name}: not a Survivor Studio project or animation project`);
+    notify(`${f.name}: not a Survivor Studio project or animation project`);
   };
   const paletteItems = (): PaletteItem[] => {
     const eng = engineRef.current;
@@ -1930,7 +1939,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     for (let i = 0; i < 400 && !sceneRestoredRef.current; i++) await settle(); // the boot restore of the autosaved scene would land on top of the session
     await sceneLoadRef.current;
     const first = clipByRel(job.clips[0].base);
-    if (!first || !heldByName.has(job.gun.held)) { setNowPlaying('Gunworks session: the gun or its clips did not load. Send it again from Gunworks Studio.'); return; }
+    if (!first || !heldByName.has(job.gun.held)) { notify('Gunworks session: the gun or its clips did not load. Send it again from Gunworks Studio.'); return; }
     if (projectDirty) await saveProject(currentProject ? undefined : `Before Gunworks ${new Date().toLocaleString()}`);
     const now = Date.now(), id = `gw:${job.id}`;
     const prev = await projectLibrary.get(id).catch(() => undefined);
@@ -1960,7 +1969,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       setTab('animate'); setDrawerOpen(true);
       if (job.task === 'grip') setAnimScope('worklist');
       if (eng?.canEditClip()) { eng.enterEditMode(); openPanel('pose'); }
-      setNowPlaying(`Gunworks: ${job.title}, ${job.clips.length} step${job.clips.length === 1 ? '' : 's'} to animate`);
+      notify(`Gunworks: ${job.title}, ${job.clips.length} step${job.clips.length === 1 ? '' : 's'} to animate`);
       setGwLoaded(job.id);
     }
     setGwTick((t) => t + 1);
@@ -1977,7 +1986,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const have = new Set((list?.items ?? []).map((i) => i.name.toLowerCase()));
     const added = gwJob.clips.filter((c) => !have.has(c.animName.toLowerCase()));
     if (list && added.length) eng.loadWorklist({ ...list, items: [...list.items, ...added.map((c) => ({ name: c.animName, group: c.group, status: 'todo' as const }))] });
-    setNowPlaying(added.length ? `Gunworks added ${added.length} step${added.length === 1 ? '' : 's'}` : 'Gunworks: this session is already open here');
+    notify(added.length ? `Gunworks added ${added.length} step${added.length === 1 ? '' : 's'}` : 'Gunworks: this session is already open here');
     setGwTick((t) => t + 1);
   }, [gwJob, gunworksReady, clips, held]); // eslint-disable-line react-hooks/exhaustive-deps
   const gwClips = (): BarClip[] => {
@@ -2014,14 +2023,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       if (!gunworks.send({ jobId: gwJob.id, revision: gwJob.revision, sentAt: Date.now(), clips: out, state, ...(setup ? { setup } : {}) })) throw new Error('Gunworks Studio is no longer open.');
       gwSentSig.current = gwSig(); gwUnsentAtLoad.current = false;
       if (currentProject) void saveProject();
-      setNowPlaying(`sent ${out.filter((c) => c.edited).length} edited step${out.filter((c) => c.edited).length === 1 ? '' : 's'} to Gunworks Studio`);
+      notify(`sent ${out.filter((c) => c.edited).length} edited step${out.filter((c) => c.edited).length === 1 ? '' : 's'} to Gunworks Studio`);
     } finally { setGwBusy(null); setGwTick((t) => t + 1); }
   });
 
   const resetGwStep = () => {
     const eng = engineRef.current, label = gwCurrent?.label ?? 'this step';
     if (!eng) return;
-    setNowPlaying(eng.resetCurrentClip() ? `Reset ${label}. Ctrl+Z brings it back.` : `${label} has no edits`);
+    notify(eng.resetCurrentClip() ? `Reset ${label}. Ctrl+Z brings it back.` : `${label} has no edits`);
     setBoneTick((t) => t + 1); setGwTick((t) => t + 1);
   };
   /** Key this step's first frame to where another step ends, so the two play on from each other. */
@@ -2033,11 +2042,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     await playClip(src);
     const pose = eng.captureEndPose();
     await playClip(dest);
-    if (!pose) { setNowPlaying(`Could not read the end of ${srcLabel}`); return; }
+    if (!pose) { notify(`Could not read the end of ${srcLabel}`); return; }
     const n = eng.matchStartPose(pose, blend);
     eng.seekClipEdge(false);
     setBoneTick((t) => t + 1); setGwTick((t) => t + 1);
-    setNowPlaying(n ? `Starts where ${srcLabel} ends (${n} bones keyed). Ctrl+Z undoes it.` : `Already starts where ${srcLabel} ends`);
+    notify(n ? `Starts where ${srcLabel} ends (${n} bones keyed). Ctrl+Z undoes it.` : `Already starts where ${srcLabel} ends`);
   });
   const gwCurrent = gwJob?.clips.find((c) => c.animName.toLowerCase() === (clips.find((x) => x.id === currentClipId)?.name ?? '').toLowerCase()) ?? null;
   const gwCurrentEvents = gwCurrent ? gwEvents[gwCurrent.animName] ?? gwCurrent.events : [];
@@ -2240,7 +2249,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (!bootedRef.current || status) return;
     const id = setTimeout(() => {
       if (projectBusyRef.current) return; // a half-opened project is neither the old workspace nor the new one
-      if (!writeScene(buildScene())) setNowPlaying('scene too large to autosave'); // once, not per keystroke
+      if (!writeScene(buildScene())) notify('scene too large to autosave'); // once, not per keystroke
       setProjectDirty(!!currentProject && projectSig() !== currentProject.sig);
     }, 500);
     return () => clearTimeout(id);
@@ -2259,7 +2268,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     applyBodyShape(null); applyCharScale(1);
     const tone0 = (SKIN_TONES as Record<string, string[]>)[gender][0];
     setSkin(tone0); await eng.setSkin(tone0).catch(() => {});
-    setEquipTick((t) => t + 1); emitCharName(null); setNowPlaying('new character');
+    setEquipTick((t) => t + 1); emitCharName(null); notify('new character');
   };
   const applyPresetLook = async (preset: CharPreset) => {
     const eng = engineRef.current; if (!eng) return;
@@ -2290,7 +2299,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (preset.props) await loadProps(preset.props); // after the body + scene exist (bone attachments need the skeleton)
     engineRef.current?.resetHistory(); // a loaded preset is a fresh start, not undo steps back into the old scene
     setEquipTick((t) => t + 1);
-    setNowPlaying(preset.name ? `loaded ${preset.name}` : ''); // an unnamed look is the restored working char
+    notify(preset.name ? `loaded ${preset.name}` : ''); // an unnamed look is the restored working char
     emitCharName(preset.name || null);
   };
   applyPresetLookRef.current = applyPresetLook;
@@ -2300,7 +2309,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   };
 
   const applyImport = async (p: ParsedChar) => {
-    if (!p.ok && !(p.gender || p.hair || p.clothing?.length)) { setNowPlaying('import failed: ' + (p.warnings.join('; ') || 'could not read character')); return; }
+    if (!p.ok && !(p.gender || p.hair || p.clothing?.length)) { notify('import failed: ' + (p.warnings.join('; ') || 'could not read character')); return; }
     if (p.gender && p.gender !== gender) { pendingImportRef.current = p; setGender(p.gender); } // effect reloads body, then applies
     else await applyLook(p);
   };
@@ -2368,7 +2377,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (!wasPlaying && eng.playing) setPlaying(eng.togglePlay());
     setBoneTick((t) => t + 1);
     const msg = opt.poses.length ? `re-posed ${people.length} survivors from ${opt.poses.length} pose${opt.poses.length === 1 ? '' : 's'}` : `put ${people.length} survivors back on the idle`;
-    setNowPlaying(msg);
+    notify(msg);
     return msg;
   };
   const garmentsRef = useRef<{ src: typeof clothing; map: Map<string, Garment> } | null>(null);
@@ -2391,7 +2400,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   };
   const buildGroupPhoto = async (opt: GroupPhotoOptions): Promise<string> => {
     const eng = engineRef.current;
-    if (sceneLoadRef.current) { restoreAbortRef.current = true; setNowPlaying('stopping the last scene load…'); await sceneLoadRef.current; restoreAbortRef.current = false; sceneLoadRef.current = null; }
+    if (sceneLoadRef.current) { restoreAbortRef.current = true; notify('stopping the last scene load…'); await sceneLoadRef.current; restoreAbortRef.current = false; sceneLoadRef.current = null; }
     if (!eng || projectBusyRef.current) return 'the studio is busy, try again in a moment';
     const entries = parseCrowdFile(opt.text).entries.slice(0, Math.max(1, opt.max));
     if (!entries.length) return 'no look codes found in that file';
@@ -2422,14 +2431,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       + (broken.length ? `. Failed to load: ${broken.slice(0, 6).join('; ')}${broken.length > 6 ? ` +${broken.length - 6} more` : ''}` : '')
       + (dressed.length ? `. Gave spare clothes to ${dressed.length} who came undressed: ${dressed.slice(0, 8).join(', ')}${dressed.length > 8 ? ` +${dressed.length - 8} more` : ''}` : '');
     (window as { __groupPhotoReport?: unknown }).__groupPhotoReport = { missing: Object.fromEntries(missing), failed: Object.fromEntries(failed), dressed };
-    setNowPlaying(msg);
+    notify(msg);
     return msg;
   };
   /** Add the crowd-file people who are not in the scene yet, without rebuilding anyone. They join the cast last, so they stand at the back. */
   const extendGroupPhoto = async (opt: GroupPhotoOptions & { scatter: number; reframe: boolean }): Promise<string> => {
     const eng = engineRef.current;
     if (!eng || projectBusyRef.current) return 'the studio is busy, try again in a moment';
-    if (sceneLoadRef.current) { setNowPlaying('waiting for the scene to finish loading…'); await sceneLoadRef.current; sceneLoadRef.current = null; }
+    if (sceneLoadRef.current) { notify('waiting for the scene to finish loading…'); await sceneLoadRef.current; sceneLoadRef.current = null; }
     const have = new Set(eng.listActors().map((a) => a.name));
     const entries = parseCrowdFile(opt.text).entries.slice(0, Math.max(1, opt.max)).filter((e) => !have.has(e.account));
     if (!entries.length) return 'everyone in that file is already in the scene';
@@ -2463,7 +2472,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       + (absent.length ? `. Not in the loaded game/mods: ${absent.slice(0, 6).join(', ')}${absent.length > 6 ? ` +${absent.length - 6} more` : ''}` : '')
       + (failed.length ? `. Failed to load: ${failed.slice(0, 6).join('; ')}` : '')
       + (dressed.length ? `. Gave spare clothes to ${dressed.join(', ')}` : '');
-    setNowPlaying(msg);
+    notify(msg);
     return msg;
   };
   /** Re-lay the scene's survivors (build order = rank order) with new layout settings, without rebuilding anyone. */
@@ -2524,7 +2533,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           currentClipId={currentClipId}
           boneTick={boneTick}
           bump={() => setBoneTick((t) => t + 1)}
-          toast={setNowPlaying}
+          toast={notify}
           onPick={(it) => tryLoadClip(it)}
           renderThumb={renderClipThumb}
           modifiedOf={(it) => it.savedPose?.data.saved ?? clipEditedAt.get(it.rel)}
@@ -2733,9 +2742,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       {searchOpen && <CommandPalette items={paletteItems} onPick={pickPalette} onClose={() => setSearchOpen(false)} />}
       {groupOpen && <GroupPhotoModal initialText={groupText} poses={pose.posePresets} clips={clips} poseItems={crowdPoseItems} renderPoseThumb={renderClipThumb} onAdd={extendGroupPhoto} sceneNames={actors.filter((a) => !a.animal).map((a) => a.name)} onClose={() => { setGroupOpen(false); setGroupText(undefined); }} onBuild={buildGroupPhoto} onFrame={(o) => engineRef.current?.frameCrowd(o)} cam={camCtl} picking={focusPicking} people={actors.filter((a) => !a.animal).length} onArrange={arrangeCrowd} onRepose={reposeCrowd} />}
       {resetConfirm && idleClip && (
-        <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setResetConfirm(null)}>
-          <div onClick={(e) => e.stopPropagation()} style={{ width: 430, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 18 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
+        <Dialog onClose={() => setResetConfirm(null)} labelledBy="resetconfirm-title" scrimCloses={false} style={{ width: 430, maxWidth: '92vw', padding: 18 }}>
+            <div id="resetconfirm-title" style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
             <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>Save your edits as a pose before going back to idle?</div>
             <input value={resetConfirm.name} onChange={(e) => setResetConfirm({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && resetConfirm.name.trim()) { resetToIdle(resetConfirm.name.trim()); setResetConfirm(null); } }} placeholder="Animation name" style={{ width: '100%', boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
@@ -2743,13 +2751,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               <button className="secondary" onClick={() => { resetToIdle(); setResetConfirm(null); }} style={{ padding: '8px 14px' }}>Discard & reset</button>
               <button disabled={!resetConfirm.name.trim()} onClick={() => { resetToIdle(resetConfirm.name.trim()); setResetConfirm(null); }} style={{ padding: '8px 14px' }}>Save & reset</button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
       {loadConfirm && (
-        <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setLoadConfirm(null)}>
-          <div onClick={(e) => e.stopPropagation()} style={{ width: 440, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 18 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
+        <Dialog onClose={() => setLoadConfirm(null)} labelledBy="loadconfirm-title" scrimCloses={false} style={{ width: 440, maxWidth: '92vw', padding: 18 }}>
+            <div id="loadconfirm-title" style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
             <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>You have unsaved edits to <b>{editState.clip}</b>. Save them as a pose before {loadConfirm.clip.id === currentClipId ? 'reloading it' : <>loading <b>{loadConfirm.clip.name}</b></>}?</div>
             <input value={loadConfirm.name} onChange={(e) => setLoadConfirm((c) => c && { ...c, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && loadConfirm.name.trim()) { saveAndLoad(loadConfirm.name.trim(), loadConfirm.clip); setLoadConfirm(null); } }} placeholder="Animation name" style={{ width: '100%', boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
@@ -2757,18 +2763,17 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               <button className="secondary" onClick={() => { discardAndLoad(loadConfirm.clip); setLoadConfirm(null); }} style={{ padding: '8px 14px' }}>Discard & {loadConfirm.clip.id === currentClipId ? 'reload' : 'load'}</button>
               <button disabled={!loadConfirm.name.trim()} onClick={() => { saveAndLoad(loadConfirm.name.trim(), loadConfirm.clip); setLoadConfirm(null); }} style={{ padding: '8px 14px' }}>Save & {loadConfirm.clip.id === currentClipId ? 'reload' : 'load'}</button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
       {projectsOpen && (
         <ProjectsModal current={currentProject} dirty={projectDirty} onClose={() => onProjectsClose?.()}
           onSave={saveProject} onOpen={(r) => openProjectFile(r.data, r)} onNew={newProject}
           onCurrentRenamed={(name) => setCurrentProject((c) => c && { ...c, name })} onCurrentDeleted={() => { setCurrentProject(null); setProjectDirty(false); }}
-          toast={setNowPlaying} />
+          toast={notify} />
       )}
       {presetsOpen && <PresetsModal presets={presets} onClose={() => setPresetsOpen(false)} onSave={savePreset} onLoad={(p) => { void applyPreset(p); setPresetsOpen(false); }} onDelete={deletePreset} onDuplicate={duplicatePreset} />}
       {pairExportOpen && engineRef.current && (
-        <PairExportModal engine={engineRef.current} onClose={() => setPairExportOpen(false)} toast={setNowPlaying} />
+        <PairExportModal engine={engineRef.current} onClose={() => setPairExportOpen(false)} toast={notify} />
       )}
       {exportRows && engineRef.current && (
         <AnimExportModal<AnimClipItem>
@@ -2782,7 +2787,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           onDownloadX={pose.downloadEditedX}
           onSaveToFolder={() => void pose.saveToFolder()}
           onClose={() => setExportRows(null)}
-          toast={setNowPlaying}
+          toast={notify}
         />
       )}
       {worklistOpen && engineRef.current && (
@@ -2792,7 +2797,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           boneTick={boneTick}
           onClose={() => setWorklistOpen(false)}
           bump={() => setBoneTick((t) => t + 1)}
-          toast={setNowPlaying}
+          toast={notify}
         />
       )}
       {/* Held-browser location popout: a small menu anchored to the card's attach badge. Fixed-position
@@ -2863,9 +2868,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
  />
         )}
         {exporting && (
-          <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', background: 'var(--float)', color: 'var(--text)', padding: '10px 16px', borderRadius: 8, fontSize: 13, zIndex: 5, textAlign: 'center' }}>
+          <div role="status" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', background: 'var(--float)', color: 'var(--text)', padding: '10px 16px', borderRadius: 8, fontSize: 13, zIndex: 5, textAlign: 'center' }}>
             Exporting {exporting.label} {Math.round(exporting.progress * 100)}%
             {exporting.label === 'video' && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Recording in real time</div>}
+            {exporting.label !== 'PNG' && <button type="button" className="secondary" onClick={() => exportAbort.current?.abort()} style={{ marginTop: 8, height: 26, padding: '0 12px', fontSize: 12 }}>Cancel</button>}
           </div>
         )}
         {proMode && onExitProMode && (
@@ -3124,7 +3130,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                     : <span style={{ opacity: 0.6 }} title={sp.sticky ? 'Drag onto a target to stick it' : undefined}>{sp.sticky ? 'Free' : 'Grounded'}</span>}
                 </div>
                 {!multi && sp.attached && (
-                  <div style={{ marginTop: 6, fontSize: 11, color: 'var(--accent)', wordBreak: 'break-all', lineHeight: 1.35 }}>On {sp.attached}</div>
+                  <div style={{ marginTop: 6, fontSize: 11, color: 'var(--accent-text)', wordBreak: 'break-all', lineHeight: 1.35 }}>On {sp.attached}</div>
                 )}
               </div>
               {!multi && sp.vehicle && veh && (
@@ -3228,7 +3234,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 scrubbingRef={scrubbingRef}
                 playheadRef={playheadRef}
                 trackGeomRef={trackGeomRef}
-                onToast={setNowPlaying}
+                onToast={notify}
                 isMobile={isMobile}
                 playing={playing} onTogglePlay={togglePlay} onReplay={() => { engineRef.current?.replay(); setPlaying(true); }}
                 loop={loop} onToggleLoop={() => { const n = !loop; setLoop(n); engineRef.current?.setLoop(n); }}
@@ -3331,14 +3337,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <span style={{ color: 'var(--muted)' }}>Place</span>
           {placeHint === 'floor'
             ? <span style={{ color: 'var(--text)' }}>on the floor</span>
-            : <span style={{ color: 'var(--accent)', fontWeight: 600 }}>{placeHint === 'character' ? 'on the character' : placeHint === 'held' ? 'on the held item' : 'on the prop'}</span>}
+            : <span style={{ color: 'var(--accent-text)', fontWeight: 600 }}>{placeHint === 'character' ? 'on the character' : placeHint === 'held' ? 'on the held item' : 'on the prop'}</span>}
         </div>
       )}
 
       {/* Active Blender-style modal transform: status + how to confirm/cancel/lock. */}
       {modalLabel && (
         <div style={{ position: 'fixed', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)', left: '50%', transform: 'translateX(-50%)', zIndex: 67, pointerEvents: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '7px 14px', fontSize: 12, background: 'var(--panel)', border: '1px solid var(--accent)', borderRadius: 999, boxShadow: '0 8px 28px var(--scrim)' }}>
-          <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{modalLabel}</span>
+          <span style={{ color: 'var(--accent-text)', fontWeight: 700 }}>{modalLabel}</span>
           <span style={{ color: 'var(--muted)' }}>X Y Z lock axis · click or Enter confirm · Esc cancel</span>
         </div>
       )}
@@ -3394,7 +3400,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             <div style={{ alignSelf: 'center', width: 38, height: 4, borderRadius: 999, background: 'var(--line)' }} />
             {sp ? (<>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ display: 'grid', placeItems: 'center', width: 30, height: 30, borderRadius: 6, background: 'var(--accent-soft)', color: 'var(--accent)', flexShrink: 0 }}><IcoBox size={17} /></span>
+                <span style={{ display: 'grid', placeItems: 'center', width: 30, height: 30, borderRadius: 6, background: 'var(--accent-soft)', color: 'var(--accent-text)', flexShrink: 0 }}><IcoBox size={17} /></span>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{multi ? `${sp.count} props selected` : veh ? vehicleLabel(veh) : sp.name}</span>
                 <button className="secondary" onClick={() => { setPropMore(false); engineRef.current?.selectProp(null); }} style={{ ...act(), minHeight: 38, padding: '0 16px' }}>Done</button>
               </div>
@@ -3410,7 +3416,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   <button className="secondary" disabled={!sp.sticky} onClick={() => setPropAlign(!sp.align)} style={pill(sp.align, !sp.sticky)}>{dot(sp.align && sp.sticky)}Align</button>
                   {(multi || sp.attached) && <button className="secondary" onClick={detachProp} style={{ ...act(), minHeight: 40, padding: '0 16px' }}>{multi ? 'Detach all' : 'Detach'}</button>}
                 </div>
-                {!multi && sp.attached && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--accent)', wordBreak: 'break-all', lineHeight: 1.35 }}>On {sp.attached}</div>}
+                {!multi && sp.attached && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--accent-text)', wordBreak: 'break-all', lineHeight: 1.35 }}>On {sp.attached}</div>}
                 {!multi && !sp.attached && <div style={{ marginTop: 6, fontSize: 11, color: 'var(--muted)' }}>{sp.sticky ? 'Drag onto a target to stick' : 'Grounded'}</div>}
               </div>
               {!multi && sp.vehicle && veh && (
@@ -4251,10 +4257,9 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
         )}
       </div>
       {zModal && (
-        <div onClick={() => setZModal(false)} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', display: 'grid', placeItems: 'center', zIndex: 620, padding: 20 }}>
-          <div onClick={(e) => e.stopPropagation()} className="card" style={{ maxWidth: 560, width: '100%', maxHeight: '82vh', overflow: 'auto' }}>
+        <Dialog onClose={() => setZModal(false)} labelledBy="zskins-title" zIndex={620} style={{ maxWidth: 560, width: '100%', maxHeight: '82vh', overflow: 'auto', padding: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <b style={{ fontSize: 14 }}>Zombie skins <span style={{ color: 'var(--muted)', fontWeight: 400, fontSize: 12 }}>({zombieSkins.length})</span></b>
+              <b id="zskins-title" style={{ fontSize: 14 }}>Zombie skins <span style={{ color: 'var(--muted)', fontWeight: 400, fontSize: 12 }}>({zombieSkins.length})</span></b>
               <Tool onClick={() => setZModal(false)} title="Close"><IcoX size={14} /></Tool>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(94px, 1fr))', gap: 8 }}>
@@ -4266,8 +4271,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
                 </button>
               ))}
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
       {/* The hair/beard grid keeps a usable floor even when the pickers above stack up (body, texture,
           zombie skin). The wrapper's min-height is a reliable definite box (so the whole panel scrolls
@@ -4309,17 +4313,15 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
   onDelete: (name: string) => void;
   onDuplicate: (preset: CharPreset) => void;
 }) {
-  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const saved = Object.values(presets).sort((a, b) => a.name.localeCompare(b.name));
   const doSave = async () => { const n = name.trim(); if (!n || saving) return; setSaving(true); try { await onSave(n); setName(''); } finally { setSaving(false); } };
   const input = { height: 28, boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '0 10px', fontSize: 12 } as const;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 640, maxWidth: '92vw', maxHeight: '84vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <Dialog onClose={onClose} labelledBy="presets-title" style={{ width: 640, maxWidth: '92vw', maxHeight: '84vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '8px 8px 8px 14px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: 14, fontWeight: 600 }}>Saved characters{saved.length ? ` (${saved.length})` : ''}</span>
+          <span id="presets-title" style={{ fontSize: 14, fontWeight: 600 }}>Saved characters{saved.length ? ` (${saved.length})` : ''}</span>
           <Tool onClick={onClose} title="Close"><IcoX size={14} /></Tool>
         </div>
         <div style={{ padding: '12px 14px', display: 'flex', gap: 8, borderBottom: '1px solid var(--line)' }}>
@@ -4348,8 +4350,7 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
               </div>
             )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -4566,7 +4567,6 @@ function GroupPhotoModal({ initialText, poses, clips, poseItems, renderPoseThumb
 }
 
 function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p: ParsedChar) => Promise<void> }) {
-  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
   const [saves, setSaves] = useState<SaveEntry[] | null>(null);
   const [joinedServers, setJoinedServers] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
@@ -4627,10 +4627,9 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
   const row = { display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', margin: '4px 0', borderRadius: 6 } as const;
   const input = { height: 28, boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '0 8px', fontSize: 12 } as const;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 540, maxWidth: '92vw', maxHeight: '82vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <Dialog onClose={onClose} labelledBy="import-title" style={{ width: 540, maxWidth: '92vw', maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '8px 8px 8px 14px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: 14, fontWeight: 600 }}>Import from a save</span>
+          <span id="import-title" style={{ fontSize: 14, fontWeight: 600 }}>Import from a save</span>
           <Tool onClick={onClose} title="Close"><IcoX size={14} /></Tool>
         </div>
         <div style={{ padding: 14, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -4683,7 +4682,6 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
             {codeErr && <div style={{ color: 'var(--danger-soft)', fontSize: 11, marginTop: 6 }}>{codeErr}</div>}
           </div>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

@@ -3,6 +3,7 @@ import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
 import { IconBtn, IconMenu, IconSegmented, Panel, ScrubField, Section, Segmented, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
+import { Dialog } from './ui/Dialog';
 import { IcoAutoPose, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHelp, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoPlay, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSnow, IcoSpread, IcoTarget, IcoTrash, IcoTree, IcoX } from './ui/icons';
 
 const AUTO_POSE_KEY = 'pz-auto-pose';
@@ -384,17 +385,15 @@ const fieldStyle: CSSProperties = { flex: 1, minWidth: 0, height: 28, boxSizing:
 const secondaryBtn: CSSProperties = { height: 28, padding: '0 12px', fontSize: 12, borderRadius: 6 };
 
 function ModalShell({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
+  const id = `modal-${title.replace(/\W+/g, '-').toLowerCase()}`;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 450, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 440, maxWidth: '92vw', maxHeight: '84vh', overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
+    <Dialog onClose={onClose} labelledBy={id} zIndex={450} style={{ width: 440, maxWidth: '92vw', maxHeight: '84vh', overflow: 'auto', padding: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>{title}</span>
+          <span id={id} style={{ fontWeight: 600, fontSize: 14 }}>{title}</span>
           <IconBtn small onClick={onClose} title="Close"><IcoX /></IconBtn>
         </div>
         {children}
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

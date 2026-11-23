@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { fetchAdminOverview, type AdminOverview, type AdminModderMod } from './cloud/api';
 import { IconBtn, Segmented } from './ui/Panel';
 import { IcoX } from './ui/icons';
+import { Dialog } from './ui/Dialog';
 
 const humanBytes = (n: number): string => {
   if (!n) return '0 B';
@@ -40,10 +41,9 @@ export function AdminPanel({ token, onClose }: { token: string; onClose: () => v
     m.status !== 'allowed' ? 'var(--danger)' : m.host_status === 'hosted' ? 'var(--ok)' : 'var(--warn)';
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 600, background: 'var(--scrim)', backdropFilter: 'blur(6px)', display: 'grid', placeItems: 'center', padding: 20 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 960, maxWidth: '96vw', height: '90vh', display: 'flex', flexDirection: 'column', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 24px 70px var(--scrim)' }}>
+    <Dialog onClose={onClose} labelledBy="admin-title" zIndex={600} style={{ width: 960, maxWidth: '96vw', height: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 12px 12px 16px', borderBottom: '1px solid var(--line)', flexShrink: 0, flexWrap: 'wrap' }}>
-          <b style={{ fontSize: 14 }}>Admin</b>
+          <b id="admin-title" style={{ fontSize: 14 }}>Admin</b>
           {data && <span style={{ fontSize: 11, color: 'var(--muted)' }}>{data.userCount} users · {humanBytes(data.totalBytes)} stored · {data.modders.length} modders</span>}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
             <Segmented value={tab} onChange={setTab} options={[{ id: 'users', label: 'Users' }, { id: 'modders', label: 'Modders' }]} />
@@ -114,7 +114,6 @@ export function AdminPanel({ token, onClose }: { token: string; onClose: () => v
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

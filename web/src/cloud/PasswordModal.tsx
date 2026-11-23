@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AuthState } from './auth';
 import { IconBtn } from '../ui/Panel';
 import { IcoX } from '../ui/icons';
+import { Dialog } from '../ui/Dialog';
 
 // Set-a-new-password dialog, in two modes:
 //   'change'   - a signed-in user changing their password. Verifies the current password first
@@ -51,11 +52,10 @@ export function PasswordModal({ auth, mode, onClose }: {
   const heading = mode === 'recovery' ? 'Set a new password' : 'Change password';
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 620, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={busy ? undefined : close}>
-      <form onClick={(e) => e.stopPropagation()} onSubmit={submit}
-        style={{ width: 380, maxWidth: '94vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16, boxShadow: '0 24px 70px var(--scrim)' }}>
+    <Dialog onClose={busy ? undefined : close} labelledBy="password-title" scrimCloses={false} zIndex={620} style={{ width: 380, maxWidth: '94vw', padding: 16 }}>
+      <form onSubmit={submit}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-          <div style={{ flex: 1, fontSize: 16, fontWeight: 700 }}>{heading}</div>
+          <div id="password-title" style={{ flex: 1, fontSize: 16, fontWeight: 700 }}>{heading}</div>
           <IconBtn small title="Close" disabled={busy} onClick={close}><IcoX /></IconBtn>
         </div>
 
@@ -91,6 +91,6 @@ export function PasswordModal({ auth, mode, onClose }: {
           </>
         )}
       </form>
-    </div>
+    </Dialog>
   );
 }

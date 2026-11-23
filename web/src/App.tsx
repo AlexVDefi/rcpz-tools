@@ -31,6 +31,8 @@ import { SettingsModal } from './SettingsModal';
 import { ShortcutHelp } from './ShortcutHelp';
 import type { ProjectInfo } from './ProjectsModal';
 import { IconBtn } from './ui/Panel';
+import { Dialog, dialogOpen } from './ui/Dialog';
+import { Toasts } from './ui/Toasts';
 import { IcoAlert, IcoCheck, IcoChevron, IcoDownload, IcoExpand, IcoFolder, IcoFolderDown, IcoFolderOpen, IcoGear, IcoGlobe, IcoHelp, IcoHome, IcoLink, IcoPlus, IcoPuzzle, IcoRefresh, IcoSearch, IcoShare, IcoTrash, IcoUser, IcoUsers, IcoX } from './ui/icons';
 import logoUrl from './assets/logo.png';
 import kofiUrl from './assets/kofi_symbol.svg';
@@ -118,7 +120,7 @@ export function App() {
     if (view !== 'character') return;
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))) return;
+      if (e.key !== '?' || dialogOpen() || e.ctrlKey || e.metaKey || e.altKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))) return;
       e.preventDefault(); setKeysOpen(true);
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
@@ -727,7 +729,7 @@ export function App() {
                   <div key={label} style={{ background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
                     <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1 }}>{n}</div>
                     <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 2 }}>{label}</div>
-                    {sub && <div style={{ color: 'var(--accent)', fontSize: 11, marginTop: 3 }}>{sub}</div>}
+                    {sub && <div style={{ color: 'var(--accent-text)', fontSize: 11, marginTop: 3 }}>{sub}</div>}
                   </div>
                 ))}
               </div>
@@ -751,6 +753,7 @@ export function App() {
       {!isMobile && !pro && <div className="credit">{creditLinks}</div>}
 
       {overlay && <ScanOverlay scan={scan} closing={overlay === 'out'} hosted={scanHosted} />}
+      <Toasts />
       {!agreedTerms && <TermsGate onAgree={() => { localStorage.setItem('pz-terms-agreed', '1'); setAgreedTerms(true); }} />}
     </div>
   );
@@ -772,10 +775,10 @@ function NavBtn({ title, onClick, active, dot, children }: { title: string; onCl
   );
 }
 
-function ModalHead({ title, onClose }: { title: ReactNode; onClose: () => void }) {
+function ModalHead({ id, title, onClose }: { id?: string; title: ReactNode; onClose: () => void }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 12px 12px 16px', borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
-      <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600 }}>{title}</span>
+      <span id={id} style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600 }}>{title}</span>
       <IconBtn small title="Close" onClick={onClose}><IcoX /></IconBtn>
     </div>
   );
@@ -798,8 +801,7 @@ function TermsGate({ onAgree }: { onAgree: () => void }) {
   const TERMS = 'https://projectzomboid.com/blog/support/terms-conditions/';
   const p = { color: 'var(--muted)', fontSize: 13, lineHeight: 1.6, margin: '8px 0 0' } as const;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', display: 'grid', placeItems: 'center', zIndex: 600, padding: 20 }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="terms-title" style={{ ...MODAL, maxWidth: 460, padding: 20 }}>
+    <Dialog labelledBy="terms-title" zIndex={600} style={{ ...MODAL, maxWidth: 460, padding: 20 }}>
         <div id="terms-title" style={{ fontSize: 16, fontWeight: 700 }}>Welcome to PZ Survivor Studio</div>
         <p style={{ ...p, marginTop: 10 }}>
           PZ Survivor Studio is an unofficial, non-commercial fan app. It has <b style={{ color: 'var(--text)' }}>no affiliation or connection to The Indie Stone</b>.
@@ -809,10 +811,9 @@ function TermsGate({ onAgree }: { onAgree: () => void }) {
           By using this app and its Project Zomboid assets, you agree to the <a href={TERMS} target="_blank" rel="noopener noreferrer">Indie Stone Terms &amp; Conditions</a>. Anything you make with these assets must follow those Terms too.
         </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-          <button onClick={onAgree} style={{ height: 28, padding: '0 16px', fontSize: 12, fontWeight: 600 }}>I agree</button>
+          <button onClick={onAgree} data-autofocus style={{ height: 28, padding: '0 16px', fontSize: 12, fontWeight: 600 }}>I agree</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -892,9 +893,8 @@ function HistoryIcon({ size = 14 }: { size?: number }) {
 // Player-facing changelog dialog (opened from Help). Content lives in changelog.ts.
 function ChangelogModal({ onClose }: { onClose: () => void }) {
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', display: 'grid', placeItems: 'center', zIndex: 620, padding: 20 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ ...MODAL, maxWidth: 540, maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <ModalHead title="What's new" onClose={onClose} />
+    <Dialog onClose={onClose} labelledBy="changelog-title" zIndex={620} style={{ ...MODAL, maxWidth: 540, maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <ModalHead id="changelog-title" title="What's new" onClose={onClose} />
         <div style={{ overflow: 'auto', padding: '0 16px 16px' }}>
           {CHANGELOG.map((e, i) => (
             <div key={i} style={{ marginTop: 12 }}>
@@ -908,8 +908,7 @@ function ChangelogModal({ onClose }: { onClose: () => void }) {
             </div>
           ))}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

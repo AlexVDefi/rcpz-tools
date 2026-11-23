@@ -3,6 +3,7 @@ import { nativeBridge } from './platform/native-fs';
 import { agoLabel } from './useAnimProject';
 import { newProjectId, parseProjectFile, projectFileName, projectLibrary, projectStats, statsLine, uniqueName, type CurrentProject, type ProjectRecord } from './projects';
 import { IconBtn, Tool } from './ui/Panel';
+import { Dialog } from './ui/Dialog';
 import { IcoCopy, IcoDownload, IcoFolderOpen, IcoPencil, IcoPlus, IcoSave, IcoSaveAs, IcoTrash, IcoUser, IcoX } from './ui/icons';
 
 export type ProjectInfo = { name: string | null; dirty: boolean };
@@ -38,10 +39,6 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
     catch (e) { setRecords([]); toast('could not read the project library: ' + (e instanceof Error ? e.message : String(e))); }
   }, [toast]);
   useEffect(() => { void refresh(); }, [refresh]);
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key !== 'Escape' || busy) return; if (ask) setAsk(null); else onClose(); };
-    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
-  }, [onClose, busy, ask]);
 
   const names = (records ?? []).map((r) => r.name);
 
@@ -101,7 +98,7 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/json' }));
     a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
-    toast(`exported ${fileName}`);
+    toast(`Downloaded ${fileName}`);
   };
   const importFile = () => {
     const inp = document.createElement('input');
@@ -122,10 +119,9 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
 
   const locked = !!busy;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => { if (!busy) onClose(); }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ position: 'relative', width: 760, maxWidth: '96vw', maxHeight: '88vh', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 70px var(--scrim)' }}>
+    <Dialog onClose={busy ? undefined : ask ? () => setAsk(null) : onClose} scrimCloses={!ask} labelledBy="projects-title" style={{ position: 'relative', width: 760, maxWidth: '96vw', maxHeight: '88vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '12px 12px 12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Projects</span>
+          <span id="projects-title" style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Projects</span>
           <IconBtn small title="Close (Esc)" onClick={() => { if (!busy) onClose(); }}><IcoX /></IconBtn>
         </div>
 
@@ -214,8 +210,8 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
             {busy ? (
               <div style={{ fontSize: 13, color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 8 }}><span className="spinner" />{busy.charAt(0).toUpperCase() + busy.slice(1).replace(/…$/, '')}</div>
             ) : ask && (
-              <div style={{ width: 440, maxWidth: '100%', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
-                <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{current ? 'Unsaved changes' : 'Keep the current workspace?'}</div>
+              <div role="alertdialog" aria-labelledby="projects-ask-title" style={{ width: 440, maxWidth: '100%', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
+                <div id="projects-ask-title" style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{current ? 'Unsaved changes' : 'Keep the current workspace?'}</div>
                 <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 12 }}>
                   {current ? <>Save the changes to <b style={{ color: 'var(--text)' }}>{current.name}</b> before {ask.label}?</> : <>It isn't saved as a project. Save it before {ask.label}, or it is replaced.</>}
                 </div>
@@ -232,7 +228,6 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
             )}
           </div>
         )}
-      </div>
-    </div>
+    </Dialog>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AuthState } from './auth';
 import { IconBtn } from '../ui/Panel';
 import { IcoX } from '../ui/icons';
+import { Dialog } from '../ui/Dialog';
 
 // Email + password sign-in / sign-up dialog for the optional online sharing feature, plus a
 // "forgot password" mode that emails a reset link.
@@ -44,11 +45,10 @@ export function AuthModal({ auth, onClose }: { auth: AuthState; onClose: () => v
   const cta = busy ? 'Please wait' : mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send reset link';
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <form onClick={(e) => e.stopPropagation()} onSubmit={submit}
-        style={{ width: 360, maxWidth: '92vw', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16, boxShadow: '0 24px 70px var(--scrim)' }}>
+    <Dialog onClose={onClose} labelledBy="auth-title" scrimCloses={false} style={{ width: 360, maxWidth: '92vw', padding: 16 }}>
+      <form onSubmit={submit}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
-          <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
+          <div id="auth-title" style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
           <span className="infoi">i<span className="tip">{hint}</span></span>
           <span style={{ flex: 1 }} />
           <IconBtn small title="Close" onClick={onClose}><IcoX /></IconBtn>
@@ -87,6 +87,6 @@ export function AuthModal({ auth, onClose }: { auth: AuthState; onClose: () => v
           )}
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }
