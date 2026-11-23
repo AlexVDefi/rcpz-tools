@@ -16,10 +16,10 @@ export function ClipBar({ engine, actorId, clip, fps, xOfF, pxPerFrame, lastX, t
   const [live, setLive] = useState(false);
   if (clip.len <= 0) {
     return (
-      <div role="button" title={`${clip.seqCount} clip sequence, not built yet. Click to play it`} onClick={(e) => onOpen(e.currentTarget)}
-        style={{ position: 'absolute', left: xOfF(clip.start), top, height, padding: '0 6px', display: 'flex', alignItems: 'center', fontSize: 10, borderRadius: 4, border: '1px dashed var(--muted)', color: 'var(--muted)', cursor: 'pointer', whiteSpace: 'nowrap', zIndex: 2 }}>
+      <button type="button" title={`${clip.seqCount} clip sequence, not built yet. Click to play it`} onClick={(e) => onOpen(e.currentTarget)}
+        style={{ all: 'unset', boxSizing: 'border-box', position: 'absolute', left: xOfF(clip.start), top, height, padding: '0 6px', display: 'flex', alignItems: 'center', fontSize: 10, borderRadius: 4, border: '1px dashed var(--muted)', color: 'var(--muted)', cursor: 'pointer', whiteSpace: 'nowrap', zIndex: 2 }}>
         Sequence ({clip.seqCount})
-      </div>
+      </button>
     );
   }
   const x0 = xOfF(clip.start), w = Math.max(4, xOfF(clip.start + clip.len) - x0);

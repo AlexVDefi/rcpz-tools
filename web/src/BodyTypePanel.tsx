@@ -81,7 +81,7 @@ export default function BodyTypePanel({ shape, gender, charScale, onChange }: {
                   <span title={c.tip || undefined}>{c.label}</span>
                   <span style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.floor(v * 100 + 0.5)}%</span>
                 </div>
-                <input type="range" min={c.min} max={c.max} step={0.01} value={v} title="Double-click to reset"
+                <input type="range" aria-label={c.label} min={c.min} max={c.max} step={0.01} value={v} title="Double-click to reset"
                   onChange={(e) => setValue(c, Number(e.target.value))} onDoubleClick={() => setValue(c, 1)}
                   onContextMenu={(e) => { e.preventDefault(); setValue(c, 1); }}
                   style={{ width: '100%', accentColor: 'var(--accent)' }} />

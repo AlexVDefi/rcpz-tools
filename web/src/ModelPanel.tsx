@@ -37,7 +37,7 @@ const rowLabel: CSSProperties = { fontSize: 11, color: 'var(--muted)', flexShrin
 const unit: CSSProperties = { fontSize: 11, color: 'var(--muted)' };
 const fieldStyle: CSSProperties = { width: 56, height: 24, boxSizing: 'border-box', fontSize: 12, padding: '0 4px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' };
 const selStyle: CSSProperties = { flex: 1, minWidth: 0, height: 24, fontSize: 12, padding: '0 4px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' };
-const menuItem: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, padding: '5px 7px', borderRadius: 6, fontSize: 12, cursor: 'pointer', color: 'var(--text)' };
+const menuItem: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, width: '100%', boxSizing: 'border-box', padding: '5px 7px', border: 0, borderRadius: 6, background: 'transparent', fontSize: 12, textAlign: 'left', cursor: 'pointer', color: 'var(--text)' };
 const AXIS = ['X', 'Y', 'Z'];
 const MAX_ACTORS = 8;
 const IcoFacing = () => <Svg size={12}><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></Svg>;
@@ -116,13 +116,13 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
             {[0, 1, 2].map((i) => (
               <div key={`p${i}`} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                 <span style={{ ...rowLabel, width: 12 }}>{AXIS[i]}</span>
-                <input type="range" min={-8} max={8} step={0.01} value={a.pos[i]} disabled={i === 1 && a.stick} onChange={(e) => setPos(i, Number(e.target.value))} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)', opacity: i === 1 && a.stick ? 0.4 : 1 }} />
-                <input type="number" step={0.05} value={Number(a.pos[i].toFixed(3))} disabled={i === 1 && a.stick} onChange={(e) => setPos(i, Number(e.target.value))} style={fieldStyle} />
+                <input type="range" aria-label={`Position ${AXIS[i]}`} min={-8} max={8} step={0.01} value={a.pos[i]} disabled={i === 1 && a.stick} onChange={(e) => setPos(i, Number(e.target.value))} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)', opacity: i === 1 && a.stick ? 0.4 : 1 }} />
+                <input type="number" aria-label={`Position ${AXIS[i]} value`} step={0.05} value={Number(a.pos[i].toFixed(3))} disabled={i === 1 && a.stick} onChange={(e) => setPos(i, Number(e.target.value))} style={fieldStyle} />
               </div>
             ))}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }} title="Facing">
               <span style={{ ...rowLabel, width: 12, display: 'grid' }}><IcoFacing /></span>
-              <input type="range" min={-180} max={180} step={1} value={facingDeg} disabled={a.autoFace} onChange={(e) => { eng?.setActorFacingDeg(a.id, Number(e.target.value)); bump(); }} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)', opacity: a.autoFace ? 0.4 : 1 }} />
+              <input type="range" aria-label="Facing" min={-180} max={180} step={1} value={facingDeg} disabled={a.autoFace} onChange={(e) => { eng?.setActorFacingDeg(a.id, Number(e.target.value)); bump(); }} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)', opacity: a.autoFace ? 0.4 : 1 }} />
               <input type="number" value={facingDeg} disabled={a.autoFace} onChange={(e) => { eng?.setActorFacingDeg(a.id, Number(e.target.value)); bump(); }} style={fieldStyle} />
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', marginTop: 8 }}>
@@ -163,7 +163,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
               {(['Right', 'Up', 'Forward'] as const).map((lbl, i) => (
                 <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                   <span style={{ ...rowLabel, width: 46 }}>{lbl}</span>
-                  <input type="range" min={-4} max={4} step={0.05} value={fl.offset[i]} onChange={(e) => { const o = [...fl.offset] as [number, number, number]; o[i] = Number(e.target.value); setFollow({ offset: o }); }} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)' }} />
+                  <input type="range" aria-label={`Offset ${lbl}`} min={-4} max={4} step={0.05} value={fl.offset[i]} onChange={(e) => { const o = [...fl.offset] as [number, number, number]; o[i] = Number(e.target.value); setFollow({ offset: o }); }} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)' }} />
                   <input type="number" step={0.1} value={Number(fl.offset[i].toFixed(2))} onChange={(e) => { const o = [...fl.offset] as [number, number, number]; o[i] = Number(e.target.value); setFollow({ offset: o }); }} style={fieldStyle} />
                 </div>
               ))}
@@ -211,6 +211,13 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
   const full = actors.length >= MAX_ACTORS;
   const [picking, setPicking] = useState(false);
   const m = useMobileUI();
+  const menuKeys = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setAddOpen(false); setPicking(false); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('button')];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+  };
   const popover: CSSProperties = { position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, marginTop: 4, background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 8, padding: 4, overflow: 'auto', boxShadow: '0 12px 30px -10px rgba(0,0,0,.8)' };
   return (
     <div style={{ position: 'relative' }}>
@@ -219,43 +226,48 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
         <Tool onClick={() => { setAddOpen(!addOpen); setPicking(false); }} disabled={full} active={addOpen && !full}
           title={full ? `Limit is ${MAX_ACTORS}` : 'Add a survivor or animal'}><IcoPlus /></Tool>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
+      <div role="list" aria-label="Cast" style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
         {actors.map((x) => {
           const sel = selActors.includes(x.id), active = x.id === activeId;
+          const select = () => { const act = engine?.actorById(x.id); if (act) engine?.selectActor(act); bump(); };
           return (
-            <div key={x.id} onClick={() => { const act = engine?.actorById(x.id); if (act) engine?.selectActor(act); bump(); }}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: m ? 40 : 28, padding: '0 4px 0 8px', fontSize: 12, cursor: 'pointer', background: sel ? 'var(--accent-soft)' : 'transparent', color: sel ? 'var(--accent-text)' : 'var(--text)' }}>
-              <span title={active ? 'Active, tabs edit this one' : 'Click to make active'} style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: active ? 'var(--warn)' : 'transparent', border: active ? 'none' : '1px solid var(--line)' }} />
-              {renaming === x.id ? (
-                <input autoFocus defaultValue={x.name} onClick={(e) => e.stopPropagation()} onBlur={(e) => { engine?.renameActor(x.id, e.target.value.trim() || x.name); setRenaming(null); bump(); }}
-                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null); }}
+            <div key={x.id} role="listitem"
+              style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: m ? 40 : 28, padding: '0 4px 0 8px', fontSize: 12, background: sel ? 'var(--accent-soft)' : 'transparent', color: sel ? 'var(--accent-text)' : 'var(--text)' }}>
+              {renaming === x.id ? (<>
+                <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: active ? 'var(--warn)' : 'transparent', border: active ? 'none' : '1px solid var(--line)' }} />
+                <input autoFocus defaultValue={x.name} aria-label="Survivor name" onBlur={(e) => { engine?.renameActor(x.id, e.target.value.trim() || x.name); setRenaming(null); bump(); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }}
                   style={{ flex: 1, minWidth: 0, height: 22, fontSize: 12, padding: '0 4px', borderRadius: 4, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' }} />
-              ) : (
-                <span onDoubleClick={(e) => { e.stopPropagation(); setRenaming(x.id); }} title="Double-click to rename"
-                  style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: x.hidden ? 0.45 : 1 }}>{x.name}</span>
+              </>) : (
+                <button type="button" className="pz-rowbtn" onClick={select} onDoubleClick={() => setRenaming(x.id)} onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setRenaming(x.id); } }}
+                  aria-pressed={sel} aria-label={`${x.name}${active ? ', active' : ''}`} title={active ? 'Active, tabs edit this one. F2 or double-click to rename' : 'Make active. F2 or double-click to rename'}
+                  style={{ gap: 6, minHeight: m ? 40 : 28, color: 'inherit' }}>
+                  <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: active ? 'var(--warn)' : 'transparent', border: active ? 'none' : '1px solid var(--line)' }} />
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: x.hidden ? 0.45 : 1 }}>{x.name}</span>
+                </button>
               )}
               {x.locked && <span title="Locked" style={{ display: 'grid', color: 'var(--muted)' }}><IcoLock size={12} /></span>}
-              <span role="button" title={x.hidden ? 'Show' : 'Hide'} aria-label={x.hidden ? 'Show' : 'Hide'} onClick={(e) => { e.stopPropagation(); engine?.setActorHidden(x.id, !x.hidden); bump(); }}
-                style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, cursor: 'pointer', color: 'var(--muted)', opacity: x.hidden ? 0.6 : 1 }}>{x.hidden ? <IcoEyeOff size={13} /> : <IcoEye size={13} />}</span>
+              <button type="button" className="pz-mini" title={x.hidden ? 'Show' : 'Hide'} aria-label={`${x.hidden ? 'Show' : 'Hide'} ${x.name}`} aria-pressed={!!x.hidden} onClick={() => { engine?.setActorHidden(x.id, !x.hidden); bump(); }}
+                style={{ width: 24, height: 24, color: 'var(--muted)', opacity: x.hidden ? 0.6 : 1 }}>{x.hidden ? <IcoEyeOff size={13} /> : <IcoEye size={13} />}</button>
             </div>
           );
         })}
       </div>
       {addOpen && !full && picking && (
-        <div style={{ ...popover, maxHeight: 360 }}>
-          <div onClick={() => setPicking(false)} {...hover} style={{ ...menuItem, color: 'var(--muted)', marginBottom: 4 }}><IcoChevron rot={90} />Back</div>
+        <div style={{ ...popover, maxHeight: 360 }} onKeyDown={menuKeys}>
+          <button type="button" autoFocus onClick={() => setPicking(false)} {...hover} style={{ ...menuItem, color: 'var(--muted)', marginBottom: 4 }}><IcoChevron rot={90} />Back</button>
           <AnimalPicker animals={animals.list} thumb={animals.thumb} onPick={(key) => { animals.onAdd(key); setAddOpen(false); setPicking(false); }} />
         </div>
       )}
       {addOpen && !full && !picking && (
-        <div style={{ ...popover, maxHeight: 220 }}>
-          <div onClick={() => { onAdd('blank'); setAddOpen(false); }} {...hover} style={menuItem}>Blank survivor</div>
-          <div onClick={() => setPicking(true)} {...hover} style={menuItem}><span style={{ flex: 1 }}>Animal</span><IcoChevron rot={-90} /></div>
-          <div onClick={() => { onAdd('duplicate'); setAddOpen(false); }} {...hover} style={menuItem}>Duplicate active</div>
-          {onGroupPhoto && <div onClick={() => { onGroupPhoto(); setAddOpen(false); }} {...hover} style={menuItem}>Group photo from a crowd file</div>}
-          {presetNames.length > 0 && <div style={{ ...secLabel, marginTop: 6, padding: '0 7px' }}>Library</div>}
+        <div role="menu" aria-label="Add" style={{ ...popover, maxHeight: 220 }} onKeyDown={menuKeys}>
+          <button type="button" role="menuitem" autoFocus onClick={() => { onAdd('blank'); setAddOpen(false); }} {...hover} style={menuItem}>Blank survivor</button>
+          <button type="button" role="menuitem" aria-haspopup="true" onClick={() => setPicking(true)} {...hover} style={menuItem}><span style={{ flex: 1 }}>Animal</span><IcoChevron rot={-90} /></button>
+          <button type="button" role="menuitem" onClick={() => { onAdd('duplicate'); setAddOpen(false); }} {...hover} style={menuItem}>Duplicate active</button>
+          {onGroupPhoto && <button type="button" role="menuitem" onClick={() => { onGroupPhoto(); setAddOpen(false); }} {...hover} style={menuItem}>Group photo from a crowd file</button>}
+          {presetNames.length > 0 && <div role="presentation" style={{ ...secLabel, marginTop: 6, padding: '0 7px' }}>Library</div>}
           {presetNames.map((n) => (
-            <div key={n} onClick={() => { onAdd('preset', n); setAddOpen(false); }} {...hover} style={{ ...menuItem, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n}</div>
+            <button key={n} type="button" role="menuitem" onClick={() => { onAdd('preset', n); setAddOpen(false); }} {...hover} style={{ ...menuItem, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n}</button>
           ))}
         </div>
       )}

@@ -1232,8 +1232,25 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     discardCurrentClip();
     void playClip(idleClip);
   };
+  type WornSnap = ReturnType<CharacterEngine['clothingState']>;
+  /** Dress a survivor back to a recorded outfit, for undo and redo. */
+  const restoreWorn = async (actorId: string, want: WornSnap) => {
+    const eng = engineRef.current; if (!eng) return;
+    if (eng.activeActorId() !== actorId) { eng.setActiveActorId(actorId); await settle(); }
+    const have = eng.clothingState();
+    for (const c of have) if (!want.some((w) => w.name === c.name)) await eng.unequipClothing(c.name);
+    for (const w of want) if (!have.some((c) => c.name === w.name)) { const item = clothing.find((x) => x.name === w.name); if (item) await eng.toggleClothing(item, w.tint, { textureChoice: w.textureChoice, baseTexture: w.baseTexture }); }
+    setEquipTick((t) => t + 1);
+  };
+  const restoreWornRef = useRef(restoreWorn); restoreWornRef.current = restoreWorn;
+  const recordDress = (actorId: string, before: WornSnap, after: WornSnap) => {
+    const sig = (w: WornSnap) => w.map((c) => c.name).sort().join('|');
+    if (sig(before) === sig(after)) return;
+    engineRef.current?.pushExternalHistory(() => { void guard(() => restoreWornRef.current(actorId, before)); }, () => { void guard(() => restoreWornRef.current(actorId, after)); });
+  };
   const toggleCloth = (it: { name: string }) => guard(async () => {
     const eng = engineRef.current!;
+    const actorId = eng.activeActorId(), before = eng.clothingState();
     if (!eng.isEquipped(it.name)) { // one item per slot, and exclusive slots knock each other off, as in the game
       const locOf = (n: string) => clothing.find((c) => c.name === n)?.location;
       const loc = locOf(it.name);
@@ -1241,7 +1258,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       for (const n of off) await eng.unequipClothing(n);
       if (off.length) notify(`Took off ${off.map((n: string) => nameToLabel.get(n) ?? n).join(', ')}`);
     }
-    return eng.toggleClothing(it, pendingTints[it.name] ?? null);
+    const on = await eng.toggleClothing(it, pendingTints[it.name] ?? null);
+    recordDress(actorId, before, eng.clothingState());
+    return on;
   });
   const setClothTint = (name: string, tint: number[] | null) => guard(() => engineRef.current!.setClothingTint(name, tint));
   // The colour shown on a tintable garment's swatch: the live tint if it's worn, else the pending pick.
@@ -1279,7 +1298,12 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const toggleMatchBeard = (on: boolean) => { setMatchBeard(on); if (on) recolourPart('beard', hairColor); };
   // equipped-panel actions
   const toggleHide = (name: string, hidden: boolean) => guard(() => engineRef.current!.setItemHidden(name, hidden));
-  const removeEquip = (name: string, type: 'clothing' | 'held') => guard(() => engineRef.current!.removeEquipped(name, type));
+  const removeEquip = (name: string, type: 'clothing' | 'held') => guard(async () => {
+    const eng = engineRef.current!;
+    const actorId = eng.activeActorId(), before = eng.clothingState();
+    await eng.removeEquipped(name, type);
+    if (type === 'clothing') recordDress(actorId, before, eng.clothingState());
+  });
 
   // studio: push camera preset / aspect / turntable into the engine (aspect first so presets reframe)
   useEffect(() => { const e = engineRef.current; if (!e) return; e.setExportAspect(studioAspect); e.applyCameraPreset(camPreset); }, [studioAspect]);
@@ -2723,18 +2747,18 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             return (
               <>
                 {hasLoc && (
-                  <span role="button" title="Attach to a body location"
+                  <button type="button" className="pz-mini" title="Attach to a body location" aria-label={`Attach ${it.label} to a body location`}
                     onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setCardLoc({ item: it, x: r.left, y: r.bottom + 4 }); }}
                     style={{ position: 'absolute', bottom: 4, left: 4, display: 'grid', placeItems: 'center', width: 24, height: 24, borderRadius: 6, cursor: 'pointer', background: onBody ? 'var(--accent)' : 'var(--float)', color: onBody ? 'var(--on-accent)' : 'var(--text)', border: '1px solid ' + (onBody ? 'var(--accent)' : 'var(--line)'), boxShadow: '0 1px 2px var(--scrim)' }}>
                     <IcoBody size={15} />
-                  </span>
+                  </button>
                 )}
                 {hand && (
-                  <span role="button" title="Switch hand"
+                  <button type="button" className="pz-mini" title="Switch hand" aria-label={`Switch hand, now ${hand === 'left' ? 'left' : 'right'}`}
                     onClick={(e) => { e.stopPropagation(); setHeldHand(it.name, hand === 'left' ? 'right' : 'left'); }}
                     style={{ position: 'absolute', bottom: 4, right: 4, display: 'grid', placeItems: 'center', width: 24, height: 24, fontSize: 13, fontWeight: 700, lineHeight: 1, borderRadius: 6, cursor: 'pointer', background: 'var(--accent)', color: 'var(--on-accent)' }}>
                     {hand === 'left' ? 'L' : 'R'}
-                  </span>
+                  </button>
                 )}
               </>
             );
@@ -2988,10 +3012,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <span title={nowPlaying || undefined} style={{ color: 'var(--muted)', background: 'var(--scrim)', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, minWidth: 0, maxWidth: isMobile ? '100%' : 340, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nowPlaying || 'Pick a clip'}</span>
           {animProject.restorable && !restoreDismissed && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--sel)', background: 'var(--scrim)', padding: '4px 6px 4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              <span role="button" onClick={() => animProject.restore()} title={`Restore last session's ${animProject.restorable.clips} edited animation${animProject.restorable.clips === 1 ? '' : 's'}`} style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <button type="button" className="pz-mini" onClick={() => animProject.restore()} title={`Restore last session's ${animProject.restorable.clips} edited animation${animProject.restorable.clips === 1 ? '' : 's'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <IcoReset size={13} />Restore {animProject.restorable.clips}
-              </span>
-              <span role="button" aria-label="Not now" onClick={() => setRestoreDismissed(true)} title="Not now" style={{ cursor: 'pointer', color: 'var(--muted)', display: 'inline-grid', placeItems: 'center', padding: '0 2px' }}><IcoX size={11} /></span>
+              </button>
+              <button type="button" className="pz-mini" aria-label="Not now" onClick={() => setRestoreDismissed(true)} title="Not now" style={{ color: 'var(--muted)', padding: '0 2px' }}><IcoX size={11} /></button>
             </span>
           )}
           {idleClip && <button data-tour="idle" className="secondary" title="Reset to idle" aria-label="Reset to idle" onClick={() => { const e = engineRef.current; if (e?.hasCurrentEdits() && pose.dirty) setResetConfirm({ name: pose.savedName || (editState.clip || 'anim') + '_Edited' }); else resetToIdle(); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: isMobile ? 36 : 24, padding: isMobile ? '0 12px' : '0 8px', fontSize: isMobile ? 13 : 12, lineHeight: 1, flexShrink: 0 }}><IcoReset size={isMobile ? 15 : 13} />Idle</button>}
@@ -3028,10 +3052,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             <Tool active={camOpen} onClick={() => openPanel('camera', !camOpen)} title="Camera settings"><IcoCamera size={16} /></Tool>
             </>)}
             {!isMobile && <span style={{ width: 1, height: 18, background: 'var(--line)', margin: '0 2px' }} />}
-            {!isMobile && (<>
+            {!isMobile ? (<>
               <Tool disabled={!canUndo} onClick={() => engineRef.current?.undo()} title="Undo (Ctrl+Z)"><IcoUndo size={16} /></Tool>
               <Tool disabled={!canRedo} onClick={() => engineRef.current?.redo()} title="Redo (Ctrl+Y)"><IcoRedo size={16} /></Tool>
               <span style={{ width: 1, height: 18, background: 'var(--line)', margin: '0 2px' }} />
+            </>) : (<>
+              <button type="button" className="pz-tool pz-mobile" disabled={!canUndo} onClick={() => engineRef.current?.undo()} title="Undo" aria-label="Undo"><IcoUndo size={18} /></button>
+              <button type="button" className="pz-tool pz-mobile" disabled={!canRedo} onClick={() => engineRef.current?.redo()} title="Redo" aria-label="Redo"><IcoRedo size={18} /></button>
             </>)}
             <div data-tour="camera" role="radiogroup" className="pz-group">
               <button type="button" role="radio" aria-checked={camMode === 'orbit'} className={`pz-seg${isMobile ? ' pz-mobile' : ''}`} style={{ padding: isMobile ? '0 10px' : '0 6px' }}
@@ -3265,7 +3292,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <Tool active={timelineOpen} onClick={() => setTimelineOpen((v) => !v)} title="Timeline: every survivor's clips, sequences, camera and moves"><IcoTimeline size={16} /></Tool>
           {editState.active && !isMobile
             ? <span style={{ flex: 1 }} /> // in edit mode the dopesheet strip above is the scrubber
-            : <input ref={scrubRef} type="range" min={0} max={1000} defaultValue={0}
+            : <input ref={scrubRef} type="range" min={0} max={1000} defaultValue={0} aria-label="Playback position"
                 onMouseDown={() => { scrubbingRef.current = true; }} onMouseUp={() => { scrubbingRef.current = false; }}
                 onInput={(e) => engineRef.current?.seek(Number((e.target as HTMLInputElement).value) / 1000)}
                 style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)' }} />}
@@ -3616,14 +3643,14 @@ function ClipStatusMark({ engine, name, boneTick, bump }: { engine: CharacterEng
   const w = engine?.worklistItem(name);
   if (!w) return null;
   return (
-    <span role="button" title={`${STATUS_LABEL[w.status]} (click to change)`} aria-label={STATUS_LABEL[w.status]}
+    <button type="button" className="pz-mini" title={`${STATUS_LABEL[w.status]} (click to change)`} aria-label={`${STATUS_LABEL[w.status]}. Change status`}
       onClick={(e) => { e.stopPropagation(); e.preventDefault(); engine!.setClipStatus(name, nextStatus(w.status)); bump(); }}
-      style={{ color: STATUS_COLOR[w.status], display: 'inline-grid', lineHeight: 1, cursor: 'pointer', flexShrink: 0 }}>
+      style={{ color: STATUS_COLOR[w.status], lineHeight: 1 }}>
       <svg width={10} height={10} viewBox="0 0 10 10" aria-hidden="true">
         <circle cx={5} cy={5} r={4} fill={w.status === 'done' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.4} />
         {w.status === 'wip' && <path d="M5 1a4 4 0 0 1 0 8z" fill="currentColor" />}
       </svg>
-    </span>
+    </button>
   );
 }
 
@@ -3869,7 +3896,7 @@ function SceneControls({ floorSel, onPreset, onClear, scene, shot }: {
     return (
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 5 }}>
         <span style={{ width: 62, fontSize: 12, color: 'var(--muted)' }}>{name}</span>
-        <input type="range" min={min} max={max} step={0.01} value={light[k]} onChange={(e) => setL(k, Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--accent)' }} />
+        <input type="range" aria-label={name} min={min} max={max} step={0.01} value={light[k]} onChange={(e) => setL(k, Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--accent)' }} />
         <span style={{ width: 34, fontSize: 11, textAlign: 'right', fontFamily: 'monospace', color: 'var(--muted)' }}>{light[k].toFixed(2)}</span>
         <Tool onClick={() => setL(k, LIGHT_DEFAULT[k])} disabled={atDefault} title={`Reset ${name} to ${LIGHT_DEFAULT[k]}`}><IcoReset size={12} /></Tool>
       </div>
@@ -3895,7 +3922,7 @@ function SceneControls({ floorSel, onPreset, onClear, scene, shot }: {
         </div>
         {shot.bg.mode !== 'transparent' && <ColorPicker value={shot.bg.color1} onChange={(hex) => shot.setBg({ ...shot.bg, color1: hex })} title="Color 1" />}
         {shot.bg.mode === 'gradient' && <ColorPicker value={shot.bg.color2} onChange={(hex) => shot.setBg({ ...shot.bg, color2: hex })} title="Color 2" />}
-        {shot.bg.mode === 'gradient' && <input type="range" min={0} max={360} value={shot.bg.angle} onChange={(e) => shot.setBg({ ...shot.bg, angle: Number(e.target.value) })} title="Angle" style={{ width: 90, accentColor: 'var(--accent)' }} />}
+        {shot.bg.mode === 'gradient' && <input type="range" min={0} max={360} value={shot.bg.angle} onChange={(e) => shot.setBg({ ...shot.bg, angle: Number(e.target.value) })} title="Angle" aria-label="Gradient angle" style={{ width: 90, accentColor: 'var(--accent)' }} />}
       </div>
 
       <div style={{ marginTop: 12 }}>
@@ -4225,7 +4252,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
             posed and animated against real furniture and doorways. */}
         <label style={lbl}>Body scale</label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 6px' }}>
-          <input type="range" min={SCALE_MIN} max={SCALE_MAX} step={0.005} value={charScale}
+          <input type="range" aria-label="Body scale" min={SCALE_MIN} max={SCALE_MAX} step={0.005} value={charScale}
             onChange={(e) => onCharScale(Number(e.target.value))} title="Character size"
             style={{ flex: 1, accentColor: 'var(--accent)' }} />
           <ScaleInput value={charScale} onCommit={onCharScale} />

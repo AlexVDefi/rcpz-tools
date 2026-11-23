@@ -87,9 +87,11 @@ function Stepper({ icon, title, minus, plus, onMinus, onPlus, children }: { icon
 }
 function SecHead({ h, label, open, onClick, extra }: { h: number; label: string; open: boolean; onClick: () => void; extra?: ReactNode }) {
   return (
-    <div onClick={onClick} title={open ? 'Collapse' : 'Expand'}
-      style={{ height: h, display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', userSelect: 'none', fontSize: 11, fontWeight: 600, lineHeight: 1, color: 'var(--muted)', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-      <IcoChevron size={9} rot={open ? 0 : -90} />{label}{extra}
+    <div style={{ height: h, display: 'flex', alignItems: 'center', gap: 4, userSelect: 'none', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+      <button type="button" className="pz-rowbtn" onClick={onClick} aria-expanded={open} title={open ? 'Collapse' : 'Expand'} style={{ flex: '0 1 auto', gap: 4, fontSize: 11, fontWeight: 600, lineHeight: 1, color: 'var(--muted)' }}>
+        <IcoChevron size={9} rot={open ? 0 : -90} />{label}
+      </button>
+      {extra}
     </div>
   );
 }
@@ -580,29 +582,29 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         <div style={{ width: gutterW, flexShrink: 0 }}>
           <div style={{ height: HEAD }} />
           <SecHead h={SECH} label="Scene" open={!sections.scene} onClick={() => setSections((v) => ({ ...v, scene: !v.scene }))}
-            extra={objLanes > 1 && <span role="button" aria-pressed={solo} onClick={(e) => { e.stopPropagation(); toggleSolo(); }} title={solo ? `Show all ${objLanes}` : 'Show selected survivor only'} style={{ marginLeft: 6, padding: '1px 5px', borderRadius: 999, fontSize: 10, border: `1px solid ${solo ? 'transparent' : 'var(--line)'}`, color: solo ? 'var(--accent-text)' : 'var(--muted)', background: solo ? 'var(--accent-soft)' : 'transparent' }}>{solo ? `1/${objLanes}` : 'All'}</span>} />
+            extra={objLanes > 1 && <button type="button" className="pz-mini" aria-pressed={solo} onClick={(e) => { e.stopPropagation(); toggleSolo(); }} title={solo ? `Show all ${objLanes}` : 'Show selected survivor only'} style={{ marginLeft: 6, padding: '1px 5px', borderRadius: 999, fontSize: 10, border: `1px solid ${solo ? 'transparent' : 'var(--line)'}`, color: solo ? 'var(--accent-text)' : 'var(--muted)', background: solo ? 'var(--accent-soft)' : 'transparent' }}>{solo ? `1/${objLanes}` : 'All'}</button>} />
           {!sections.scene && sceneLanes.map((L) => (
             <div key={L.kind + L.id} title={`${L.label}${L.follow ? ' (follows another)' : ''}`}
               style={{ height: laneH(L), fontSize: 11, color: 'var(--muted)', opacity: L.hidden ? 0.45 : 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{L.label}</div>
           ))}
           {!sections.scene && partner && (
-            <div role="button" onClick={() => { eng.setActiveActorId(partner.id); bump(); }} title={`Pose ${partner.label}`}
-              style={{ height: LANE, display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text)', overflow: 'hidden', whiteSpace: 'nowrap', cursor: 'pointer' }}><span style={{ display: 'grid', flexShrink: 0, color: 'var(--muted)' }}><IcoSwap /></span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{partner.label}</span></div>
+            <button type="button" className="pz-rowbtn" onClick={() => { eng.setActiveActorId(partner.id); bump(); }} title={`Pose ${partner.label}`}
+              style={{ width: '100%', height: LANE, gap: 4, fontSize: 11, color: 'var(--text)', overflow: 'hidden', whiteSpace: 'nowrap' }}><span style={{ display: 'grid', flexShrink: 0, color: 'var(--muted)' }}><IcoSwap /></span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{partner.label}</span></button>
           )}
           {events && (<>
             <SecHead h={SECH} label={events.label} open={evOpen} onClick={() => setEvOpen((v) => !v)}
-              extra={<span role="button" title="Add an event at the playhead" onClick={(e) => { e.stopPropagation(); toggleEvMenu(e.currentTarget); }}
-                style={{ marginLeft: 6, display: 'grid', placeItems: 'center', width: 14, height: 14, borderRadius: 999, border: '1px solid var(--line)', color: 'var(--text)' }}><IcoPlus size={10} /></span>} />
+              extra={<button type="button" className="pz-mini" title="Add an event at the playhead" aria-label="Add an event at the playhead" onClick={(e) => { e.stopPropagation(); toggleEvMenu(e.currentTarget); }}
+                style={{ marginLeft: 6, width: 14, height: 14, borderRadius: 999, border: '1px solid var(--line)', color: 'var(--text)' }}><IcoPlus size={10} /></button>} />
             {evOpen && <div style={{ height: EVL }} />}
           </>)}
           <SecHead h={SECH} label="Bones" open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
           {summaryTicks.length > 0 && <div title="Every keyed frame" style={{ height: SUM, fontSize: 11, color: 'var(--muted)', lineHeight: `${SUM}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isMobile ? 'All' : 'Summary'}</div>}
           <div ref={gutterVpRef} style={{ height: sections.bones ? 0 : lanesShown, overflowY: 'hidden', paddingBottom: sections.bones ? 0 : 2 }}>
             {tracks.map((t) => t.freeze ? (
-              <div key={t.bone} className="ds-frzlbl" role="button" onClick={() => pickFreeze(t.bone)} title={`${t.freeze.label} frozen from frame ${frameNo(t.freeze.tick)}`}
-                style={{ height: LANE, display: 'flex', alignItems: 'center', gap: 2, fontSize: 11, color: '#96e6ff', lineHeight: `${LANE}px`, cursor: 'pointer', fontWeight: freezeSel === t.bone ? 700 : undefined }}>
-                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.freeze.label}</span>
-                <span role="button" className="ds-frzx" title="Unfreeze" onClick={(e) => { e.stopPropagation(); unfreezeGroup(t.freeze!.bones); if (freezeSel === t.bone) setFreezeSel(null); }}><IcoX size={10} /></span>
+              <div key={t.bone} className="ds-frzlbl" style={{ height: LANE, display: 'flex', alignItems: 'center', gap: 2, fontSize: 11, color: '#96e6ff', lineHeight: `${LANE}px`, fontWeight: freezeSel === t.bone ? 700 : undefined }}>
+                <button type="button" className="pz-rowbtn" onClick={() => pickFreeze(t.bone)} title={`${t.freeze.label} frozen from frame ${frameNo(t.freeze.tick)}`} aria-pressed={freezeSel === t.bone}
+                  style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.freeze.label}</button>
+                <button type="button" className="ds-frzx pz-mini" title="Unfreeze" aria-label={`Unfreeze ${t.freeze.label}`} onClick={(e) => { e.stopPropagation(); unfreezeGroup(t.freeze!.bones); if (freezeSel === t.bone) setFreezeSel(null); }}><IcoX size={10} /></button>
               </div>
             ) :<div key={t.bone} title={t.grip ? `${t.grip.label} (filled holds, hollow lets go)` : t.bone} style={{ height: LANE, fontSize: 11, color: t.grip ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{t.grip ? t.grip.label : t.bone.replace(/^Bip01_?/, '')}</div>)}
           </div>

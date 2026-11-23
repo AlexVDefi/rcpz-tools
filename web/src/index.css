@@ -248,3 +248,14 @@ details[open] .chev { transform: rotate(180deg); }
 /* ---- keyboard focus (last, so it outlasts the all: unset buttons above) ---- */
 :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 [role="dialog"]:focus, [role="dialog"]:focus-visible { outline: none; }
+/* ---- asset cards and rows: one real button each, with their small controls beside it, never inside ---- */
+.pz-cardbtn { all: unset; position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.pz-rowbtn { all: unset; flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.pz-mini { all: unset; display: grid; place-items: center; flex-shrink: 0; cursor: pointer; border-radius: 4px; }
+.pz-ovl > * { pointer-events: auto; }
+.pz-cardbtn:focus-visible, .pz-rowbtn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -3px; }
+.pz-mini:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.pz-link { all: unset; color: var(--accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.pz-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.pz-link { all: unset; color: var(--accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.pz-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }

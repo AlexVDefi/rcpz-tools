@@ -41,7 +41,7 @@ function ago(t: number | undefined): string {
 // chosen column count and the panel width, so it stays responsive as the split is dragged.
 export function AssetGrid<T extends GridItem>({
   items, facetLabel, active, onPick, renderThumb, facetOrder, extraControls, favActive, onToggleFav, tagsOf, overlay, minRows,
-  viewKey, modifiedOf, badge, listExtra, selected, selectableOf, onToggleSelect, footerExtra, clickSelects, selectTitle,
+  viewKey, modifiedOf, badge, listExtra, selected, selectableOf, onToggleSelect, footerExtra, clickSelects, selectTitle, onRename,
 }: {
   items: T[];
   facetLabel: string;
@@ -65,6 +65,7 @@ export function AssetGrid<T extends GridItem>({
   footerExtra?: (visible: T[]) => ReactNode; // gets what is currently shown, so "tick all shown" can act on it
   clickSelects?: boolean;                       // a click anywhere on an entry ticks it (shift = range), for a pure picker
   selectTitle?: string;
+  onRename?: (item: T) => void;                 // F2 on an entry
 }) {
   const [q, setQ] = useState('');
   const [facet, setFacet] = useState('');
@@ -158,6 +159,7 @@ export function AssetGrid<T extends GridItem>({
   const tick = (it: T, i: number, e: React.MouseEvent) => { e.stopPropagation(); if (tickable(it)) onToggleSelect!(it, i, e.shiftKey, filtered); };
   const pick = (it: T, i: number, e: React.MouseEvent) => (clickSelects && onToggleSelect ? tick(it, i, e) : onPick(it));
   const favTitle = (it: T) => (favActive?.(it) ? 'Remove from favorites' : 'Add to favorites');
+  const renameKey = (e: React.KeyboardEvent, it: T) => { if (e.key === 'F2' && onRename) { e.preventDefault(); onRename(it); } };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
@@ -225,17 +227,18 @@ export function AssetGrid<T extends GridItem>({
                 <div key={vr.key} onClick={(e) => pick(it, start, e)} title={it.label}
                   style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start}px)`, height: ROW_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px', cursor: 'pointer', borderBottom: '1px solid var(--line)', background: on ? 'var(--accent-soft)' : ticked ? 'var(--well)' : 'transparent', borderLeft: `2px solid ${on ? 'var(--accent)' : 'transparent'}` }}>
                   {onToggleSelect && (
-                    <input type="checkbox" checked={ticked} disabled={!tickable(it)} onClick={(e) => tick(it, start, e)} onChange={() => { /* handled on click, for shift-range */ }}
+                    <input type="checkbox" checked={ticked} disabled={!tickable(it)} aria-label={`Select ${it.label}`} onClick={(e) => tick(it, start, e)} onChange={() => { /* handled on click, for shift-range */ }}
                       style={{ accentColor: 'var(--accent)', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.3, flexShrink: 0 }} />
                   )}
                   {badge?.(it)}
                   {onToggleFav && (
-                    <span role="button" title={favTitle(it)} aria-label={favTitle(it)} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
-                      style={{ display: 'grid', cursor: 'pointer', color: favActive?.(it) ? 'var(--sel)' : 'var(--muted)', opacity: favActive?.(it) ? 1 : 0.6, flexShrink: 0 }}>{favActive?.(it) ? <IcoStarFill size={14} /> : <IcoStar size={14} />}</span>
+                    <button type="button" className="pz-mini" aria-pressed={!!favActive?.(it)} title={favTitle(it)} aria-label={favTitle(it)} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
+                      style={{ color: favActive?.(it) ? 'var(--sel)' : 'var(--muted)', opacity: favActive?.(it) ? 1 : 0.6 }}>{favActive?.(it) ? <IcoStarFill size={14} /> : <IcoStar size={14} />}</button>
                   )}
-                  <span style={{ fontSize: 12, color: 'var(--text)', fontWeight: on ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.label}</span>
-                  <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>{subOf(it)}{it.isMod && it.source ? ` · ${it.source}` : ''}</span>
-                  <span style={{ flex: 1 }} />
+                  <button type="button" className="pz-rowbtn" aria-pressed={on} onKeyDown={(e) => renameKey(e, it)}>
+                    <span style={{ fontSize: 12, color: 'var(--text)', fontWeight: on ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.label}</span>
+                    <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>{subOf(it)}{it.isMod && it.source ? ` · ${it.source}` : ''}</span>
+                  </button>
                   {listExtra?.(it)}
                   {modifiedOf && <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0, minWidth: 62, textAlign: 'right' }}>{ago(modifiedOf(it))}</span>}
                 </div>
@@ -246,22 +249,23 @@ export function AssetGrid<T extends GridItem>({
                 {rowItems.map((it, ci) => {
                   const on = active(it), ticked = !!selected?.(it);
                   return (
-                    <button key={it.key} onClick={(e) => pick(it, start + ci, e)} title={it.label}
-                      style={{ all: 'unset', cursor: 'pointer', border: `1px solid ${on ? 'var(--accent)' : ticked ? 'var(--muted)' : 'var(--line)'}`, background: on ? 'var(--accent-soft)' : 'var(--well)', borderRadius: 8, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: rowH, boxSizing: 'border-box' }}>
-                      <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+                    <div key={it.key} onClick={(e) => pick(it, start + ci, e)} title={it.label}
+                      style={{ position: 'relative', minWidth: 0, cursor: 'pointer', border: `1px solid ${on ? 'var(--accent)' : ticked ? 'var(--muted)' : 'var(--line)'}`, background: on ? 'var(--accent-soft)' : 'var(--well)', borderRadius: 8, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: rowH, boxSizing: 'border-box' }}>
+                      <button type="button" className="pz-cardbtn" aria-label={it.label} aria-pressed={on} onKeyDown={(e) => renameKey(e, it)}>
                         {renderThumb ? renderThumb(it) : <span style={{ display: 'grid', color: 'var(--line)' }}><IcoImage size={26} /></span>}
-                        {/* a real <input> nested in a <button> is invalid markup and swallows its own clicks, so the card's tick is a styled span */}
+                        {it.isMod && <span title={it.source ? `Mod: ${it.source}` : 'Modded'} style={{ position: 'absolute', top: 4, right: 4, background: 'var(--ok)', color: 'var(--well)', fontSize: 10, fontWeight: 600, lineHeight: '14px', padding: '0 4px', borderRadius: 4 }}>Mod</span>}
+                      </button>
+                      <div className="pz-ovl" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: LABEL_H, pointerEvents: 'none' }}>
                         {onToggleSelect && (
-                          <span role="checkbox" aria-checked={ticked} title={selectTitle ?? (tickable(it) ? 'Select for export' : 'Nothing to export')} onClick={(e) => tick(it, start + ci, e)}
-                            style={{ position: 'absolute', top: 4, left: 4, width: 15, height: 15, borderRadius: 4, display: 'grid', placeItems: 'center', zIndex: 1, boxSizing: 'border-box', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.35, border: `1px solid ${ticked ? 'var(--accent)' : 'var(--muted)'}`, background: ticked ? 'var(--accent)' : 'var(--scrim)', color: 'var(--on-accent)' }}>{ticked && <IcoCheck size={11} />}</span>
+                          <button type="button" role="checkbox" aria-checked={ticked} disabled={!tickable(it)} title={selectTitle ?? (tickable(it) ? 'Select for export' : 'Nothing to export')} aria-label={`Select ${it.label}`} onClick={(e) => tick(it, start + ci, e)}
+                            style={{ all: 'unset', position: 'absolute', top: 4, left: 4, width: 15, height: 15, borderRadius: 4, display: 'grid', placeItems: 'center', boxSizing: 'border-box', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.35, border: `1px solid ${ticked ? 'var(--accent)' : 'var(--muted)'}`, background: ticked ? 'var(--accent)' : 'var(--scrim)', color: 'var(--on-accent)' }}>{ticked && <IcoCheck size={11} />}</button>
                         )}
                         {onToggleFav && (
-                          <span role="button" title={favTitle(it)} aria-label={favTitle(it)} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
-                            style={{ position: 'absolute', top: 4, left: onToggleSelect ? 23 : 4, display: 'grid', cursor: 'pointer', color: favActive?.(it) ? 'var(--sel)' : 'var(--muted)', filter: 'drop-shadow(0 1px 1px var(--scrim))' }}>
+                          <button type="button" className="pz-mini" aria-pressed={!!favActive?.(it)} title={favTitle(it)} aria-label={favTitle(it)} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
+                            style={{ position: 'absolute', top: 4, left: onToggleSelect ? 23 : 4, color: favActive?.(it) ? 'var(--sel)' : 'var(--muted)', filter: 'drop-shadow(0 1px 1px var(--scrim))' }}>
                             {favActive?.(it) ? <IcoStarFill size={16} /> : <IcoStar size={16} />}
-                          </span>
+                          </button>
                         )}
-                        {it.isMod && <span title={it.source ? `Mod: ${it.source}` : 'Modded'} style={{ position: 'absolute', top: 4, right: 4, background: 'var(--ok)', color: 'var(--well)', fontSize: 10, fontWeight: 600, lineHeight: '14px', padding: '0 4px', borderRadius: 4 }}>Mod</span>}
                         {overlay?.(it)}
                       </div>
                       <div style={{ padding: '5px 7px', borderTop: '1px solid var(--line)', height: LABEL_H, boxSizing: 'border-box' }}>
@@ -271,7 +275,7 @@ export function AssetGrid<T extends GridItem>({
                         </div>
                         <div style={{ fontSize: 11, lineHeight: 1.3, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modifiedOf?.(it) ? ago(modifiedOf(it)) : subOf(it)}</div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>

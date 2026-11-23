@@ -27,10 +27,10 @@ export function PosePickerModal<T extends GridItem>({ items, keyOf, picked, arme
   };
 
   const holdPill = (key: string) => (
-    <span role="button" aria-pressed={armed(key)} onClick={(e) => { e.stopPropagation(); onArm([key], !armed(key)); }} title={armed(key) ? 'Holds an item (click to toggle)' : 'Empty-handed (click to toggle)'}
+    <button type="button" aria-pressed={armed(key)} onClick={(e) => { e.stopPropagation(); onArm([key], !armed(key)); }} title={armed(key) ? 'Holds an item (click to toggle)' : 'Empty-handed (click to toggle)'}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 18, padding: '0 6px', fontSize: 10, borderRadius: 999, cursor: 'pointer', whiteSpace: 'nowrap', border: `1px solid ${armed(key) ? 'var(--accent)' : 'var(--line)'}`, background: armed(key) ? 'var(--accent-soft)' : 'var(--scrim)', color: armed(key) ? 'var(--accent-text)' : 'var(--muted)' }}>
       <IcoHandGrab size={11} />{armed(key) ? 'Holding' : ''}
-    </span>
+    </button>
   );
   return (
     <Dialog onClose={onClose} labelledBy="posepicker-title" zIndex={500} style={{ width: 1180, maxWidth: '95vw', height: '88vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>

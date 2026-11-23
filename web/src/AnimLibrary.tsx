@@ -161,6 +161,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
             selectableOf={selectable}
             onToggleSelect={toggle}
             selectTitle="Select (Shift for a range)"
+            onRename={(it) => { if (it.savedPose) setRenaming({ from: it.savedPose.name, to: it.savedPose.name }); }}
             listExtra={(it) => {
               if (it.savedPose) { const n = Object.keys(it.savedPose.data.bones || {}).length; return <span style={pill}>Saved{n ? ` · ${plural(n, 'node')}` : ''}</span>; }
               const n = editMap.get(it.rel)?.length;

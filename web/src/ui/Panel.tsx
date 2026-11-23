@@ -233,8 +233,8 @@ export function SliderRow({ label, value, min, max, step, digits = 0, onChange }
   return (
     <div style={{ display: 'grid', gridTemplateColumns: m ? '16px 1fr 64px' : '14px 1fr 52px', alignItems: 'center', gap: m ? 12 : 8, height: m ? 40 : 24 }}>
       <span style={{ fontSize: 11, color: 'var(--muted)' }}>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} style={{ width: '100%', minWidth: 0, margin: 0, accentColor: 'var(--accent)' }} />
-      <input type="number" step={step} value={Number(value.toFixed(digits))} onChange={(e) => onChange(Number(e.target.value))}
+      <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} style={{ width: '100%', minWidth: 0, margin: 0, accentColor: 'var(--accent)' }} />
+      <input type="number" aria-label={`${label} value`} step={step} value={Number(value.toFixed(digits))} onChange={(e) => onChange(Number(e.target.value))}
         style={{ width: '100%', boxSizing: 'border-box', fontSize: 11, padding: '3px 5px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' }} />
     </div>
   );

@@ -93,7 +93,7 @@ function Slider({ label, title, value, onChange }: { label: string; title: strin
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }} title={title}>
       <span style={{ ...lbl, width: 58 }}>{label}</span>
-      <input type="range" min={0} max={100} value={Math.round(value * 100)} onChange={(e) => onChange(Number(e.target.value) / 100)} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)' }} />
+      <input type="range" aria-label={label} min={0} max={100} value={Math.round(value * 100)} onChange={(e) => onChange(Number(e.target.value) / 100)} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)' }} />
       <span style={{ ...lbl, width: 26, textAlign: 'right' }}>{Math.round(value * 100)}</span>
     </div>
   );

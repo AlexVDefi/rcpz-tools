@@ -66,7 +66,7 @@ export function AuthModal({ auth, onClose }: { auth: AuthState; onClose: () => v
 
         {mode === 'in' && (
           <div style={{ textAlign: 'right', marginTop: 4 }}>
-            <a role="button" onClick={() => swap('reset')} style={{ cursor: 'pointer', fontSize: 11 }}>Forgot password?</a>
+            <button type="button" className="pz-link" onClick={() => swap('reset')} style={{ fontSize: 11 }}>Forgot password?</button>
           </div>
         )}
 
@@ -79,11 +79,11 @@ export function AuthModal({ auth, onClose }: { auth: AuthState; onClose: () => v
 
         <div style={{ textAlign: 'center', marginTop: 12, fontSize: 12, color: 'var(--muted)' }}>
           {mode === 'in' ? (
-            <>No account? <a role="button" onClick={() => swap('up')} style={{ cursor: 'pointer' }}>Create one</a></>
+            <>No account? <button type="button" className="pz-link" onClick={() => swap('up')}>Create one</button></>
           ) : mode === 'up' ? (
-            <>Already have one? <a role="button" onClick={() => swap('in')} style={{ cursor: 'pointer' }}>Sign in</a></>
+            <>Already have one? <button type="button" className="pz-link" onClick={() => swap('in')}>Sign in</button></>
           ) : (
-            <>Remembered it? <a role="button" onClick={() => swap('in')} style={{ cursor: 'pointer' }}>Back to sign in</a></>
+            <>Remembered it? <button type="button" className="pz-link" onClick={() => swap('in')}>Back to sign in</button></>
           )}
         </div>
       </form>

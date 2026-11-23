@@ -34,7 +34,7 @@ export function AnimalTab({ def, texture, coats, scale, thumb, onCoat, onScale }
 
       <div style={secLabel}>Size</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-        <input type="range" min={0.25} max={3} step={0.01} value={scale} onChange={(e) => onScale(Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--accent)' }} />
+        <input type="range" aria-label="Size" min={0.25} max={3} step={0.01} value={scale} onChange={(e) => onScale(Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--accent)' }} />
         <input type="number" min={0.25} max={3} step={0.05} value={Number(scale.toFixed(2))} onChange={(e) => onScale(Number(e.target.value))}
           style={{ width: 56, height: 24, boxSizing: 'border-box', fontSize: 12, padding: '0 4px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' }} />
       </div>

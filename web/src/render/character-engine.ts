@@ -2474,6 +2474,8 @@ export class CharacterEngine {
     this.emitHistory();
   }
   private pushAnim(undo: () => void, redo: () => void) { this.pushProp(undo, redo, this.animScope()); }
+  /** Records a change made outside the engine, such as dressing, on the shared undo history. */
+  pushExternalHistory(undo: () => void, redo: () => void) { this.pushProp(undo, redo, null); }
   private captureXform(o: THREE.Object3D): Xform { return { pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone() }; }
   private applyXform(o: THREE.Object3D, x: Xform) { o.position.copy(x.pos); o.quaternion.copy(x.quat); o.scale.copy(x.scale); o.updateMatrixWorld(true); }
   private sameXform(a: Xform, b: Xform) { return a.pos.equals(b.pos) && a.quat.equals(b.quat) && a.scale.equals(b.scale); }
