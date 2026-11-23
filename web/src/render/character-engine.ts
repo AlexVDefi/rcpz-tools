@@ -1198,11 +1198,18 @@ export class CharacterEngine {
     const blur = this.blurActive();
     const shaped = this.actors.filter((a) => a.bodyShape && a.visible && a.rigs.bodyRig());
     const manual = shaped.length > 0 || this.nameLabels || blur;
+    const mapNodes = this.boneOverlay && shaped.includes(this.active);
+    if (!mapNodes) this.shapeMap.clear();
     if (manual) {
       this.scene.updateMatrixWorld();
+      if (mapNodes) for (const [name, bone] of this.bodyBones) (this.shapeMap.get(name) ?? this.shapeMap.set(name, new THREE.Matrix4()).get(name)!).copy(bone.matrixWorld).invert();
       for (const a of shaped) {
         const body = a.rigs.bodyRig()!;
         shapeRigs([body.root, ...a.rigs.rigs.filter((x) => x !== body).map((x) => x.root)], a.bodyShape!, footBindFor(body.root), new THREE.Vector3().setFromMatrixPosition(a.root.matrixWorld));
+      }
+      if (mapNodes) {
+        for (const [name, bone] of this.bodyBones) this.shapeMap.get(name)!.premultiply(bone.matrixWorld);
+        for (const m of this.boneOverlay!.children) if (m.userData.raw) { this.toShaped(m.userData.bone, m.position.copy(m.userData.raw)); m.updateMatrixWorld(); }
       }
       if (this.nameLabels) this.placeNameLabels(); // after shaping, so a tall body's name sits above its real head
     }
@@ -1848,6 +1855,9 @@ export class CharacterEngine {
   private stickyDefault = true;                        // new props start sticky-armed (user default)
   private alignDefault = true;                         // new props orient to the surface on attach + preview (user default)
   private lastPointer: { x: number; y: number } | null = null; // last cursor pos over the canvas, the reference point for a modal
+  private shapeMap = new Map<string, THREE.Matrix4>(); // per bone: unshaped world -> drawn (body type) world, from the last frame
+  private shapeMapBone: string | null = null;
+  private fineCursor = { rawX: 0, rawY: 0, x: 0, y: 0 }; // where a node drag thinks the mouse is: Ctrl moves it at a fraction of the real mouse
   private modal: ModalXform | null = null;            // active G/R/S modal transform (follows the mouse, no visible gizmo)
   private plantAnchors = new Map<string, { at: string; target: THREE.Vector3; footQuat: THREE.Quaternion }>(); // a pinned hand/foot that could not reach its spot: the next pin aims for it again (IK-target style)
   private boneModal: { mode: 'move' | 'rotate'; axis: 'view' | 'x' | 'y' | 'z'; bones: string[]; start: Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3; pivot?: { local: THREE.Vector3; world: THREE.Vector3 } }>; centerScreen: { x: number; y: number }; startAngle: number; pins?: ReturnType<CharacterEngine['buildPins']> } | null = null; // G/R modal transform for the selected pose node(s); move rides this.drag, rotate uses start/centerScreen
@@ -2064,7 +2074,7 @@ export class CharacterEngine {
     canvas.addEventListener('pointermove', (e) => {
       this.lastPointer = { x: e.clientX, y: e.clientY }; // reference for a modal transform started by a keypress
       if (this.modal) { this.updateModal(e.clientX, e.clientY); return; } // grab/rotate/scale follows the mouse
-      if (this.boneModal) { this.dragMove = { x: e.clientX, y: e.clientY }; return; } // a pose-node G/R modal follows the mouse (coalesced to one update per rendered frame)
+      if (this.boneModal) { this.dragMove = this.dragPoint(e); return; } // a pose-node G/R modal follows the mouse (coalesced to one update per rendered frame)
       if (this.marquee && (e.buttons & 1)) { // shift-drag: grow the selection box
         if (!this.marquee.moved && Math.hypot(e.clientX - this.marquee.x0, e.clientY - this.marquee.y0) >= 4) this.marquee.moved = true;
         const r = this.renderer.domElement.getBoundingClientRect();
@@ -2073,7 +2083,7 @@ export class CharacterEngine {
       }
       if (this.pending) { if (e.pointerType === 'touch' || !(e.buttons & 3)) this.movePending(this.aimClient(e)); return; } // prop rides the cursor
       if (this.editMode) {
-        if (this.drag && (e.buttons & 1)) { if (!this.drag.moved) { if (Math.hypot(e.clientX - (this.drag.downX ?? e.clientX), e.clientY - (this.drag.downY ?? e.clientY)) < 3) return; this.drag.moved = true; } this.dragMove = { x: e.clientX, y: e.clientY }; return; } // grabbing a bone: pose it once it actually moves (a click never keys); coalesced to one update per rendered frame
+        if (this.drag && (e.buttons & 1)) { if (!this.drag.moved) { if (Math.hypot(e.clientX - (this.drag.downX ?? e.clientX), e.clientY - (this.drag.downY ?? e.clientY)) < 3) return; this.drag.moved = true; } this.dragMove = this.dragPoint(e); return; } // grabbing a bone: pose it once it actually moves (a click never keys); coalesced to one update per rendered frame
         if (!(e.buttons & 1)) this.setHoverFromPointer(e); // idle: highlight the bone under the cursor
         return;
       }
@@ -2218,7 +2228,7 @@ export class CharacterEngine {
       const step = (e.ctrlKey ? 3 : 12) * Math.PI / 180; // Ctrl = fine-tune
       this.drag.moved = true; this.drag.twisted = true; // scroll-rotate is an edit, so it commits on release
       this.applyTwist(this.bodyBones.get(this.drag.twist ?? this.drag.grab), (e.deltaY < 0 ? 1 : -1) * step * (this.drag.twistDir ?? 1)); // scroll up = tip up; dir locked so continuous scroll never bounces
-      this.updateDrag({ clientX: this.lastPointer.x, clientY: this.lastPointer.y }); // re-pin feet/hand so it holds
+      this.updateDrag({ clientX: this.fineCursor.x, clientY: this.fineCursor.y }); // re-pin feet/hand so it holds
     }, { passive: false });
   }
 
@@ -2830,6 +2840,7 @@ export class CharacterEngine {
     const names = this.selectedBones.filter((n) => this.bodyBones.has(n)); const sp = this.lastPointer;
     if (!names.length || !sp) return;
     const primary = names[names.length - 1];
+    this.fineCursor = { rawX: sp.x, rawY: sp.y, x: sp.x, y: sp.y };
     if (mode === 'move') {
       const handle = this.activeHandles().find((h) => h.bone === primary); if (!handle) return;
       this.startDrag(handle, { clientX: sp.x, clientY: sp.y }); // full IK/aim/move drag, incl. co-selected nodes + undo snapshot
@@ -2843,7 +2854,7 @@ export class CharacterEngine {
         pivot.add(world);
       }
       pivot.multiplyScalar(1 / names.length);
-      const centerScreen = this.worldToScreen(pivot);
+      const centerScreen = this.worldToScreen(this.toShaped(primary, pivot.clone()));
       const pins = this.buildPins(this.rotatePinChains(names), names);
       this.dragBefore = this.snapshotEdits([...names, ...pins.flatMap((p) => p.chain)]); // one undo entry for the whole rotate
       this.boneModal = { mode, axis: 'view', bones: names, start, centerScreen, startAngle: Math.atan2(sp.y - centerScreen.y, sp.x - centerScreen.x), pins };
@@ -2856,9 +2867,14 @@ export class CharacterEngine {
     const m = this.boneModal; if (!m) return;
     m.axis = m.axis === axis ? 'view' : axis; // pressing the same axis again frees it
     if (m.mode === 'move' && this.drag) this.drag.axisLock = m.axis === 'view' ? undefined : CharacterEngine.MODAL_AXIS[m.axis].clone();
-    if (this.lastPointer) this.updateBoneModal(this.lastPointer.x, this.lastPointer.y);
+    this.updateBoneModal(this.fineCursor.x, this.fineCursor.y);
     if (m.mode === 'rotate') { const p = m.bones[m.bones.length - 1]; this.emitTwist(this.bodyBones.get(p), m.start.get(p)?.pivot?.world); } // gizmo reflects the newly picked axis
     this.onModalChange?.(this.boneModalLabel());
+  }
+  private dragPoint(e: { clientX: number; clientY: number; ctrlKey: boolean }): { x: number; y: number } {
+    const f = this.fineCursor, k = e.ctrlKey ? 0.2 : 1;
+    f.x += (e.clientX - f.rawX) * k; f.y += (e.clientY - f.rawY) * k; f.rawX = e.clientX; f.rawY = e.clientY;
+    return { x: f.x, y: f.y };
   }
   private updateBoneModal(cx: number, cy: number) {
     const m = this.boneModal; if (!m) return;
@@ -7656,7 +7672,8 @@ export class CharacterEngine {
     for (const m of g.children as THREE.Mesh[]) {
       const name = m.userData.bone as string, bone = this.bodyBones.get(name); if (!bone) continue;
       if (m.userData.role === 'aim') wp.copy(this.aimHandlePos(bone)); else bone.getWorldPosition(wp); // aim nodes sit on the body at the spine segment midpoints
-      m.position.copy(wp);
+      (m.userData.raw ??= new THREE.Vector3()).copy(wp);
+      this.toShaped(name, m.position.copy(wp));
       if (m.userData.flat) m.quaternion.setFromAxisAngle(UP_AXIS, Math.atan2(fwd.x, fwd.z)); // lies on the floor, arrow along the way the survivor faces
       const isPrimary = name === primary, isSel = sel.has(name), isHover = name === this.hoverBone, bs = m.userData.baseScale as number, mat = m.material as THREE.MeshBasicMaterial;
       mat.color.setHex(isSel ? 0xffcc33 : isHover ? 0x66d9ff : this.grips.has(name) && this.gripHolding(name) ? toneHex('teal') : this.contactHolding(name) ? toneHex('warn') : (m.userData.base as number)); // transient select/hover highlight, else the node's role colour; a hand holding the other hand's item reads teal, a contact orange
@@ -8119,14 +8136,22 @@ export class CharacterEngine {
     this.setRayClient(e.clientX, e.clientY);
     const n = this.camera.getWorldDirection(new THREE.Vector3());
     if (upright && Math.abs(n.y) < 0.75) n.setY(0).normalize(); // a camera looking down would otherwise turn "up" into "toward the camera"
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, through);
+    const map = this.shapeMap.get(this.drag?.grab ?? this.shapeMapBone ?? '');
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, map ? through.clone().applyMatrix4(map) : through);
     const hit = new THREE.Vector3();
-    return this.raycaster.ray.intersectPlane(plane, hit) ? hit : null;
+    if (!this.raycaster.ray.intersectPlane(plane, hit)) return null;
+    return map ? hit.applyMatrix4(map.clone().invert()) : hit; // the cursor is on the drawn body; IK and keys work on the unshaped one
+  }
+  /** Where a point riding this bone is drawn once the body type reshapes the skeleton (in place). */
+  private toShaped(bone: string, v: THREE.Vector3): THREE.Vector3 {
+    const m = this.shapeMap.get(bone);
+    return m ? v.applyMatrix4(m) : v;
   }
   /** Grab a handle: hands/feet = 2-bone IK; elbows/knees = pole (bend); torso/head = aim-the-tip; hips = move.
    *  Every mode records a grab offset so the control point starts where it is and tracks the drag (never snaps). */
   private startDrag(clicked: Handle, e: { clientX: number; clientY: number }) {
     this.orbit.enabled = false;
+    this.fineCursor = { rawX: e.clientX, rawY: e.clientY, x: e.clientX, y: e.clientY };
     // A co-selected node that moves the clicked one (the hips under a hand) takes the drag, so the selection moves as one.
     // A pole never drives: it keeps its hand/foot planted rather than moving it.
     const handle = (this.selectedBones.includes(clicked.bone)
@@ -8135,6 +8160,7 @@ export class CharacterEngine {
         .sort((a, b) => this.boneDepth(a.bone) - this.boneDepth(b.bone))[0]
       : undefined) ?? clicked;
     const chain = handle.chain, bone = this.bodyBones.get(handle.bone);
+    this.shapeMapBone = handle.bone;
     let P0: THREE.Vector3; // the control point that must stay under the cursor as-grabbed
     if (handle === clicked && handle.role === 'ik' && chain && bone && this.gripHolding(handle.bone) && !this.selectedBones.some((n) => n !== handle.bone)) { // a gripping hand slides over the item instead of keying the arm
       const [up, mid] = chain.map((n) => this.bodyBones.get(n)!);
@@ -8318,7 +8344,7 @@ export class CharacterEngine {
   private emitTwist(bone: THREE.Bone | undefined, at?: THREE.Vector3) {
     if (!this.onTwist || !bone) return;
     bone.updateWorldMatrix(true, false);
-    const world = at ? at.clone() : bone.getWorldPosition(new THREE.Vector3());
+    const world = this.toShaped(bone.name, at ? at.clone() : bone.getWorldPosition(new THREE.Vector3()));
     const ndc = world.clone().project(this.camera);
     const vr = this.viewRectCss(); // map to the rendered (letterboxed) rect, so the gizmo sits on the node
     const modal = this.boneModal?.mode === 'rotate' ? this.boneModal : null; // a G/R rotate modal spins about WORLD axes; the scroll-rotate about the bone's LOCAL axes
@@ -8383,13 +8409,35 @@ export class CharacterEngine {
     const d = this.drag; if (!d) return;
     if (d.mode === 'aim') { this.updateAim(e); return; } // screen-space drag, no plane projection
     if (d.mode === 'grip') { this.gripDragMove(e); return; }
-    const C = this.cursorOnPlane(e, d.planePt!, !!d.auto); if (!C) return;
+    if (!this.solveDragAt(e, d)) return;
+    for (let i = 0; i < 8 && this.refreshShapeMap(d.grab); i++) this.solveDragAt(e, d); // grounding moves the body with the dragged foot, so settle it under the cursor
+    this.applyMultiDelta(d); // co-move the other selected nodes by the same world delta
+    this.posePropFollow(); // keep a following prop glued to the hand live (updates the world matrices itself)
+    this.liveGripFollow();
+    this.syncEditRigsToBody(); // clothing rides the arm as it moves, not just on release
+    this.updateBoneHighlight();
+    if (d.twisted) this.emitTwist(this.bodyBones.get(d.twist ?? d.grab)); // gizmo tracks the node as it moves
+  }
+  /** Re-shape the active body at its current pose and refresh the node map. True if the grabbed bone's drawn spot moved. */
+  private refreshShapeMap(grab: string): boolean {
+    const a = this.active, body = a.rigs.bodyRig(), map = this.shapeMap.get(grab), bone = this.bodyBones.get(grab);
+    if (!a.bodyShape || !body || !map || !bone) return false;
+    body.root.updateMatrixWorld(true);
+    const raw = bone.getWorldPosition(new THREE.Vector3()), was = raw.clone().applyMatrix4(map);
+    for (const [name, b] of this.bodyBones) this.shapeMap.get(name)?.copy(b.matrixWorld).invert();
+    shapeRigs([body.root], a.bodyShape, footBindFor(body.root), new THREE.Vector3().setFromMatrixPosition(a.root.matrixWorld));
+    for (const [name, b] of this.bodyBones) this.shapeMap.get(name)?.premultiply(b.matrixWorld);
+    body.root.updateMatrixWorld(true);
+    return raw.applyMatrix4(map).distanceToSquared(was) > 1e-8;
+  }
+  private solveDragAt(e: { clientX: number; clientY: number }, d: NonNullable<CharacterEngine['drag']>): boolean {
+    const C = this.cursorOnPlane(e, d.planePt!, !!d.auto); if (!C) return false;
     const target = C.add(d.offset!); // the grabbed control point follows the cursor from where it started (no snap)
     const a0 = d.anchor ?? d.planePt;
     if (d.axisLock && a0) { const t = d.axisLock.dot(target.clone().sub(a0)); target.copy(a0).addScaledVector(d.axisLock, t); } // G X/Y/Z: constrain the free target to a world-axis line through the grab point (project BEFORE overwriting)
     // Every primary transform composes onto the CURRENT orientation, so any scroll-twist already on the bone survives.
     if (d.mode === 'move' || d.mode === 'free') { // move: hips drag the upper body (limbs IK-planted). free: a prop node, just itself.
-      const bone = this.bodyBones.get(d.grab); if (!bone?.parent) return;
+      const bone = this.bodyBones.get(d.grab); if (!bone?.parent) return false;
       bone.position.copy(bone.parent.worldToLocal(target.clone())); bone.updateMatrixWorld(true);
       for (const p of d.pins ?? []) this.applyPin(p);
     } else if (d.mode === 'ik') {
@@ -8408,12 +8456,7 @@ export class CharacterEngine {
       this.solveIk(d.chain!, d.handTarget!, poleDir, d.l1, d.l2);
       const end = this.bodyBones.get(d.chain![2]); if (end?.parent && d.endQuat) { end.quaternion.copy(end.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(d.endQuat)); end.updateMatrixWorld(true); } // hold the hand/foot orientation
     }
-    this.applyMultiDelta(d); // co-move the other selected nodes by the same world delta
-    this.posePropFollow(); // keep a following prop glued to the hand live (updates the world matrices itself)
-    this.liveGripFollow();
-    this.syncEditRigsToBody(); // clothing rides the arm as it moves, not just on release
-    this.updateBoneHighlight();
-    if (d.twisted) this.emitTwist(this.bodyBones.get(d.twist ?? d.grab)); // gizmo tracks the node as it moves
+    return true;
   }
   /** Where a pose node is drawn (and therefore grabbed) in world space - matches updateBoneHighlight. */
   private nodeWorldPos(h: { bone: string; role: HandleRole }): THREE.Vector3 {
