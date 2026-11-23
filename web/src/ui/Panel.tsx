@@ -19,6 +19,7 @@ export type PanelLayout = {
   setSheetOpen: (v: boolean) => void;
   tabs?: { id: PanelId; label: string }[];
   show?: (id: PanelId) => void;
+  inFlow?: boolean; // rendered inside a docked column rather than over the viewport
 
 };
 
@@ -70,6 +71,13 @@ export function Panel({ id, title, sub, width = 320, actions, footer, onClose, c
   const L = useContext(PanelLayoutContext);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   if (!L) return null;
+  if (L.inFlow && !L.floating[id]) return (
+    <section data-tour={tour} aria-label={typeof title === 'string' ? title : undefined} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <PanelHeader L={L} id={id} title={title} sub={sub} actions={actions} onClose={onClose} closeTitle={closeTitle} w={width} />
+      <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 12px 12px' }}>{children}</div>
+      {footer && <footer style={{ flexShrink: 0, borderTop: '1px solid var(--line)', padding: '8px 12px', background: 'var(--well)' }}>{footer}</footer>}
+    </section>
+  );
   if (L.isMobile) return <Sheet L={L} id={id} title={title} sub={sub} actions={actions} footer={footer} onClose={onClose} tour={tour} closeTitle={closeTitle}>{children}</Sheet>;
   const w = width;
   const fl = L.floating[id];
@@ -105,6 +113,20 @@ export function Panel({ id, title, sub, width = 320, actions, footer, onClose, c
       <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 12px 12px' }}>{children}</div>
       {footer && <footer style={{ flexShrink: 0, borderTop: '1px solid var(--line)', padding: '8px 12px', background: 'var(--well)' }}>{footer}</footer>}
     </section>
+  );
+}
+
+function PanelHeader({ L, id, title, sub, actions, onClose, closeTitle, w }: { L: PanelLayout; id: PanelId; title: ReactNode; sub?: ReactNode; actions?: ReactNode; onClose: () => void; closeTitle?: string; w: number }) {
+  return (
+    <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 8px 8px 12px', borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 7 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap' }}>{title}</span>
+        {sub && <span style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</span>}
+      </div>
+      {actions}
+      <IconBtn small title="Detach into a window" onClick={() => L.detach(id, w)}><IcoDetach /></IconBtn>
+      <IconBtn small title={closeTitle ?? 'Close'} onClick={onClose}><IcoClose /></IconBtn>
+    </header>
   );
 }
 

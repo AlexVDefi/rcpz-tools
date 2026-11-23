@@ -701,12 +701,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [editState, setEditState] = useState<{ active: boolean; clip: string | null; editable: boolean; bones: string[] }>({ active: false, clip: null, editable: false, bones: [] }); // animation pose editor
   const [editOpen, setEditOpen] = useState(false); // editor panel popover visibility (toggled from the top-right button)
   const [dressState, setDressState] = useState<{ worn: boolean; shown: boolean }>({ worn: false, shown: false }); // skirt/dress bones + mesh: worn = a garment forces it on
-  const bottomBarRef = useRef<HTMLDivElement>(null); // dopesheet + transport bar, so the editor panel can sit above it
-  const [bottomBarH, setBottomBarH] = useState(0);
   const [physPanelOpen, setPhysPanelOpen] = useState(false);
   const viewportRef = useRef<HTMLDivElement>(null), toolbarRef = useRef<HTMLDivElement>(null);
-  const panelLayout = usePanelLayout(viewportRef, toolbarRef, bottomBarH, isMobile);
+  const panelLayout = usePanelLayout(viewportRef, toolbarRef, 0, isMobile);
   const floatingRef = useRef(panelLayout.floating); floatingRef.current = panelLayout.floating;
+  const poseDocked = !isMobile && !panelLayout.floating.pose; // a docked pose panel takes its own column, so it never covers the body
   /** Show a panel in the dock (replacing whatever docked panel was there) or in its own window if it was torn off. */
   const openPanel = (id: PanelId, open = true) => {
     const set: Record<PanelId, (v: boolean) => void> = { scene: setSceneOpen, camera: setCamOpen, pose: setEditOpen, physics: setPhysPanelOpen, model: setModelOpen, prop: setInspectorOpen };
@@ -718,7 +717,6 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   useEffect(() => { if (editState.active && isMobile) openPanel('pose'); }, [editState.active, isMobile]); // a phone has no Pose button: editing brings its tab up
   const [timelineOpen, setTimelineOpen] = useState(false); // the scene timeline outside pose editing (position keys, follow, paths)
   const [seqBuilding, setSeqBuilding] = useState<string | null>(null);
-  useEffect(() => { const el = bottomBarRef.current; if (!el) { setBottomBarH(0); return; } const ro = new ResizeObserver(() => setBottomBarH(el.offsetHeight)); ro.observe(el); setBottomBarH(el.offsetHeight); return () => ro.disconnect(); }, [editState.active, isMobile]);
   const [toolbarW, setToolbarW] = useState(0);
   useEffect(() => { const el = toolbarRef.current; if (!el) return; const ro = new ResizeObserver(() => setToolbarW(el.offsetWidth)); ro.observe(el); setToolbarW(el.offsetWidth); return () => ro.disconnect(); }, [isMobile]);
   const [keySel, setKeySel] = useState<Set<string>>(() => new Set()); // selected keyframes as "bone@tick" ids (shared with the Dopesheet + the keydown handler)
@@ -2926,11 +2924,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           </div>
         );
       })()}
-      <div ref={viewportRef}
+      <div
         onDragOver={(e) => { if (!dragHasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!dropHover) setDropHover(true); }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropHover(false); }}
         onDrop={(e) => { if (!dragHasFiles(e)) return; e.preventDefault(); setDropHover(false); void openDropped(Array.from(e.dataTransfer.files)); }}
-        style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', background: 'var(--well)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
+        style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', display: 'flex', flexDirection: 'column', background: 'var(--well)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+      <div ref={viewportRef} style={{ flex: 1, minWidth: 0, position: 'relative' }}>
         {dropHover && (
           <div style={{ position: 'absolute', inset: 8, zIndex: 80, pointerEvents: 'none', border: '2px dashed var(--accent)', borderRadius: 10, background: 'var(--accent-soft)', display: 'grid', placeItems: 'center' }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, color: 'var(--accent-text)', fontSize: 13, fontWeight: 600 }}>
@@ -3195,7 +3195,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             </svg>
           );
         })()}
-        {editState.active && editOpen && (
+        {editState.active && editOpen && !poseDocked && (
           <PoseEditorPanel
             pose={pose}
             engine={engineRef.current}
@@ -3215,7 +3215,18 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <PhysicsPanel eng={engineRef.current} editing={editState.active} bump={() => setBoneTick((t) => t + 1)} onClose={() => openPanel('physics', false)} />
         )}
         </PanelLayoutContext.Provider>
-        <div ref={bottomBarRef} style={{ position: 'absolute', left: 12, bottom: 12, right: 12, background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', boxShadow: '0 12px 34px -14px rgba(0,0,0,.7)' }}>
+      </div>
+      {editState.active && editOpen && poseDocked && (
+        <aside aria-label="Pose" style={{ width: 312, flexShrink: 0, display: 'flex', flexDirection: 'column', minHeight: 0, borderLeft: '1px solid var(--line)', background: 'var(--float)' }}>
+          <PanelLayoutContext.Provider value={{ ...panelLayout, inFlow: true }}>
+            <PoseEditorPanel pose={pose} engine={engineRef.current} editState={editState} selectedBones={selectedBones} boneTick={boneTick}
+              onBrowseAnims={() => showLibrary('edited')} onSavedPoses={() => showLibrary('saved')} onExport={openEditorExport} idleName={idleClip?.name ?? null}
+              onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }} bump={() => setBoneTick((t) => t + 1)} />
+          </PanelLayoutContext.Provider>
+        </aside>
+      )}
+      </div>
+        <div style={{ flexShrink: 0, background: 'var(--float)', borderTop: '1px solid var(--line)' }}>
           {(editState.active || timelineOpen) && (() => {
             void boneTick; const eng = engineRef.current; if (!eng) return null;
             return (

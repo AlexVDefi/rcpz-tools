@@ -5,9 +5,9 @@ import type { Interp } from './anim-edit/fcurve';
 import { GraphEditor } from './GraphEditor';
 import { ClipBar, ClipMenu } from './TimelineClip';
 import type { SeqCatalogItem } from './sequence';
-import { getSettings, matchBind } from './settings';
-import { ToolGroup } from './ui/Panel';
-import { IcoCamera, IcoChevron, IcoCopy, IcoFilter, IcoHere, IcoKey, IcoLoop, IcoMinus, IcoMove, IcoPaste, IcoPause, IcoPin, IcoPlay, IcoPlus, IcoRecord, IcoReset, IcoRestart, IcoSearch, IcoSliders, IcoSnow, IcoTrash, IcoUser, IcoX, Svg } from './ui/icons';
+import { bindLabel, getSettings, matchBind } from './settings';
+import { IconMenu, ToolGroup } from './ui/Panel';
+import { IcoCamera, IcoChevron, IcoCopy, IcoFilter, IcoHere, IcoKey, IcoLoop, IcoMinus, IcoMore, IcoMove, IcoPaste, IcoPause, IcoPin, IcoPlay, IcoPlus, IcoRecord, IcoReset, IcoRestart, IcoSearch, IcoSliders, IcoSnow, IcoTrash, IcoUser, IcoX, Svg } from './ui/icons';
 
 export const keyId = (b: string, t: number) => b + '@' + t; // dopesheet keyframe selection id
 export const parseKeySel = (s: Set<string>) => [...s].map((id) => { const i = id.lastIndexOf('@'); return { bone: id.slice(0, i), tick: +id.slice(i + 1) }; });
@@ -411,6 +411,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
       {[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s}>{s}x</option>)}
     </select>
   );
+  const grp = { display: 'inline-flex', alignItems: 'center', gap: 6 } as const;
   return (
     <div ref={rootRef} style={{ position: 'relative', padding: '8px 10px 9px', borderBottom: '1px solid var(--line)', userSelect: 'none', WebkitUserSelect: 'none' }} onPointerEnter={() => { hoverRef.current = true; }} onPointerLeave={() => { hoverRef.current = false; }}>
       <style>{`
@@ -448,34 +449,41 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         onPointerUp={(e) => { if (!resizeRef.current) return; resizeRef.current = null; try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ } }}
         onPointerCancel={() => { resizeRef.current = null; }}><div /></div>
       {!isMobile && (
-      <div className="ds-bar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <ToolGroup>
-          <SheetTool title={playing ? 'Pause' : 'Play'} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</SheetTool>
-          <SheetTool title="Play from the start" onClick={onReplay}><IcoRestart /></SheetTool>
-          <SheetTool on={loop} title={`Loop ${loop ? 'on' : 'off'}`} onClick={onToggleLoop}><IcoLoop /></SheetTool>
-        </ToolGroup>
-        {speedCtl}
-        <Seg value={mode} onChange={setMode} options={[{ id: 'dope', icon: <IcoDope />, title: 'Dope sheet (Ctrl+Tab)' }, { id: 'graph', icon: <IcoGraph />, title: 'Graph editor (Ctrl+Tab)' }]} />
-        {lengthCtl}
-        {endCtl}
-        {freezeCtl}
-        {eventCtl}
+      <div className="ds-bar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 14px', marginBottom: 8 }}>
+        <div role="group" aria-label="Play" style={grp}>
+          <span className="ds-lbl" aria-hidden>Play</span>
+          <ToolGroup>
+            <SheetTool title={`${playing ? 'Pause' : 'Play'} (${bindLabel(getSettings().keys.playPause)})`} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</SheetTool>
+            <SheetTool title="Play from the start" onClick={onReplay}><IcoRestart /></SheetTool>
+            <SheetTool on={loop} title={`Loop ${loop ? 'on' : 'off'}`} onClick={onToggleLoop}><IcoLoop /></SheetTool>
+          </ToolGroup>
+          {speedCtl}
+        </div>
+        <div role="group" aria-label="Length" style={grp}>
+          <span className="ds-lbl" aria-hidden>Length</span>
+          {lengthCtl}
+          {endCtl}
+          {freezeCtl}
+        </div>
+        <div role="group" aria-label="Keys" style={grp}>
+          <span className="ds-lbl" aria-hidden>Keys</span>
+          <ToolGroup>
+            <SheetTool rec on={autoKey} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={toggleAutoKey}><IcoRecord /></SheetTool>
+            <SheetTool title="Key the pose" onClick={keyPose}><IcoKey /></SheetTool>
+            <SheetTool title="Key survivor position" onClick={() => { eng.addSceneKeyAtPlayhead(); bump(); }}><IcoMove /></SheetTool>
+            <SheetTool title="Key the camera" onClick={() => { const f = eng.keyCameraAtPlayhead(); bump(); onToast(`Keyed the camera at frame ${f}`); }}><IcoCamera /></SheetTool>
+          </ToolGroup>
+          {eventCtl}
+        </div>
         <span style={{ flex: 1 }} />
-        <ToolGroup>
-          <SheetTool rec on={autoKey} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={toggleAutoKey}><IcoRecord /></SheetTool>
-          <SheetTool on={autoEnds} title={`Auto-ends ${autoEnds ? 'on' : 'off'}, first edit also keys both ends`} onClick={toggleAutoEnds}><IcoEnds /></SheetTool>
-        </ToolGroup>
-        <ToolGroup>
-          <SheetTool title="Key the pose" onClick={keyPose}><IcoKey /></SheetTool>
-          <SheetTool title="Key survivor position" onClick={() => { eng.addSceneKeyAtPlayhead(); bump(); }}><IcoMove /></SheetTool>
-          <SheetTool title="Key the camera" onClick={() => { const f = eng.keyCameraAtPlayhead(); bump(); onToast(`camera keyed at frame ${f}`); }}><IcoCamera /></SheetTool>
-        </ToolGroup>
-        <ToolGroup>
-          <SheetTool on={showPaths} title={`Survivor paths ${showPaths ? 'on' : 'off'}`} onClick={() => { const n = !showPaths; setShowPaths(n); eng.setShowPaths(n); }}><IcoPath /></SheetTool>
-          <SheetTool on={selOnly} title={selOnly ? 'Show all edited bones' : 'Show selected bone only'} onClick={() => setSelOnly((v) => !v)}><IcoFilter /></SheetTool>
-          <SheetTool title="Fit to view" onClick={doFit}><IcoFit /></SheetTool>
-        </ToolGroup>
+        <Seg value={mode} onChange={setMode} options={[{ id: 'dope', icon: <IcoDope />, title: 'Dope sheet (Ctrl+Tab)' }, { id: 'graph', icon: <IcoGraph />, title: 'Graph editor (Ctrl+Tab)' }]} />
         {zoomCtl}
+        <IconMenu icon={<IcoMore />} title="More timeline options" items={[
+          { label: 'Auto-ends: first edit also keys both ends', icon: <IcoEnds />, badge: autoEnds ? 'On' : 'Off', onClick: toggleAutoEnds },
+          { label: 'Survivor paths', icon: <IcoPath />, badge: showPaths ? 'On' : 'Off', onClick: () => { const n = !showPaths; setShowPaths(n); eng.setShowPaths(n); } },
+          { label: 'Selected bone only', icon: <IcoFilter />, badge: selOnly ? 'On' : 'Off', onClick: () => setSelOnly((v) => !v) },
+          { label: 'Fit to view', icon: <IcoFit />, onClick: doFit },
+        ]} />
         {onClose && <SheetTool title="Close the timeline" onClick={onClose}><IcoX size={14} /></SheetTool>}
       </div>
       )}
