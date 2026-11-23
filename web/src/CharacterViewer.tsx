@@ -286,7 +286,7 @@ function clipCategory(name: string): string {
 
 const IcoBody = ({ size }: { size?: number }) => <Svg size={size}><circle cx={12} cy={4.5} r={1.6} /><path d="m9 20 3-6 3 6M5.5 8.5l6.5 2 6.5-2M12 10.5v3.5" /></Svg>;
 
-export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onProjectInfo, gunworks = null, gunworksReady = false }: { gunworks?: GunworksLink | null; gunworksReady?: boolean; ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
+export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onProjectInfo, gunworks = null, gunworksReady = false, hidden = false }: { hidden?: boolean; gunworks?: GunworksLink | null; gunworksReady?: boolean; ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
   const isMobile = useIsMobile();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<CharacterEngine | null>(null);
@@ -542,6 +542,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   // Scene builder: curated vanilla tiles (needs the packs, so local game-files mode). Indexed lazily
   // the first time the Build tab opens. selectedTile is the brush for the (upcoming) placement step.
   const tileLib = useMemo(() => new TileLibrary(ctx.resolver as ConstructorParameters<typeof TileLibrary>[0]), [ctx]);
+  const tileLibRef = useRef(tileLib); tileLibRef.current = tileLib;
   const [tileReady, setTileReady] = useState<boolean | 'error'>(false);
   const [tileErr, setTileErr] = useState('');
   const [tileCat, setTileCat] = useState<TileCategory>('floor');
@@ -849,7 +850,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   useEffect(() => {
     let lastPointerAt = -1e9, focusByPointer = false;
     const onKey = (e: KeyboardEvent) => {
-      const eng = engineRef.current; if (!eng) return;
+      const eng = engineRef.current; if (!eng || hiddenRef.current) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((v) => !v); return; }
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
@@ -984,7 +985,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     eng.onPlacing = setPlacingProp; // highlight the placing item's thumbnail until it drops
     eng.onModalChange = setModalLabel; // Blender-style modal-transform status ("Move X")
     eng.setPropMode(true); // prop clicks enabled on every tab (the engine yields to an active tile brush)
-    eng.tileDepth = (name) => tileLib.depthTexture(name);
+    eng.tileDepth = (name) => tileLibRef.current.depthTexture(name);
     engineRef.current = eng;
     if (import.meta.env.DEV) (window as { __survivorEngine?: unknown }).__survivorEngine = eng; // lets a test measure the running app
     eng.refreshActors();
@@ -994,8 +995,12 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const ro = new ResizeObserver(() => eng.resize());
     if (canvasRef.current?.parentElement) ro.observe(canvasRef.current.parentElement);
     return () => { unsubSettings(); ro.disconnect(); eng.dispose(); engineRef.current = null; };
-  }, [ctx, tileLib]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A mod toggle rebuilds the index; the engine keeps its scene and undo and resolves through the new one.
+  useEffect(() => { if (engineRef.current) engineRef.current.ctx = ctx; }, [ctx]);
   useEffect(() => { engineRef.current?.setHairCatalog(hairData.hair); }, [ctx, tileLib, hairData]);
+  const hiddenRef = useRef(hidden); hiddenRef.current = hidden;
+  useEffect(() => { engineRef.current?.setPaused(hidden); }, [hidden]);
 
   // Mobile: size the whole character view to the visible viewport below the header, tracking the
   // address-bar show/hide (visualViewport) so the canvas + bottom tab bar always fill the screen.

@@ -438,6 +438,8 @@ export class CharacterEngine {
   private floorMat: THREE.MeshBasicMaterial | null = null;
   private raf = 0;
   private disposed = false;
+  private loopFn: (() => void) | null = null;
+  private asleep = false;
   // viewfinder: when exportAspect is set, the live view renders into a centered rect of that
   // aspect (letterboxed), so what you see is exactly what exports. In drawing-buffer pixels.
   private vw = 1; private vh = 1;
@@ -558,7 +560,7 @@ export class CharacterEngine {
     this.initTileInput(canvas);
     this.fit();
     const loop = () => {
-      if (this.disposed) return;
+      if (this.disposed || this.asleep) return;
       this.raf = requestAnimationFrame(loop);
       if (this.paused || this.liveHolds > 0) return; // an export is driving the frames, or a batch load is adding survivors
       const dt = this.clock.getDelta();
@@ -578,8 +580,19 @@ export class CharacterEngine {
       this.drawFrame();
       if (this.onShot) this.emitShot();
     };
+    this.loopFn = loop;
     loop();
   }
+
+  /** Stops the render loop outright while the editor is hidden, and resumes it without a time jump. */
+  setPaused(on: boolean) {
+    if (on === this.asleep || this.disposed) return;
+    this.asleep = on;
+    if (on) { cancelAnimationFrame(this.raf); this.raf = 0; return; }
+    this.clock.getDelta();
+    this.loopFn?.();
+  }
+  isPaused() { return this.asleep; }
 
   /** Clear the whole buffer (transparent), then render the scene - full-canvas, or into the
    *  centered viewfinder rect when an export aspect is active. vw/vh/viewRect are in drawing-buffer
@@ -1451,6 +1464,7 @@ export class CharacterEngine {
     const canvas = this.renderer.domElement;
     const wrap = canvas.parentElement!;
     const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return; // a hidden editor measures 0x0, which would leave the camera aspect NaN
     const pr = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);

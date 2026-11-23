@@ -33,7 +33,7 @@ import type { ProjectInfo } from './ProjectsModal';
 import { IconBtn } from './ui/Panel';
 import { Dialog, dialogOpen } from './ui/Dialog';
 import { Toasts } from './ui/Toasts';
-import { IcoAlert, IcoCheck, IcoChevron, IcoDownload, IcoExpand, IcoFolder, IcoFolderDown, IcoFolderOpen, IcoGear, IcoGlobe, IcoHelp, IcoHome, IcoLink, IcoPlus, IcoPuzzle, IcoRefresh, IcoSearch, IcoShare, IcoTrash, IcoUser, IcoUsers, IcoX } from './ui/icons';
+import { IcoAlert, IcoBlocks, IcoCheck, IcoChevron, IcoDownload, IcoExpand, IcoFolder, IcoFolderDown, IcoFolderOpen, IcoGear, IcoGlobe, IcoHelp, IcoHome, IcoLink, IcoPlus, IcoPuzzle, IcoRefresh, IcoSearch, IcoShare, IcoTrash, IcoUser, IcoUsers, IcoX } from './ui/icons';
 import logoUrl from './assets/logo.png';
 import kofiUrl from './assets/kofi_symbol.svg';
 
@@ -116,6 +116,7 @@ export function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<false | 'camera' | 'keys'>(false);
   const [keysOpen, setKeysOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   useEffect(() => {
     if (view !== 'character') return;
     const h = (e: KeyboardEvent) => {
@@ -372,6 +373,7 @@ export function App() {
     localStorage.setItem(SOURCE_KEY, 'local'); // so nothing auto-restores hosted over this choice
     if (relayerTimer.current) { clearTimeout(relayerTimer.current); relayerTimer.current = null; } pendingLayer.current = null; setRelayering(false); // drop any pending toggle re-layer
     setIndex(null); setCounts(null); setAssetSource(null); setMods([]); setScanHosted(false); setError(''); setPendingLocal(true);
+    setSourcesOpen(false); setView('overview');
   }, []);
   // Fetch the community mods available to layer, once, when a hosted bundle is configured.
   useEffect(() => { if (hostedAvailable) fetchHostedMods().then(setHostedMods).catch(() => {}); }, []);
@@ -432,6 +434,11 @@ export function App() {
   const [linkIndexed, setLinkIndexed] = useState<string | null>(null);
   const linkKey = gunworks.job ? `${gunworks.job.id}#${gunworks.job.revision}` : null;
   const linkFilesSig = useRef<string | null>(null);
+  const hadIndex = useRef(false);
+  useEffect(() => { // the Overview is the first-run page: once game files are indexed, the app opens in the editor
+    if (index != null && !hadIndex.current) setView((v) => (v === 'overview' ? 'character' : v));
+    hadIndex.current = index != null;
+  }, [index]);
   useEffect(() => { if (gunworks.job || gunworks.status === 'mismatch') setView('character'); }, [gunworks.job, gunworks.status]);
   useEffect(() => {
     const job = gunworks.job;
@@ -516,6 +523,118 @@ export function App() {
   const homeButton = <NavBtn title="Overview" onClick={() => setView('overview')}><IcoHome size={ico} /></NavBtn>;
   const mobileCharView = isMobile && view === 'character';
   const pro = proMode && wide && !isMobile && !!ctx;
+  const sourcesBody = (
+    <>
+      <div className="card">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap', minHeight: 28 }}>
+          <b style={{ fontSize: 13 }}>Sources</b>
+          {phase === 'scanning' && <span style={{ color: 'var(--muted)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Scanning</span>}
+          {relayering && assetSource === 'hosted' && (
+            <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Updating</span>
+          )}
+          {phase !== 'scanning' && assetSource !== 'hosted' && hostedAvailable && (
+            <button className="secondary" onClick={() => useHosted()} title="Use the built-in vanilla assets instead" style={{ ...SM_BTN, marginLeft: 'auto' }}>Use built-in assets</button>
+          )}
+        </div>
+        {assetSource === 'hosted' ? (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span title="Vanilla assets hosted online. No game install needed." style={{ flex: 1, minWidth: 200, fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--ok)', display: 'inline-block' }} />
+                Built-in vanilla assets
+              </span>
+              {canUseLocal && <button className="secondary" onClick={useLocalFiles} disabled={phase === 'scanning'} title="Use my game files instead" style={SM_BTN}><IcoFolderOpen size={14} />Use my game files</button>}
+            </div>
+
+            {(() => {
+              const busy = phase === 'scanning';
+              const tabs: ModTab[] = [];
+              if (hostedMods.length > 0) tabs.push({
+                key: 'community', label: 'Community mods', title: 'Community Mods', onToggle: toggleHostedMod, onSetMany: setManyHostedMods,
+                items: hostedMods.map((m) => ({ id: m.modId, title: m.title, author: m.author, enabled: enabledMods.includes(m.modId), preview: m.preview })),
+              });
+              if (canUseLocal) tabs.push({
+                key: 'local', label: 'Your installed mods', onToggle: toggleLocalMod, onSetMany: setManyLocalMods,
+                items: mods.map((m) => ({ id: m.modId, title: m.name, author: m.author, enabled: !disabledLocal.includes(m.modId), poster: m.poster })),
+                controls: mods.length > 0 ? (
+                  <>
+                    <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Change mods folder" aria-label="Change mods folder"><IcoFolderOpen size={14} /></button>
+                    <button className="iconbtn danger" onClick={clearLocalMods} disabled={busy} title="Remove local mods" aria-label="Remove local mods"><IcoTrash size={14} /></button>
+                  </>
+                ) : undefined,
+                empty: savedWorkshop ? (
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button className="secondary" onClick={reconnectLocalMods} disabled={busy} title="The browser drops folder access on reload" style={SM_BTN}><IcoLink size={14} />Reconnect {savedWorkshop.name}</button>
+                    <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Choose a different folder" aria-label="Choose a different folder"><IcoFolderOpen size={14} /></button>
+                  </div>
+                ) : (
+                  <button className="secondary" onClick={loadLocalMods} disabled={busy} title="Pick Zomboid/mods, Zomboid/Workshop or Steam's workshop/content/108600 (not under Program Files)" style={SM_BTN}><IcoFolderDown size={14} />Load my mods</button>
+                ),
+              });
+              return tabs.length > 0 ? <ModsPanel tabs={tabs} busy={busy} onTab={setActiveModTab} /> : null;
+            })()}
+          </>
+        ) : (
+          <>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <FolderChip label="Game install" name={installHandle?.name} connected={!!installHandle && !needPerm}
+                warn={needPerm ? 'Reconnect needed' : undefined} action={needPerm ? 'Reconnect' : (installHandle ? 'Change' : 'Choose')} onAction={needPerm ? reconnect : pickInstall} disabled={phase === 'scanning'}
+                hint={<>The folder with <b>media</b> in it. In Steam: right-click <b>Project Zomboid</b> → <b>Manage</b> → <b>Browse local files</b>. Usually <code>Steam\steamapps\common\ProjectZomboid</code>.</>} />
+              <FolderChip label="Mods" name={mods.length ? `${mods.length} mods found` : undefined} connected={mods.length > 0}
+                action={mods.length ? 'Change' : 'Add'} onAction={pickWorkshop} disabled={phase === 'scanning'}
+                hint={<>Optional. Pick <code>Zomboid\mods</code>, <code>Zomboid\Workshop</code> or Steam's <code>workshop\content\108600</code>. Or pick <code>Zomboid</code> to get mods and Workshop together.</>} />
+            </div>
+            {!isDesktop && <div style={{ marginTop: 12 }}><ProgramFilesHelp /></div>}
+          </>
+        )}
+        {error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, margin: '10px 0 0' }}>Error: {error}</p>}
+        {/* the safety/why-it-needs-files disclaimer: on the local-files path, or the installed-mods tab */}
+        {(assetSource !== 'hosted' || activeModTab === 'local') && <div style={{ marginTop: 12 }}><SafetyInfo /></div>}
+      </div>
+
+      {mods.length > 0 && assetSource !== 'hosted' && (
+        <div className="card">
+          {(() => {
+            const busy = phase === 'scanning';
+            const tab: ModTab = {
+              key: 'local', label: 'Mods', title: 'Mods',
+              onToggle: toggleMod, onSetMany: setManyModsLocal, onLabel: 'Active', offLabel: 'Inactive',
+              items: mods.map((m) => ({ id: m.key, title: m.name, author: m.author, enabled: activeKeys.includes(m.key), poster: m.poster })),
+              note: <>{activeMods.length} of {mods.length} active<span className="infoi">i<span className="tip">{assetSource === 'local' ? 'Changes apply right away.' : 'Pick mods, then scan.'} Earlier-enabled mods win conflicts.</span></span></>,
+              status: relayering ? <><span className="spinner" />{scan ? `Updating ${scan.source}/${scan.total}${scan.name ? ` - ${scan.name}` : ''}` : 'Updating'}</> : undefined,
+              onRescan: installHandle ? applyMods : undefined,
+              rescanTitle: assetSource === 'local' ? 'Rescan from disk after editing mods' : 'Scan game and enabled mods',
+            };
+            return <ModsPanel tabs={[tab]} busy={busy} divided={false} />;
+          })()}
+        </div>
+      )}
+
+      {index != null && langs.length > 1 && (
+        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <b style={{ fontSize: 13 }}>Item names</b>
+          <span style={{ color: 'var(--muted)', fontSize: 12, flex: 1, minWidth: 160 }}>Changes item and clothing names only, not the app.</span>
+          <LanguageSelect langs={langs} value={itemLang} onChange={setItemLang} loading={langLoading} />
+        </div>
+      )}
+
+      {counts && (
+        <div className="card">
+          <b style={{ fontSize: 13 }}>Library</b>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8, margin: '12px 0 4px' }}>
+            {([['Clothing', counts.clothing, counts.modClothing ? `${counts.modClothing} modded` : null], ['Held items', counts.held, null], ['Animations', counts.clips, null], ['Hair', `${counts.hairM + counts.hairF}`, `${counts.hairM} M · ${counts.hairF} F`], ['Beards', counts.beards, null]] as const).map(([label, n, sub]) => (
+              <div key={label} style={{ background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
+                <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1 }}>{n}</div>
+                <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 2 }}>{label}</div>
+                {sub && <div style={{ color: 'var(--accent-text)', fontSize: 11, marginTop: 3 }}>{sub}</div>}
+              </div>
+            ))}
+          </div>
+          <CacheInfo />
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div style={{ maxWidth: wide ? 'none' : 1000, margin: wide ? 0 : '0 auto', padding: pro ? 0 : wide ? (isMobile ? '10px 10px' : '14px 20px') : (isMobile ? '14px 12px 30px' : '26px 24px 48px') }}>
@@ -532,7 +651,7 @@ export function App() {
               {mobileCharView ? (
                 <>
                   <MobileMenu auth={auth} steam={steam} view={view} setView={setView} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />
-                  {index != null && langs.length > 1 && <LanguageGlobe langs={langs} value={itemLang} onChange={setItemLang} loading={langLoading} />}
+                  {index != null && <NavBtn title="Sources: game files, mods and item names" active={sourcesOpen} dot={relayering} onClick={() => setSourcesOpen(true)}><IcoBlocks size={ico} /></NavBtn>}
                 </>
               ) : (
                 <>
@@ -558,12 +677,17 @@ export function App() {
             {index != null && view !== 'character' && (
               <button onClick={() => setView('character')} style={{ height: NAV_H_DESKTOP, padding: '0 12px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, marginRight: 6 }}><IcoUser size={14} />Character viewer</button>
             )}
+            {index != null && view === 'character' && (
+              <button className="secondary" onClick={() => setSourcesOpen(true)} title="Game files, mods and item names" aria-expanded={sourcesOpen}
+                style={{ height: NAV_H_DESKTOP, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6, marginRight: 6 }}>
+                {relayering ? <span className="spinner" /> : <IcoBlocks size={14} />}Sources
+              </button>
+            )}
             {view !== 'overview' && homeButton}
             {auth.user && <NavBtn title="Shared renders" active={view === 'shared'} onClick={() => setView('shared')}><IcoShare size={ico} /></NavBtn>}
             {steam.configured && <NavBtn title="Modders: host your Workshop mods" active={view === 'mods'} onClick={() => setView('mods')}><IcoPuzzle size={ico} /></NavBtn>}
             {isAdmin && <NavBtn title="Admin: users and modders" onClick={() => setAdminOpen(true)}><IcoUsers size={ico} /></NavBtn>}
             {auth.configured && <AccountChip auth={auth} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />}
-            {index != null && langs.length > 1 && <LanguageSelect langs={langs} value={itemLang} onChange={setItemLang} loading={langLoading} />}
             {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen('camera')}><IcoGear size={ico} /></NavBtn>}
             {wide && <NavBtn title="Pro mode: hide the header" onClick={() => setProMode(true)}><IcoExpand size={ico} /></NavBtn>}
             <HelpButton onShortcuts={view === 'character' ? () => setKeysOpen(true) : undefined} />
@@ -636,111 +760,12 @@ export function App() {
 
       {phase !== 'unsupported' && view === 'overview' && (!firstRun || pendingLocal) && (
         <div className="overview-enter" style={{ marginTop: 16, display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0, 1fr)' }}>
-          <div className="card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap', minHeight: 28 }}>
-              <b style={{ fontSize: 13 }}>Sources</b>
-              {phase === 'scanning' && <span style={{ color: 'var(--muted)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Scanning</span>}
-              {relayering && assetSource === 'hosted' && (
-                <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Updating</span>
-              )}
-              {phase !== 'scanning' && assetSource !== 'hosted' && hostedAvailable && (
-                <button className="secondary" onClick={() => useHosted()} title="Use the built-in vanilla assets instead" style={{ ...SM_BTN, marginLeft: 'auto' }}>Use built-in assets</button>
-              )}
-            </div>
-            {assetSource === 'hosted' ? (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span title="Vanilla assets hosted online. No game install needed." style={{ flex: 1, minWidth: 200, fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--ok)', display: 'inline-block' }} />
-                    Built-in vanilla assets
-                  </span>
-                  {canUseLocal && <button className="secondary" onClick={useLocalFiles} disabled={phase === 'scanning'} title="Use my game files instead" style={SM_BTN}><IcoFolderOpen size={14} />Use my game files</button>}
-                </div>
-
-                {(() => {
-                  const busy = phase === 'scanning';
-                  const tabs: ModTab[] = [];
-                  if (hostedMods.length > 0) tabs.push({
-                    key: 'community', label: 'Community mods', title: 'Community Mods', onToggle: toggleHostedMod, onSetMany: setManyHostedMods,
-                    items: hostedMods.map((m) => ({ id: m.modId, title: m.title, author: m.author, enabled: enabledMods.includes(m.modId), preview: m.preview })),
-                  });
-                  if (canUseLocal) tabs.push({
-                    key: 'local', label: 'Your installed mods', onToggle: toggleLocalMod, onSetMany: setManyLocalMods,
-                    items: mods.map((m) => ({ id: m.modId, title: m.name, author: m.author, enabled: !disabledLocal.includes(m.modId), poster: m.poster })),
-                    controls: mods.length > 0 ? (
-                      <>
-                        <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Change mods folder" aria-label="Change mods folder"><IcoFolderOpen size={14} /></button>
-                        <button className="iconbtn danger" onClick={clearLocalMods} disabled={busy} title="Remove local mods" aria-label="Remove local mods"><IcoTrash size={14} /></button>
-                      </>
-                    ) : undefined,
-                    empty: savedWorkshop ? (
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <button className="secondary" onClick={reconnectLocalMods} disabled={busy} title="The browser drops folder access on reload" style={SM_BTN}><IcoLink size={14} />Reconnect {savedWorkshop.name}</button>
-                        <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Choose a different folder" aria-label="Choose a different folder"><IcoFolderOpen size={14} /></button>
-                      </div>
-                    ) : (
-                      <button className="secondary" onClick={loadLocalMods} disabled={busy} title="Pick Zomboid/mods, Zomboid/Workshop or Steam's workshop/content/108600 (not under Program Files)" style={SM_BTN}><IcoFolderDown size={14} />Load my mods</button>
-                    ),
-                  });
-                  return tabs.length > 0 ? <ModsPanel tabs={tabs} busy={busy} onTab={setActiveModTab} /> : null;
-                })()}
-              </>
-            ) : (
-              <>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <FolderChip label="Game install" name={installHandle?.name} connected={!!installHandle && !needPerm}
-                    warn={needPerm ? 'Reconnect needed' : undefined} action={needPerm ? 'Reconnect' : (installHandle ? 'Change' : 'Choose')} onAction={needPerm ? reconnect : pickInstall} disabled={phase === 'scanning'}
-                    hint={<>The folder with <b>media</b> in it. In Steam: right-click <b>Project Zomboid</b> → <b>Manage</b> → <b>Browse local files</b>. Usually <code>Steam\steamapps\common\ProjectZomboid</code>.</>} />
-                  <FolderChip label="Mods" name={mods.length ? `${mods.length} mods found` : undefined} connected={mods.length > 0}
-                    action={mods.length ? 'Change' : 'Add'} onAction={pickWorkshop} disabled={phase === 'scanning'}
-                    hint={<>Optional. Pick <code>Zomboid\mods</code>, <code>Zomboid\Workshop</code> or Steam's <code>workshop\content\108600</code>. Or pick <code>Zomboid</code> to get mods and Workshop together.</>} />
-                </div>
-                {!isDesktop && <div style={{ marginTop: 12 }}><ProgramFilesHelp /></div>}
-              </>
-            )}
-            {error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, margin: '10px 0 0' }}>Error: {error}</p>}
-            {/* the safety/why-it-needs-files disclaimer: on the local-files path, or the installed-mods tab */}
-            {(assetSource !== 'hosted' || activeModTab === 'local') && <div style={{ marginTop: 12 }}><SafetyInfo /></div>}
-          </div>
-
-          {mods.length > 0 && assetSource !== 'hosted' && (
-            <div className="card">
-              {(() => {
-                const busy = phase === 'scanning';
-                const tab: ModTab = {
-                  key: 'local', label: 'Mods', title: 'Mods',
-                  onToggle: toggleMod, onSetMany: setManyModsLocal, onLabel: 'Active', offLabel: 'Inactive',
-                  items: mods.map((m) => ({ id: m.key, title: m.name, author: m.author, enabled: activeKeys.includes(m.key), poster: m.poster })),
-                  note: <>{activeMods.length} of {mods.length} active<span className="infoi">i<span className="tip">{assetSource === 'local' ? 'Changes apply right away.' : 'Pick mods, then scan.'} Earlier-enabled mods win conflicts.</span></span></>,
-                  status: relayering ? <><span className="spinner" />{scan ? `Updating ${scan.source}/${scan.total}${scan.name ? ` - ${scan.name}` : ''}` : 'Updating'}</> : undefined,
-                  onRescan: installHandle ? applyMods : undefined,
-                  rescanTitle: assetSource === 'local' ? 'Rescan from disk after editing mods' : 'Scan game and enabled mods',
-                };
-                return <ModsPanel tabs={[tab]} busy={busy} divided={false} />;
-              })()}
-            </div>
-          )}
-
-          {counts && (
-            <div className="card">
-              <b style={{ fontSize: 13 }}>Library</b>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8, margin: '12px 0 4px' }}>
-                {([['Clothing', counts.clothing, counts.modClothing ? `${counts.modClothing} modded` : null], ['Held items', counts.held, null], ['Animations', counts.clips, null], ['Hair', `${counts.hairM + counts.hairF}`, `${counts.hairM} M · ${counts.hairF} F`], ['Beards', counts.beards, null]] as const).map(([label, n, sub]) => (
-                  <div key={label} style={{ background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
-                    <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1 }}>{n}</div>
-                    <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 2 }}>{label}</div>
-                    {sub && <div style={{ color: 'var(--accent-text)', fontSize: 11, marginTop: 3 }}>{sub}</div>}
-                  </div>
-                ))}
-              </div>
-              <CacheInfo />
-            </div>
-          )}
+          {sourcesBody}
         </div>
       )}
 
-      {index != null && view === 'character' && ctx && (
-        <div style={{ marginTop: pro ? 0 : 12 }}><CharacterViewer proMode={pro} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} onCharacterName={setCharName} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
+      {index != null && ctx && (
+        <div style={{ marginTop: pro ? 0 : 12, display: view === 'character' ? undefined : 'none' }}><CharacterViewer hidden={view !== 'character'} proMode={pro} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} onCharacterName={setCharName} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
           gunworks={gunworks} gunworksReady={!!linkKey && linkIndexed === linkKey}
           projectsOpen={projectsOpen} onProjectsClose={() => setProjectsOpen(false)} onProjectInfo={setProjectInfo} /></div>
       )}
@@ -752,6 +777,14 @@ export function App() {
       {/* desktop: fixed corner chip. mobile: folded into the Help popout (see accountAndHelp above). */}
       {!isMobile && !pro && <div className="credit">{creditLinks}</div>}
 
+      {sourcesOpen && index != null && (
+        <Dialog onClose={() => setSourcesOpen(false)} labelledBy="sources-title" zIndex={180}
+          scrimStyle={{ justifyContent: 'flex-end', alignItems: 'stretch', padding: 0 }}
+          style={{ width: 'min(620px, 100vw)', maxWidth: '100vw', height: '100%', borderRadius: 0, borderWidth: '0 0 0 1px', overflow: 'auto', background: 'var(--bg)' }}>
+          <ModalHead id="sources-title" title="Sources" onClose={() => setSourcesOpen(false)} />
+          <div style={{ display: 'grid', gap: 12, padding: 12 }}>{sourcesBody}</div>
+        </Dialog>
+      )}
       {overlay && <ScanOverlay scan={scan} closing={overlay === 'out'} hosted={scanHosted} />}
       <Toasts />
       {!agreedTerms && <TermsGate onAgree={() => { localStorage.setItem('pz-terms-agreed', '1'); setAgreedTerms(true); }} />}
@@ -814,30 +847,6 @@ function TermsGate({ onAgree }: { onAgree: () => void }) {
           <button onClick={onAgree} data-autofocus style={{ height: 28, padding: '0 16px', fontSize: 12, fontWeight: 600 }}>I agree</button>
         </div>
     </Dialog>
-  );
-}
-
-// Mobile item-name language control: a globe icon that opens a picker. Makes clear it only changes
-// item/clothing NAMES, not the app's interface language.
-function LanguageGlobe({ langs, value, onChange, loading }: { langs: string[]; value: string; onChange: (l: string) => void; loading: boolean }) {
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const ref = useOutsideClose(open, close);
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <NavBtn title="Item name language" active={open} onClick={() => setOpen((v) => !v)}>
-        {loading ? <span className="spinner" /> : <IcoGlobe size={17} />}
-      </NavBtn>
-      {open && (
-        <div style={{ ...POPOVER, width: 232, maxHeight: '62vh', overflow: 'auto', padding: 6 }}>
-          <div title="Changes item and clothing names only, not the app" style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', padding: '6px 10px' }}>Item names</div>
-          {langs.map((l) => (
-            <button key={l} onClick={() => { onChange(l); setOpen(false); }}
-              style={{ ...MENU_ITEM, padding: '10px 12px', fontSize: 13, background: l === value ? 'var(--raised)' : 'transparent', fontWeight: l === value ? 600 : 400 }}>{languageLabel(l)}</button>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 
