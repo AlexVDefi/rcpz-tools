@@ -6,8 +6,7 @@ import { readExportNaming, writeExportNaming } from './projects';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseData } from './usePoseEditor';
 import { Segmented, Tool } from './ui/Panel';
-import { IcoDownload, IcoFolderDown, IcoX } from './ui/icons';
-import { Dialog } from './ui/Dialog';
+import { IcoDownload, IcoFolderDown } from './ui/icons';
 
 export type ExportClip = GridItem & { id: string; name: string; rel: string; format: string };
 type ExportRow<T extends ExportClip> = T & { savedPose?: { name: string; data: PoseData; base?: unknown } };
@@ -22,7 +21,6 @@ type Props<T extends ExportClip> = {
   savable: boolean;                            // the open clip carries edits worth baking
   onDownloadX: () => void;
   onSaveToFolder: () => void;
-  onClose: () => void;
   toast: (msg: string) => void;
 };
 
@@ -30,8 +28,8 @@ const input = { height: 28, boxSizing: 'border-box', background: 'var(--well)', 
 const btn = { display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', fontSize: 12, borderRadius: 6, whiteSpace: 'nowrap' } as const;
 const label = { fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' } as const;
 
-/** Bake animations to .x: the open one under a new name, or a batch picked in the library. */
-export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, currentClip, saveAsName, setSaveAsName, savable, onDownloadX, onSaveToFolder, onClose, toast }: Props<T>) {
+/** The Export tab's Animation (.x) section: the open one under a new name, or a batch picked in the library. */
+export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, currentClip, saveAsName, setSaveAsName, savable, onDownloadX, onSaveToFolder, toast }: Props<T>) {
   const [affix, setAffix] = useState<'prefix' | 'suffix'>(() => readExportNaming().affix);
   const [affixText, setAffixText] = useState(() => readExportNaming().text);
   const [busy, setBusy] = useState<'zip' | 'folder' | null>(null);
@@ -66,7 +64,6 @@ export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, cur
       document.body.appendChild(a); a.click(); a.remove();
       URL.revokeObjectURL(url);
       toast(`Downloaded ${a.download} with ${files.length} clip${files.length === 1 ? '' : 's'}${errors.length ? `. ${errors.length} skipped` : ''}`);
-      onClose();
     } finally { setBusy(null); }
   };
   const exportToFolder = async () => {
@@ -79,8 +76,7 @@ export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, cur
       const dir = await b.pickDirectory('anim-bulk-export'); if (!dir) return;
       const root = dir.replace(/[\\/]$/, '');
       for (const f of files) await b.writeFile(`${root}/${f.name}.x`, new TextEncoder().encode(f.text));
-      toast(`Wrote ${files.length} clip${files.length === 1 ? '' : 's'} to ${root}${errors.length ? ` (${errors.length} skipped)` : ''}`);
-      onClose();
+      toast(`Wrote ${files.length} clip${files.length === 1 ? '' : 's'} to ${root}${errors.length ? `. ${errors.length} skipped` : ''}`);
     } catch (e) { toast('Export failed: ' + (e instanceof Error ? e.message : String(e))); }
     finally { setBusy(null); }
   };
@@ -89,11 +85,7 @@ export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, cur
   const sample = (affix === 'prefix' ? affixText : '') + (names[0] || currentClip || 'Bob_Idle') + (affix === 'suffix' ? affixText : '');
 
   return (
-    <Dialog onClose={busy ? undefined : onClose} labelledBy="anim-export-title" zIndex={470} style={{ width: 'min(480px, 96vw)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 10px 10px 16px', borderBottom: '1px solid var(--line)' }}>
-          <span id="anim-export-title" style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>Export animations</span>
-          <Tool onClick={onClose} title="Close (Esc)"><IcoX size={14} /></Tool>
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 8, background: 'var(--well)' }}>
 
         {savable && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
@@ -101,8 +93,8 @@ export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, cur
             <div style={{ display: 'flex', gap: 6 }}>
               <input value={saveAsName} onChange={(e) => setSaveAsName(e.target.value)} placeholder={currentClip || 'AnimationSet name'}
                 title="New AnimationSet name (blank keeps the clip's name)" style={{ ...input, flex: 1, minWidth: 0 }} />
-              <button className="secondary" onClick={() => { onDownloadX(); onClose(); }} title="Download as .x" style={btn}><IcoDownload size={14} />.x</button>
-              {!!nativeBridge()?.writeFile && <Tool onClick={() => { onSaveToFolder(); onClose(); }} title="Save .x to a folder"><IcoFolderDown /></Tool>}
+              <button className="secondary" onClick={onDownloadX} title="Download as .x" style={btn}><IcoDownload size={14} />.x</button>
+              {!!nativeBridge()?.writeFile && <Tool onClick={onSaveToFolder} title="Save .x to a folder"><IcoFolderDown /></Tool>}
             </div>
           </div>
         )}
@@ -135,6 +127,6 @@ export function AnimExportModal<T extends ExportClip>({ engine, rows, clips, cur
             <IcoDownload size={14} />{busy === 'zip' ? 'Baking' : rows.length ? `Export ${rows.length}` : 'Export'}
           </button>
         </div>
-    </Dialog>
+    </div>
   );
 }

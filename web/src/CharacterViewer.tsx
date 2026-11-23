@@ -18,8 +18,8 @@ import { readScene, writeScene, type SceneDoc, type ActorSave, type CharPreset, 
 import { CameraPanel, createCamStore, type CameraCtl } from './CameraPanel';
 import { cleanShot, type CameraShot, type SavedView } from './render/camera-shot';
 import { AnimLibrary, type LibScope } from './AnimLibrary';
-import { AnimExportModal } from './AnimExportModal';
-import { PairExportModal } from './pair/PairExportModal';
+import { AnimExportPanel } from './AnimExportPanel';
+import { PairExportPanel } from './pair/PairExportPanel';
 import { WorklistModal } from './WorklistModal';
 import { STATUS_COLOR, STATUS_LABEL, nextStatus } from './anim-worklist';
 import { useAnimProject } from './useAnimProject';
@@ -36,7 +36,7 @@ import { createMemorySource } from './link/memory-source';
 import { CommandPalette, type PaletteItem } from './CommandPalette';
 import type { AssetSource } from './platform/fsa-source';
 import { xLengthSeconds } from './link/memory-source';
-import { PROJECT_KIND, parseProjectFile, uniqueName, workspaceFingerprint, projectLibrary, projectStats, newProjectId, readCurrentProject, readExportNaming, writeCurrentProject, writeExportNaming, type CurrentProject, type ProjectFile, type ProjectRecord } from './projects';
+import { PROJECT_KIND, parseProjectFile, projectFileName, uniqueName, workspaceFingerprint, projectLibrary, projectStats, newProjectId, readCurrentProject, readExportNaming, writeCurrentProject, writeExportNaming, type CurrentProject, type ProjectFile, type ProjectRecord } from './projects';
 import { ProjectsModal, type ProjectInfo } from './ProjectsModal';
 import { listAnimals, listAnimalTextures, animalTextures, animalIdleClip, resolveAnimal } from '@shared/animals.js';
 import { AnimalTab, type AnimalDef, type AnimalTex, type AnimalClip } from './AnimalPanel';
@@ -356,8 +356,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [status, setStatus] = useState('loading body…');
   const [nowPlaying, setNowPlaying] = useState('');
   const [worklistOpen, setWorklistOpen] = useState(false); // the clips-to-author list and its progress
-  const [pairExportOpen, setPairExportOpen] = useState(false);
-  const [exportRows, setExportRows] = useState<AnimClipItem[] | null>(null);
+  const [exportKind, setExportKind] = useState<ExportKind>('media');
+  const [exportRows, setExportRows] = useState<AnimClipItem[] | null>(null); // a library selection; null exports every edited animation
   const saveProjectRef = useRef<(() => Promise<boolean>) | null>(null);
   const [animScope, setAnimScope] = useState<LibScope>(() => { const v = readUiMemory().scope; return v === 'edited' || v === 'saved' || v === 'worklist' ? v : 'all'; });
   const [restoreDismissed, setRestoreDismissed] = useState(false); // hides the restore nag for this session; the offer stays in the animations browser
@@ -757,11 +757,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     ? <img src={it.savedPose.data.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
     : <ClipThumb clip={it} thumbs={thumbs} preview={preview} />);
   const showLibrary = (scope: LibScope) => { setTab('animate'); setAnimScope(scope); setSideCollapsed(false); setDrawerOpen(true); };
+  /** Every export button lands here: the Export tab, with the right section picked. */
+  const openExport = (kind: ExportKind, rows?: AnimClipItem[]) => { setExportKind(kind); setExportRows(rows ?? null); setTab('export'); setSideCollapsed(false); setDrawerOpen(true); };
+  const editedRows = () => { const rels = engineRef.current?.editedClipRels() ?? new Set<string>(); return clipItems.filter((c) => rels.has(c.rel)) as AnimClipItem[]; };
   const openEditorExport = () => {
-    const eng = engineRef.current;
-    const rels = eng?.editedClipRels() ?? new Set<string>();
+    const rels = engineRef.current?.editedClipRels() ?? new Set<string>();
     const open = clipItems.find((c) => c.id === currentClipId && rels.has(c.rel));
-    setExportRows((open ? [open] : clipItems.filter((c) => rels.has(c.rel))) as AnimClipItem[]);
+    openExport('anim', open ? [open as AnimClipItem] : undefined);
   };
   saveAsRef.current = pose.requestSaveAs;
   markDirtyRef.current = pose.markDirty; // onBoneEdit (set once) flags the pose dirty through this
@@ -1838,6 +1840,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     return true;
   };
   saveProjectRef.current = saveProject;
+  const downloadProjectFile = () => {
+    const name = currentProject?.name ?? 'Untitled';
+    const data: ProjectFile = { kind: PROJECT_KIND, version: 1, name, savedAt: Date.now(), scene: buildScene(), savedAnimations: pose.posePresets, exportNaming: readExportNaming() };
+    const fileName = projectFileName(name);
+    download(new Blob([JSON.stringify(data)], { type: 'application/json' }), fileName);
+    toastSuccess(`Downloaded ${fileName}`);
+  };
   projectDirtyRef.current = projectDirty;
   saveShortcutRef.current = () => { if (currentProject) void saveProject(); else onOpenProjects?.(); };
   const dropSeq = useRef(0);
@@ -2546,7 +2555,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           modifiedOf={(it) => it.savedPose?.data.saved ?? clipEditedAt.get(it.rel)}
           badge={(it) => <ClipStatusMark engine={engineRef.current} name={it.name} boneTick={boneTick} bump={() => setBoneTick((t) => t + 1)} />}
           onWorklist={() => setWorklistOpen(true)}
-          onExport={(rows) => setExportRows(rows)}
+          onExport={(rows) => openExport('anim', rows)}
           onDeleteSaved={(n) => pose.deletePose(n)} onRenameSaved={pose.renamePose} />
         </div>
       </div>
@@ -2727,8 +2736,18 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         bodyType={<BodyTypePanel shape={engineRef.current?.bodyShapeValue() ?? null} gender={gender} charScale={charScale} onChange={applyBodyShape} />} /></div>
       <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>{(
         <div style={{ padding: 12, overflow: 'auto', height: '100%' }}>
-          <ExportSection cloud={cloud}
-            studio={{ camPreset, setCamPreset, openCamera: isMobile ? undefined : () => openPanel('camera'), studioAspect, setStudioAspect, bg, setBg, turntable, setTurntable, gifMode, setGifMode, mp4Seconds, setMp4Seconds, exp, setExp, devMode, onExportCharacterData: runCharacterDataExport, exporting, runExport }} />
+          <div style={{ marginBottom: 12 }}><SegWrap<ExportKind> value={exportKind} onChange={(k) => { setExportKind(k); if (k !== 'anim') setExportRows(null); }} mobile={isMobile} maxW={180} options={EXPORT_KINDS} /></div>
+          {exportKind === 'media' && <ExportSection cloud={cloud}
+            studio={{ camPreset, setCamPreset, openCamera: isMobile ? undefined : () => openPanel('camera'), studioAspect, setStudioAspect, bg, setBg, turntable, setTurntable, gifMode, setGifMode, mp4Seconds, setMp4Seconds, exp, setExp, devMode, onExportCharacterData: runCharacterDataExport, exporting, runExport }} />}
+          {exportKind === 'anim' && engineRef.current && (() => { void boneTick; const rows = exportRows ?? editedRows(); return (<>
+            {exportRows && <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>Exporting your selection from the Animate tab<button type="button" className="secondary" onClick={() => setExportRows(null)} style={{ height: 24, padding: '0 8px', fontSize: 12 }}>Use every edited animation</button></div>}
+            <AnimExportPanel<AnimClipItem> engine={engineRef.current} rows={rows} clips={clipItems as AnimClipItem[]} currentClip={editState.clip}
+              saveAsName={saveAsName} setSaveAsName={setSaveAsName} savable={!!engineRef.current.hasCurrentEdits()}
+              onDownloadX={pose.downloadEditedX} onSaveToFolder={() => void pose.saveToFolder()} toast={notify} />
+          </>); })()}
+          {exportKind === 'pair' && engineRef.current && <PairExportPanel engine={engineRef.current} toast={notify}
+            missing={<>No pair yet. Pick a survivor, open its Model panel and use <b>Pair</b> to link it with another survivor.</>} />}
+          {exportKind === 'project' && <ProjectFileSection name={currentProject?.name ?? null} dirty={projectDirty || !currentProject} onDownload={downloadProjectFile} onOpenProjects={onOpenProjects} />}
         </div>
       )}</div>
     </div>
@@ -2779,24 +2798,6 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           toast={notify} />
       )}
       {presetsOpen && <PresetsModal presets={presets} onClose={() => setPresetsOpen(false)} onSave={savePreset} onLoad={(p) => { void applyPreset(p); setPresetsOpen(false); }} onDelete={deletePreset} onDuplicate={duplicatePreset} />}
-      {pairExportOpen && engineRef.current && (
-        <PairExportModal engine={engineRef.current} onClose={() => setPairExportOpen(false)} toast={notify} />
-      )}
-      {exportRows && engineRef.current && (
-        <AnimExportModal<AnimClipItem>
-          engine={engineRef.current}
-          rows={exportRows}
-          clips={clipItems as AnimClipItem[]}
-          currentClip={editState.clip}
-          saveAsName={saveAsName}
-          setSaveAsName={setSaveAsName}
-          savable={!!engineRef.current.hasCurrentEdits()}
-          onDownloadX={pose.downloadEditedX}
-          onSaveToFolder={() => void pose.saveToFolder()}
-          onClose={() => setExportRows(null)}
-          toast={notify}
-        />
-      )}
       {worklistOpen && engineRef.current && (
         <WorklistModal
           engine={engineRef.current}
@@ -2975,7 +2976,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <ModelPanel engine={engineRef.current} actors={actors} activeId={activeId} selActors={sceneSel.actors} selProps={sceneSel.props} onGroupPhoto={isMobile ? undefined : () => setGroupOpen(true)}
             boneTick={boneTick} presetNames={Object.keys(presets)}
             onAdd={(kind, name) => { void addSurvivor(kind, name); }} bump={() => setBoneTick((t) => t + 1)} onClose={() => setModelOpen(false)}
-            onExportPair={() => setPairExportOpen(true)}
+            onExportPair={() => openExport('pair')}
             onOpenTimeline={() => setTimelineOpen(true)}
             animals={{
               list: animals,
@@ -3817,6 +3818,25 @@ function WrapSeg<T extends string | number>({ value, options, onChange, label }:
         <button key={String(o.id)} type="button" role="radio" aria-checked={o.id === value} title={o.title} onClick={() => onChange(o.id)}
           className={`pz-seg${m ? ' pz-mobile' : ''}`}>{o.label}</button>
       ))}
+    </div>
+  );
+}
+
+type ExportKind = 'media' | 'anim' | 'pair' | 'project';
+const EXPORT_KINDS: { id: ExportKind; label: string }[] = [{ id: 'media', label: 'Image or video' }, { id: 'anim', label: 'Animation (.x)' }, { id: 'pair', label: 'Paired animation' }, { id: 'project', label: 'Project file' }];
+
+function ProjectFileSection({ name, dirty, onDownload, onOpenProjects }: { name: string | null; dirty: boolean; onDownload: () => void; onOpenProjects?: () => void }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
+      <div style={{ color: 'var(--muted)', lineHeight: 1.5 }}>A single .json file with every survivor, the scene and the saved animations. Open it again by dropping it on the editor.</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <b style={{ fontSize: 13, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name ?? 'Untitled'}</b>
+        <span style={{ color: dirty ? 'var(--sel)' : 'var(--muted)' }}>{dirty ? 'Unsaved' : 'Saved'}</span>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" onClick={onDownload} style={{ height: 28, padding: '0 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}><IcoDownload size={14} />Download project file</button>
+        {onOpenProjects && <button type="button" className="secondary" onClick={onOpenProjects} style={{ height: 28, padding: '0 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoFolderOpen size={14} />Open Projects</button>}
+      </div>
     </div>
   );
 }

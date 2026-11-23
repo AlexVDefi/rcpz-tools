@@ -1,10 +1,9 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CharacterEngine } from '../render/character-engine';
 import { nativeBridge } from '../platform/native-fs';
 import { makeZip } from '../anim-edit/zip';
 import { Switch, Tool } from '../ui/Panel';
-import { IcoCopy, IcoDownload, IcoFolderDown, IcoX } from '../ui/icons';
-import { Dialog } from '../ui/Dialog';
+import { IcoCopy, IcoDownload, IcoFolderDown } from '../ui/icons';
 import { defaultPairNames, heldNodeXml, holderNodeXml, offsetsRecord, type PairNames } from './grapple-export';
 
 const input: CSSProperties = { height: 28, boxSizing: 'border-box', fontSize: 12, padding: '0 8px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)', minWidth: 0 };
@@ -12,9 +11,10 @@ const btn: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 
 const label: CSSProperties = { width: 110, fontSize: 12, color: 'var(--muted)' };
 const pre: CSSProperties = { margin: 0, padding: 8, fontSize: 11, lineHeight: 1.45, background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 6, overflow: 'auto', maxHeight: 150, whiteSpace: 'pre', fontFamily: 'ui-monospace,SFMono-Regular,Menlo,monospace' };
 
-type Props = { engine: CharacterEngine; onClose: () => void; toast: (msg: string) => void };
+type Props = { engine: CharacterEngine; toast: (msg: string) => void; missing: ReactNode };
 
-export function PairExportModal({ engine, onClose, toast }: Props) {
+/** The Export tab's Paired animation section. */
+export function PairExportPanel({ engine, toast, missing }: Props) {
   const p = engine.pairState();
   const [base, setBase] = useState('Tackle');
   const [names, setNames] = useState<PairNames>(() => defaultPairNames('Tackle'));
@@ -22,7 +22,7 @@ export function PairExportModal({ engine, onClose, toast }: Props) {
   const setName = (k: keyof PairNames, v: string | boolean) => setNames((n) => ({ ...n, [k]: v }));
   const g = p?.game;
   const lua = useMemo(() => (g ? offsetsRecord(names, g) : ''), [names, g]);
-  if (!p || !g) return null;
+  if (!p || !g) return <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>{missing}</div>;
 
   const build = () => {
     const { files, errors } = engine.exportPairFiles({ holder: names.holderAnim, held: names.heldAnim });
@@ -45,7 +45,6 @@ export function PairExportModal({ engine, onClose, toast }: Props) {
       const a = document.createElement('a'); a.href = url; a.download = `${names.holderAnim}-pair.zip`;
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
       toast(`Downloaded ${a.download}`);
-      onClose();
     } finally { setBusy(false); }
   };
   const saveFolder = async () => {
@@ -58,7 +57,6 @@ export function PairExportModal({ engine, onClose, toast }: Props) {
       const root = dir.replace(/[\\/]$/, '');
       for (const f of out) await b.writeFile(`${root}/${f.name}`, f.bytes);
       toast(`Wrote ${out.length} files to ${root}`);
-      onClose();
     } catch (e) { toast('Export failed: ' + (e instanceof Error ? e.message : String(e))); }
     finally { setBusy(false); }
   };
@@ -71,13 +69,8 @@ export function PairExportModal({ engine, onClose, toast }: Props) {
   );
 
   return (
-    <Dialog onClose={busy ? undefined : onClose} labelledBy="pair-export-title" zIndex={470} style={{ width: 'min(620px, 96vw)', maxHeight: '92vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, padding: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-          <span id="pair-export-title" style={{ fontWeight: 600, fontSize: 14 }}>Export paired animation</span>
-          <span style={{ fontSize: 11, color: 'var(--muted)' }}>{p.holderName} holds {p.heldName}</span>
-          <span style={{ flex: 1 }} />
-          <Tool onClick={onClose} title="Close"><IcoX size={15} /></Tool>
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.holderName} holds {p.heldName}</div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Fills in every name below">
           <span style={label}>Name</span>
           <input value={base} onChange={(e) => { setBase(e.target.value); setNames((n) => ({ ...defaultPairNames(e.target.value), looped: n.looped })); }} style={{ ...input, flex: 1 }} />
@@ -106,6 +99,6 @@ export function PairExportModal({ engine, onClose, toast }: Props) {
           {!!nativeBridge()?.writeFile && <button className="secondary" disabled={busy} onClick={() => void saveFolder()} title="Both clips, both AnimNode files and this record" style={btn}><IcoFolderDown size={14} />Save to folder</button>}
           <button disabled={busy} onClick={downloadZip} title="Both clips, both AnimNode files and this record" style={btn}><IcoDownload size={14} />Download zip</button>
         </div>
-    </Dialog>
+    </div>
   );
 }
