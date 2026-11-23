@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 
-export type PanelId = 'equip' | 'scene' | 'camera' | 'pose' | 'physics' | 'model' | 'prop';
+export type PanelId = 'scene' | 'camera' | 'pose' | 'physics' | 'model' | 'prop';
 export type FloatPos = { x: number; y: number };
 
 export type PanelLayout = {
