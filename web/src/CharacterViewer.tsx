@@ -31,6 +31,7 @@ import { eventLabel, gunStateAt } from './link/gun-events';
 import type { LinkEvent } from './link/contract';
 import type { GunworksLink } from './link/session';
 import type { LinkResultClip } from './link/contract';
+import { LINK_VERSION as GUNWORKS_LINK_VERSION } from './link/contract';
 import { createMemorySource } from './link/memory-source';
 import { CommandPalette, type PaletteItem } from './CommandPalette';
 import type { AssetSource } from './platform/fsa-source';
@@ -1984,7 +1985,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   };
   const sendToGunworks = () => guard(async () => {
     const eng = engineRef.current;
-    if (!gwJob || !eng || !gunworks) return;
+    if (!gwJob || !eng || !gunworks || gwLoaded !== gwJob.id) return;
     setGwBusy('Baking…');
     try {
       const rels = gwJob.clips.map((c) => clipByRel(c.base)?.rel).filter((r): r is string => !!r);
@@ -2831,8 +2832,16 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             : { position: 'absolute', inset: 0, ...bgStyle(bg) }} />
           <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
         </div>
+        {!gwJob && gunworks?.status === 'mismatch' && (
+          <div role="status" style={{ position: 'absolute', top: 52, left: '50%', transform: 'translateX(-50%)', zIndex: 30, display: 'flex', alignItems: 'center', gap: 10, maxWidth: 'calc(100% - 24px)', background: 'var(--panel)', border: '1px solid var(--warn)', borderRadius: 8, padding: '7px 8px 7px 12px', fontSize: 12.5 }}>
+            <span>{(gunworks.peerVersion ?? 0) > GUNWORKS_LINK_VERSION
+              ? 'Gunworks Studio is newer than this Survivor Studio. Update Survivor Studio, then open the session again.'
+              : 'This Survivor Studio is newer than Gunworks Studio. Update Gunworks Studio, then open the session again.'}</span>
+            <button className="secondary" onClick={() => gunworks.end()} style={{ height: 26, padding: '0 10px', fontSize: 12 }}>Dismiss</button>
+          </div>
+        )}
         {gwJob && gunworks && (
-          <GunworksBar job={gwJob} status={gunworks.status} ack={gunworks.ack} clips={gwClips()} busy={gwBusy}
+          <GunworksBar job={gwJob} status={gunworks.status} ack={gunworks.ack} clips={gwClips()} busy={gwBusy} loaded={gwLoaded === gwJob.id}
             current={clips.find((c) => c.id === currentClipId)?.rel ?? null}
             onPick={(rel) => { const c = clipByRel(rel); if (c) playClip(c); setGwTick((t) => t + 1); }}
             onSend={sendToGunworks} onEnd={() => gunworks.end()}

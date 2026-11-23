@@ -62,8 +62,10 @@ function GunMenu({ children }: { children: ReactNode }) {
 }
 
 /** The Gunworks session strip: which gun, which steps, and the way back. */
-export function GunworksBar({ job, status, ack, clips, current, busy, onPick, onSend, onEnd, onList, onReset, onMatch, gun }: {
+export function GunworksBar({ job, status, ack, clips, current, busy, loaded, onPick, onSend, onEnd, onList, onReset, onMatch, gun }: {
   job: LinkJob;
+  /** The gun and its steps are in the scene; until then there is nothing safe to send. */
+  loaded: boolean;
   status: LinkStatus;
   ack: LinkAck | null;
   clips: BarClip[];
@@ -137,8 +139,8 @@ export function GunworksBar({ job, status, ack, clips, current, busy, onPick, on
           {lost ? 'Gunworks closed' : ack!.problem ?? `${ack!.applied} ${unit}${ack!.applied === 1 ? '' : 's'} sent`}
         </span>
       ) : null}
-      <button disabled={!!busy || lost} onClick={onSend} style={{ height: 28, padding: '0 12px 0 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
-        title={lost ? 'Gunworks Studio was closed' : `Bake these ${unit}s and hand them to Gunworks Studio`}>
+      <button disabled={!!busy || lost || !loaded} onClick={onSend} style={{ height: 28, padding: '0 12px 0 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
+        title={lost ? 'Gunworks Studio was closed' : !loaded ? 'The gun and its steps have not loaded' : `Bake these ${unit}s and hand them to Gunworks Studio`}>
         <IcoExport size={14} />{busy ?? 'Send back'}
       </button>
       <button className="iconbtn" onClick={() => setFolded(true)} title="Fold the bar away" aria-label="Fold the bar away" style={ib()}><IcoChevron size={12} rot={180} /></button>

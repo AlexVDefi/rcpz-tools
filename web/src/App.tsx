@@ -430,7 +430,7 @@ export function App() {
   const [linkIndexed, setLinkIndexed] = useState<string | null>(null);
   const linkKey = gunworks.job ? `${gunworks.job.id}#${gunworks.job.revision}` : null;
   const linkFilesSig = useRef<string | null>(null);
-  useEffect(() => { if (gunworks.job) setView('character'); }, [gunworks.job]);
+  useEffect(() => { if (gunworks.job || gunworks.status === 'mismatch') setView('character'); }, [gunworks.job, gunworks.status]);
   useEffect(() => {
     const job = gunworks.job;
     if (!job || !linkKey || phase !== 'ready' || !assetSource || linkIndexed === linkKey) return;

@@ -4,7 +4,7 @@ import {
   type LinkJob, type LinkMessage, type LinkResult,
 } from './contract';
 
-export type LinkStatus = 'off' | 'waiting' | 'connected' | 'closed';
+export type LinkStatus = 'off' | 'waiting' | 'connected' | 'closed' | 'mismatch';
 export interface LinkAck { revision: number; applied: number; problem?: string }
 
 /** Opened by Gunworks Studio, which marks the address so a plain visit never waits for it. */
@@ -19,6 +19,8 @@ const desktop = (): { link: DesktopLink; fs: DesktopFs } | null => {
 
 export interface GunworksLink {
   status: LinkStatus;
+  /** The link version Gunworks Studio spoke, when it differs from this app's. */
+  peerVersion: number | null;
   job: LinkJob | null;
   ack: LinkAck | null;
   send(result: Omit<LinkResult, 'type' | 'v' | 'app'>): boolean;
@@ -31,6 +33,7 @@ export function useGunworksLink(): GunworksLink {
   const [status, setStatus] = useState<LinkStatus>(requested ? 'waiting' : 'off');
   const [job, setJob] = useState<LinkJob | null>(null);
   const [ack, setAck] = useState<LinkAck | null>(null);
+  const [peerVersion, setPeerVersion] = useState<number | null>(null);
   const origin = useRef<string | null>(null);
   const folder = useRef<string | null>(null);
 
@@ -48,7 +51,8 @@ export function useGunworksLink(): GunworksLink {
       const msg = openEnvelope(e.data);
       if (!msg) return;
       if (msg.type === 'job') {
-        if (msg.v !== LINK_VERSION) return;
+        if (msg.v !== LINK_VERSION) { setPeerVersion(msg.v); setStatus('mismatch'); return; }
+        setPeerVersion(null);
         origin.current = e.origin;
         setJob(msg);
         setAck(null);
@@ -70,8 +74,14 @@ export function useGunworksLink(): GunworksLink {
     const open = async (url: string | null) => {
       const f = url ? folderFromUrl(url) : null;
       if (!f) return;
-      const next = decodeJob(await d.fs.readText(`${d.link.dir}/${f}/job.json`).catch(() => ''));
-      if (!next) return;
+      const text = await d.fs.readText(`${d.link.dir}/${f}/job.json`).catch(() => '');
+      const next = decodeJob(text);
+      if (!next) {
+        const v = (() => { try { const raw = JSON.parse(text) as { type?: string; v?: unknown }; return raw.type === 'job' && typeof raw.v === 'number' ? raw.v : null; } catch { return null; } })();
+        if (v !== null && v !== LINK_VERSION) { setPeerVersion(v); setStatus('mismatch'); }
+        return;
+      }
+      setPeerVersion(null);
       folder.current = f;
       setJob(next);
       setAck(null);
@@ -101,10 +111,10 @@ export function useGunworksLink(): GunworksLink {
   }, [post]);
 
   const end = useCallback(() => {
-    setJob(null); setStatus('off'); folder.current = null;
+    setJob(null); setStatus('off'); setPeerVersion(null); folder.current = null;
     const url = new URL(window.location.href); url.searchParams.delete('gunworks');
     window.history.replaceState(null, '', url.toString());
   }, []);
 
-  return { status, job, ack, send, end };
+  return { status, peerVersion, job, ack, send, end };
 }
