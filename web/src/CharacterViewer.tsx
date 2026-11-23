@@ -845,11 +845,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   // through the open set's pieces and 1-9 jump to one; in ERASE mode R cycles which stacked item is
   // targeted. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo/redo.
   useEffect(() => {
+    let lastPointerAt = -1e9, focusByPointer = false;
     const onKey = (e: KeyboardEvent) => {
       const eng = engineRef.current; if (!eng) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((v) => !v); return; }
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"], [style*="position: fixed"][style*="inset: 0"][style*="background: var(--scrim)"]')) return; // a modal is up: Delete or Esc must not act on the scene behind it
+      if ((e.key === ' ' || e.key === 'Enter') && !focusByPointer && t?.closest('button, a, [role="button"], [role="switch"], [role="radio"], [role="tab"]')) return; // a control reached with Tab gets its own key; a clicked one keeps the shortcut
       const hasSel = kb.current.hasSel, tiles = kb.current.tilesActive, editing = kb.current.editing;
       const kbd = settingsRef.current.keys; // user-configurable binds
       if (matchBind(e, kbd.toggleSidebar)) { e.preventDefault(); setSideCollapsed((v) => !v); return; }
@@ -921,8 +924,12 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         else cyclePiece(e.shiftKey ? -1 : 1);
       } else if (mode === 'place' && e.key >= '1' && e.key <= '9') { e.preventDefault(); selectPieceByNumber(Number(e.key) - 1); }
     };
+    const onPointer = () => { lastPointerAt = performance.now(); focusByPointer = true; };
+    const onFocus = () => { focusByPointer = performance.now() - lastPointerAt < 600; };
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('focusin', onFocus, true);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onPointer, true); window.removeEventListener('focusin', onFocus, true); };
   }, []);
   // single-tile floor, used when loading a saved character whose floor was a specific tile
   const pickFloor = async (name: string) => { setFloorSel(name); try { engineRef.current?.setFloor(await floorLib.texture(name), 1); } catch { /* ignore */ } };
