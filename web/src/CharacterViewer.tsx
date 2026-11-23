@@ -23,12 +23,15 @@ import { PairExportPanel } from './pair/PairExportPanel';
 import { WorklistModal } from './WorklistModal';
 import { STATUS_COLOR, STATUS_LABEL, nextStatus } from './anim-worklist';
 import { useAnimProject } from './useAnimProject';
-import { GunworksBar, type BarClip } from './link/GunworksBar';
+import { GunworksBar, type BarClip, type EndChoice } from './link/GunworksBar';
+import { GunworksDrafts, GunworksWaiting } from './link/Drafts';
+import { dropDraft } from './link/draft-store';
+import { addedSteps } from './link/merge';
 import { GunSetup, type GwPick, type GwSetup, type ModelChoice } from './link/GunSetup';
 import { listModelScripts } from '@shared/character-core.js';
 import type { LinkItem, LinkMarker, LinkPalm } from './link/contract';
 import { eventLabel, gunStateAt } from './link/gun-events';
-import type { LinkEvent } from './link/contract';
+import type { LinkEvent, LinkState } from './link/contract';
 import type { GunworksLink } from './link/session';
 import type { LinkResultClip } from './link/contract';
 import { LINK_VERSION as GUNWORKS_LINK_VERSION } from './link/contract';
@@ -1952,6 +1955,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [gwSetup, setGwSetup] = useState<GwSetup>({ props: [] });
   const gwSentSig = useRef<string | null>(null);
   const gwUnsentAtLoad = useRef(false);
+  // What a send carried; it only counts as sent once Gunworks says it applied it.
+  const gwPendingSig = useRef<string | null>(null);
+  const [gwUnsent, setGwUnsent] = useState(false);
+  const gwEndAfterAck = useRef(false);
   /** What Gunworks last stored of the setup, minus what the pack now has for itself. */
   const gwSetupFromState = (job: NonNullable<typeof gwJob>): GwSetup => {
     const s = (job.state as { gwSetup?: GwSetup } | null)?.gwSetup;
@@ -1998,7 +2005,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const local = gwLocal(job);
     setGwEvents(local?.events ?? Object.fromEntries(job.clips.map((c) => [c.animName, c.events])));
     setGwSetup(local?.setup ?? gwSetupFromState(job));
-    gwSentSig.current = null; gwUnsentAtLoad.current = !!local?.unsent;
+    gwSentSig.current = null; gwUnsentAtLoad.current = !!local?.unsent; gwPendingSig.current = null; setGwUnsent(!!local?.unsent);
     await projectLibrary.put(rec).catch(() => {});
     if (await openProjectFile(data, rec)) {
       const eng = engineRef.current, gun = heldByName.get(job.gun.held);
@@ -2020,8 +2027,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (!sameJob) { void openGunworksSession(gwJob); return; }
     // Already open here: the edits in this tab are newer than any copy Gunworks holds, so only new steps join the list.
     const eng = engineRef.current, list = eng.worklist();
-    const have = new Set((list?.items ?? []).map((i) => i.name.toLowerCase()));
-    const added = gwJob.clips.filter((c) => !have.has(c.animName.toLowerCase()));
+    const added = addedSteps((list?.items ?? []).map((i) => i.name), gwJob.clips);
     if (list && added.length) eng.loadWorklist({ ...list, items: [...list.items, ...added.map((c) => ({ name: c.animName, group: c.group, status: 'todo' as const }))] });
     notify(added.length ? `Gunworks added ${added.length} step${added.length === 1 ? '' : 's'}` : 'Gunworks: this session is already open here');
     setGwTick((t) => t + 1);
@@ -2057,12 +2063,65 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const state = { ...proj, clips: proj.clips.filter((e) => wanted.has(e.rel.toLowerCase())), gwSetup };
       const palm = gwSetup.palm && Object.keys(gwSetup.palm).length ? gwSetup.palm : undefined;
       const setup = gwSetup.open !== undefined || gwSetup.props.length || palm ? { ...(gwSetup.open !== undefined ? { open: gwSetup.open } : {}), props: gwSetup.props, ...(palm ? { palm } : {}) } : undefined;
-      if (!gunworks.send({ jobId: gwJob.id, revision: gwJob.revision, sentAt: Date.now(), clips: out, state, ...(setup ? { setup } : {}) })) throw new Error('Gunworks Studio is no longer open.');
-      gwSentSig.current = gwSig(); gwUnsentAtLoad.current = false;
+      const basedOn = { revision: gwJob.revision, inputsHash: gwJob.inputsHash };
+      if (!gunworks.send({ jobId: gwJob.id, revision: gwJob.revision, basedOn, sentAt: Date.now(), clips: out, state, ...(setup ? { setup } : {}) })) throw new Error('Gunworks Studio is no longer open.');
+      gwPendingSig.current = gwSig();
       if (currentProject) void saveProject();
       notify(`sent ${out.filter((c) => c.edited).length} edited step${out.filter((c) => c.edited).length === 1 ? '' : 's'} to Gunworks Studio`);
     } finally { setGwBusy(null); setGwTick((t) => t + 1); }
   });
+
+  const gwAck = gunworks?.ack ?? null;
+  const endGw = (choice?: EndChoice) => {
+    if (!gunworks || !gwJob) return;
+    if (choice === 'send') {
+      gwEndAfterAck.current = true;
+      void sendToGunworks();
+      window.setTimeout(() => { if (gwEndAfterAck.current) { gwEndAfterAck.current = false; gunworks.end('unsent'); } }, 15000);
+      return;
+    }
+    if (choice === 'discard') void dropDraft(gwJob.id);
+    gunworks.end(choice === 'keep' ? 'unsent' : undefined);
+  };
+  useEffect(() => {
+    if (!gwAck || !gwJob || !gunworks) return;
+    const unit = gwJob.task === 'grip' ? 'animation' : 'step';
+    if (gwAck.problem) toastError(gwAck.problem);
+    else {
+      if (gwPendingSig.current !== null) {
+        gwSentSig.current = gwPendingSig.current; gwPendingSig.current = null; gwUnsentAtLoad.current = false;
+        const unsent = gwSig() !== gwSentSig.current;
+        setGwUnsent(unsent);
+        try { const k = gwLocalKey(gwJob), v = JSON.parse(localStorage.getItem(k) || 'null') as object | null; if (v) localStorage.setItem(k, JSON.stringify({ ...v, unsent })); } catch { /* the draft just stays marked unsent */ }
+      }
+      toastSuccess(gwAck.applied ? `Applied in Gunworks Studio: ${gwAck.applied} ${unit}${gwAck.applied === 1 ? '' : 's'}` : 'Gunworks Studio already had these');
+    }
+    if (gwEndAfterAck.current) { gwEndAfterAck.current = false; gunworks.end(gwAck.problem ? 'unsent' : undefined); }
+    setGwTick((t) => t + 1);
+  }, [gwAck]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gwLink = ((): { state: LinkState; reason?: string } => {
+    if (!gunworks || !gwJob) return { state: 'out' };
+    if (gunworks.status === 'closed') return { state: 'attention', reason: 'Gunworks Studio is not open. Your work stays here.' };
+    if (gunworks.takenBack) return { state: 'attention', reason: 'Gunworks took this back' };
+    if (gunworks.pending) return { state: 'sent' };
+    if (gwAck?.problem) return { state: 'attention', reason: gwAck.problem };
+    if (gwUnsent) return { state: 'unsent' };
+    if (gwAck) return { state: 'applied' };
+    return { state: 'out' };
+  })();
+  useEffect(() => { if (gwJob && gunworks) gunworks.report(gwLink.state, gwLink.reason); }, [gwJob, gwLink.state, gwLink.reason]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gwPrevStatus = useRef(gunworks?.status);
+  useEffect(() => {
+    const was = gwPrevStatus.current; gwPrevStatus.current = gunworks?.status;
+    if (gwJob && was === 'connected' && gunworks?.status === 'closed') toastError('Gunworks Studio closed. Your work stays here as a draft.');
+  }, [gunworks?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (gunworks?.takenBack) toast('Gunworks Studio took this job back. Sending from here asks there first.'); }, [gunworks?.takenBack]);
+  /** One undo step on the open clip for every change to its events. */
+  const gwSetClipEvents = (name: string, prev: LinkEvent[], next: LinkEvent[]) => {
+    const set = (v: LinkEvent[]) => { setGwEvents((all) => ({ ...all, [name]: v })); setGwTick((t) => t + 1); };
+    set(next);
+    engineRef.current?.pushAnimEdit(() => set(prev), () => set(next));
+  };
 
   const resetGwStep = () => {
     const eng = engineRef.current, label = gwCurrent?.label ?? 'this step';
@@ -2245,6 +2304,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const sig = gwSig();
       if (gwSentSig.current === null) gwSentSig.current = sig;
       const unsent = gwUnsentAtLoad.current || sig !== gwSentSig.current;
+      setGwUnsent(unsent);
       try { localStorage.setItem(gwLocalKey(gwJob), JSON.stringify({ basedOn: gwJob.revision, events: gwEvents, setup: gwSetup, unsent, anim: { ...proj, clips: proj.clips.filter((e) => rels.has(e.rel.toLowerCase())) } })); } catch { /* storage full: the session still works, it just will not survive a reload */ }
     }, 700);
     return () => clearTimeout(id);
@@ -2980,11 +3040,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             <button className="secondary" onClick={() => gunworks.end()} style={{ height: 26, padding: '0 10px', fontSize: 12 }}>Dismiss</button>
           </div>
         )}
+        {!gwJob && gunworks?.status === 'waiting' && <GunworksWaiting onResume={(job) => gunworks.resume(job)} onDismiss={() => gunworks.end()} />}
+        {!gwJob && gunworks && (gunworks.status === 'off' || gunworks.status === 'closed') && <GunworksDrafts onResume={(job) => gunworks.resume(job)} />}
         {gwJob && gunworks && (
-          <GunworksBar job={gwJob} status={gunworks.status} ack={gunworks.ack} clips={gwClips()} busy={gwBusy} loaded={gwLoaded === gwJob.id}
+          <GunworksBar job={gwJob} link={gwLink} lost={gunworks.status === 'closed'} unsent={gwUnsent} clips={gwClips()} busy={gwBusy} loaded={gwLoaded === gwJob.id}
             current={clips.find((c) => c.id === currentClipId)?.rel ?? null}
             onPick={(rel) => { const c = clipByRel(rel); if (c) playClip(c); setGwTick((t) => t + 1); }}
-            onSend={sendToGunworks} onEnd={() => gunworks.end()}
+            onSend={sendToGunworks} onEnd={endGw}
             onReset={resetGwStep} onMatch={(rel, blend) => { void matchGwStepStart(rel, blend); }}
             gun={gwJob.task === 'reload' ? (
               <GunSetup setup={gwSetup} openLabel={gwJob.items.find((i) => i.role === 'open')?.held.replace(/^GW_/, '') ?? null}
@@ -3265,9 +3327,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   label: 'Events',
                   items: gwCurrentEvents.map((e) => ({ label: eventLabel(e, gwMarkers, gwItems), title: `${eventLabel(e, gwMarkers, gwItems)} at ${Math.round(e.timePc * 100)}% of the clip`, timePc: e.timePc })),
                   palette: gwMarkers.map((m) => ({ group: m.group, label: m.label })),
-                  onAdd: (i, t) => { const m = gwMarkers[i]; const tp = Math.round(t * 10000) / 10000; setGwEvents((all) => { const cur = all[gwCurrent.animName] ?? gwCurrent.events; const same = cur.findIndex((e) => e.event === m.event && Math.abs(e.timePc - tp) < 1e-3); const next = { event: m.event, timePc: tp, value: m.value }; return { ...all, [gwCurrent.animName]: same >= 0 ? cur.map((e, j) => (j === same ? next : e)) : [...cur, next] }; }); },
-                  onMove: (i, t) => setGwEvents((all) => ({ ...all, [gwCurrent.animName]: (all[gwCurrent.animName] ?? gwCurrent.events).map((e, j) => (j === i ? { ...e, timePc: t } : e)) })),
-                  onRemove: (i) => setGwEvents((all) => ({ ...all, [gwCurrent.animName]: (all[gwCurrent.animName] ?? gwCurrent.events).filter((_, j) => j !== i) })),
+                  onAdd: (i, t) => { const m = gwMarkers[i], tp = Math.round(t * 10000) / 10000, cur = gwCurrentEvents; const same = cur.findIndex((e) => e.event === m.event && Math.abs(e.timePc - tp) < 1e-3); const next = { event: m.event, timePc: tp, value: m.value }; gwSetClipEvents(gwCurrent.animName, cur, same >= 0 ? cur.map((e, j) => (j === same ? next : e)) : [...cur, next]); },
+                  onMove: (i, t) => gwSetClipEvents(gwCurrent.animName, gwCurrentEvents, gwCurrentEvents.map((e, j) => (j === i ? { ...e, timePc: t } : e))),
+                  onRemove: (i) => gwSetClipEvents(gwCurrent.animName, gwCurrentEvents, gwCurrentEvents.filter((_, j) => j !== i)),
                 } : null}
                 boneTick={boneTick}
                 bump={() => setBoneTick((t) => t + 1)}

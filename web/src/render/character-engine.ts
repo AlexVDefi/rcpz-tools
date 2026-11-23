@@ -2466,6 +2466,8 @@ export class CharacterEngine {
     return this.raycaster.ray.intersectPlane(this.groundPlane, hit) ? hit : null;
   }
   // --- prop undo/redo: each prop action pushes do/undo closures onto the shared history timeline ---
+  /** An edit the page keeps itself, such as a linked app's events, as one step on the open clip's undo history. */
+  pushAnimEdit(undo: () => void, redo: () => void) { this.pushProp(undo, redo, this.animScope()); }
   private pushProp(undo: () => void, redo: () => void, scope?: string | null) {
     const s = scope ?? undefined;
     this.undoStack.push({ kind: 'props', undo, redo, ...(s ? { scope: s } : {}) });

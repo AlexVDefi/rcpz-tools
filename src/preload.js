@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('pzLink', {
   dir: linkDir,
   pending: () => ipcRenderer.invoke('gwlink:pending'),
   onOpen: (cb) => { const h = (_e, url) => cb(url); ipcRenderer.on('gwlink:open', h); return () => ipcRenderer.removeListener('gwlink:open', h); },
+  active: (folder, status) => ipcRenderer.send('gwlink:active', folder, status),
 });
 
 contextBridge.exposeInMainWorld('pzDesktop', {

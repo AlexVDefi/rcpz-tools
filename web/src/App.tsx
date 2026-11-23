@@ -8,6 +8,8 @@ import { idbCache, hasPermission, requestPermission, storageUsage } from './plat
 import { pickDirectory, saveDir, loadDir, fileAccessSupported, isDesktop } from './platform/platform';
 import { converter } from './render/converter';
 import { useGunworksLink } from './link/session';
+import { mergeJobFiles } from './link/merge';
+import type { LinkJob } from './link/contract';
 import { createMemorySource } from './link/memory-source';
 import type { AssetSource } from './platform/fsa-source';
 import { CharacterViewer } from './CharacterViewer';
@@ -433,19 +435,22 @@ export function App() {
   const [linkIndexed, setLinkIndexed] = useState<string | null>(null);
   const linkKey = gunworks.job ? `${gunworks.job.id}#${gunworks.job.revision}` : null;
   const linkFilesSig = useRef<string | null>(null);
+  const linkFiles = useRef<{ id: string; files: LinkJob['files'] } | null>(null);
   const hadIndex = useRef(false);
   useEffect(() => { // the Overview is the first-run page: once game files are indexed, the app opens in the editor
     if (index != null && !hadIndex.current) setView((v) => (v === 'overview' ? 'character' : v));
     hadIndex.current = index != null;
   }, [index]);
-  useEffect(() => { if (gunworks.job || gunworks.status === 'mismatch') setView('character'); }, [gunworks.job, gunworks.status]);
+  useEffect(() => { if ((gunworks.job || gunworks.status === 'mismatch') && index != null) setView('character'); }, [gunworks.job, gunworks.status, index]);
   useEffect(() => {
     const job = gunworks.job;
     if (!job || !linkKey || phase !== 'ready' || !assetSource || linkIndexed === linkKey) return;
-    const sig = job.files.map((f) => `${f.path}:${f.bytes.length}:${f.bytes.reduce((h, b) => (h * 31 + b) | 0, 0)}`).join('|');
+    const files = linkFiles.current?.id === job.id ? mergeJobFiles(linkFiles.current.files, job.files) : job.files;
+    const sig = files.map((f) => `${f.path}:${f.bytes.length}:${f.bytes.reduce((h, b) => (h * 31 + b) | 0, 0)}`).join('|');
     if (sig === linkFilesSig.current) { setLinkIndexed(linkKey); return; } // same files: a rebuild would only reload the body and drop what it holds
     linkFilesSig.current = sig;
-    linkSources.current = [createMemorySource(job.files, { id: `gunworks:${linkKey}`, modName: `Gunworks: ${job.pack.name}` })];
+    linkFiles.current = { id: job.id, files };
+    linkSources.current = [createMemorySource(files, { id: `gunworks:${linkKey}`, modName: `Gunworks: ${job.pack.name}` })];
     void (async () => {
       if (assetSource === 'local' && installHandle) await rebuild(installHandle, activeMods, true);
       else if (assetSource === 'hosted' && lastHosted.current) await rebuildHosted(lastHosted.current.baseUrl, lastHosted.current.community, lastHosted.current.local, true);

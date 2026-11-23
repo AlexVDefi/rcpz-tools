@@ -1,9 +1,42 @@
 import { useState, type ReactNode } from 'react';
-import type { LinkJob } from './contract';
-import type { LinkAck, LinkStatus } from './session';
+import { createPortal } from 'react-dom';
+import { LINK_STATE_ICON, linkStateText, type LinkJob, type LinkState } from './contract';
 import { IcoChevron, IcoExport, IcoList, IcoReset, IcoX } from '../ui/icons';
+import { Dialog } from '../ui/Dialog';
 
 export interface BarClip { animName: string; label: string; rel: string; status: 'todo' | 'wip' | 'done'; edited: boolean }
+
+const TONE: Record<LinkState, string> = { out: 'var(--accent-text)', unsent: 'var(--warn)', sent: 'var(--muted)', applied: 'var(--ok)', attention: 'var(--danger)' };
+
+/** A job's state as an icon and the words both apps use for it. */
+export function LinkStateBadge({ state, reason, max = 260 }: { state: LinkState; reason?: string; max?: number }) {
+  return (
+    <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: TONE[state], maxWidth: max, minWidth: 0 }} title={linkStateText(state, reason)}>
+      <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+        <path d={LINK_STATE_ICON[state]} />
+      </svg>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{linkStateText(state, reason)}</span>
+    </span>
+  );
+}
+
+export type EndChoice = 'send' | 'keep' | 'discard';
+
+/** Ending with work Gunworks has not got yet asks what should happen to it. */
+function EndDialog({ unit, canSend, onChoose, onClose }: { unit: string; canSend: boolean; onChoose: (c: EndChoice) => void; onClose: () => void }) {
+  const btn = { height: 30, padding: '0 12px', fontSize: 12.5 } as const;
+  return (
+    <Dialog onClose={onClose} labelledBy="gw-end-title" style={{ width: 'min(420px, 94vw)', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <span id="gw-end-title" style={{ fontSize: 15, fontWeight: 600 }}>End the Gunworks session?</span>
+      <span style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.5 }}>Some {unit}s changed since Gunworks Studio last got them.</span>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <button className="secondary" style={btn} onClick={() => onChoose('discard')}>Discard</button>
+        <button className="secondary" style={btn} onClick={() => onChoose('keep')}>Keep for later</button>
+        <button autoFocus style={btn} disabled={!canSend} onClick={() => onChoose('send')}>Send back first</button>
+      </div>
+    </Dialog>
+  );
+}
 
 export const IcoGun = ({ size = 15 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -62,18 +95,21 @@ function GunMenu({ children }: { children: ReactNode }) {
 }
 
 /** The Gunworks session strip: which gun, which steps, and the way back. */
-export function GunworksBar({ job, status, ack, clips, current, busy, loaded, onPick, onSend, onEnd, onList, onReset, onMatch, gun }: {
+export function GunworksBar({ job, link, lost, unsent, clips, current, busy, loaded, onPick, onSend, onEnd, onList, onReset, onMatch, gun }: {
   job: LinkJob;
+  link: { state: LinkState; reason?: string };
+  /** The Gunworks Studio tab that opened this is gone, so nothing can be sent. */
+  lost: boolean;
+  /** Work Gunworks has not got yet. */
+  unsent: boolean;
   /** The gun and its steps are in the scene; until then there is nothing safe to send. */
   loaded: boolean;
-  status: LinkStatus;
-  ack: LinkAck | null;
   clips: BarClip[];
   current: string | null;
   busy: string | null;
   onPick: (rel: string) => void;
   onSend: () => void;
-  onEnd: () => void;
+  onEnd: (choice?: EndChoice) => void;
   /** For a long set: show its whole list instead of a chip per clip. */
   onList?: () => void;
   onReset: () => void;
@@ -81,8 +117,8 @@ export function GunworksBar({ job, status, ack, clips, current, busy, loaded, on
   /** The gun setup panel, for a reload session. */
   gun?: ReactNode;
 }) {
-  const lost = status === 'closed';
   const [folded, setFolded] = useState(false);
+  const [ending, setEnding] = useState(false);
   const unit = job.task === 'grip' ? 'animation' : 'step';
   if (folded) {
     return (
@@ -133,18 +169,14 @@ export function GunworksBar({ job, status, ack, clips, current, busy, loaded, on
       <span style={{ flex: 1 }} />
       <StepMenu clips={clips} current={current} onReset={onReset} onMatch={onMatch} />
       {gun && <GunMenu>{gun}</GunMenu>}
-      {lost || ack ? (
-        <span style={{ color: lost || ack?.problem ? 'var(--danger)' : 'var(--muted)', fontSize: 11, maxWidth: 220 }}
-          title={lost ? 'The Gunworks Studio tab that opened this session is gone. Open the session again from Gunworks.' : undefined}>
-          {lost ? 'Gunworks closed' : ack!.problem ?? `${ack!.applied} ${unit}${ack!.applied === 1 ? '' : 's'} sent`}
-        </span>
-      ) : null}
+      <LinkStateBadge state={link.state} reason={link.reason} />
       <button disabled={!!busy || lost || !loaded} onClick={onSend} style={{ height: 28, padding: '0 12px 0 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
         title={lost ? 'Gunworks Studio was closed' : !loaded ? 'The gun and its steps have not loaded' : `Bake these ${unit}s and hand them to Gunworks Studio`}>
         <IcoExport size={14} />{busy ?? 'Send back'}
       </button>
       <button className="iconbtn" onClick={() => setFolded(true)} title="Fold the bar away" aria-label="Fold the bar away" style={ib()}><IcoChevron size={12} rot={180} /></button>
-      <button className="iconbtn" onClick={onEnd} title="End the session; the scene stays open here" aria-label="End the session" style={ib()}><IcoX size={12} /></button>
+      <button className="iconbtn" onClick={() => (unsent ? setEnding(true) : onEnd())} title="End the session; the scene stays open here" aria-label="End the session" style={ib()}><IcoX size={12} /></button>
+      {ending && createPortal(<EndDialog unit={unit} canSend={!lost && loaded && !busy} onClose={() => setEnding(false)} onChoose={(c) => { setEnding(false); onEnd(c); }} />, document.body)}
     </div>
   );
 }

@@ -6,6 +6,7 @@
 // including C:\Program Files. The icon-maker is a separate app / download.
 
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
+const fs = require('fs');
 const path = require('path');
 
 const INDEX = path.join(__dirname, '..', '..', 'web', 'dist-desktop', 'index.html');
@@ -18,6 +19,18 @@ let pendingLink = linkIn(process.argv);
 if (process.defaultApp) app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [app.getAppPath()]);
 else app.setAsDefaultProtocolClient(LINK_SCHEME);
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// The Gunworks session the page has open, so its end reaches Gunworks even when the window closes mid-write.
+const LINK_DIR = path.join(process.env.APPDATA || path.join(require('os').homedir(), '.config'), 'rcpz-link');
+let activeLink = null;
+function closeLink() {
+  if (!activeLink) return;
+  try {
+    const status = JSON.parse(activeLink.status);
+    fs.writeFileSync(path.join(LINK_DIR, activeLink.folder, 'status.json'), JSON.stringify({ ...status, type: 'closed', at: Date.now() }));
+  } catch { /* Gunworks falls back to the missing heartbeat */ }
+  activeLink = null;
+}
 app.on('second-instance', (_e, argv) => {
   const url = linkIn(argv);
   if (!mainWin) { if (url) pendingLink = url; return; }
@@ -56,7 +69,7 @@ function createWindow() {
     const choice = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, title: 'PZ Survivor Studio', message: 'Unsaved pose edits', detail: 'Leave anyway?' });
     if (choice === 0) e.preventDefault();
   });
-  win.on('closed', () => { mainWin = null; });
+  win.on('closed', () => { mainWin = null; closeLink(); });
   return win;
 }
 
@@ -79,6 +92,9 @@ app.whenReady().then(() => {
     return res.canceled || !res.filePaths.length ? null : res.filePaths[0];
   });
   ipcMain.handle('gwlink:pending', () => { const url = pendingLink; pendingLink = null; return url; });
+  ipcMain.on('gwlink:active', (_e, folder, status) => {
+    activeLink = typeof folder === 'string' && /^[A-Za-z0-9_-]+$/.test(folder) && typeof status === 'string' ? { folder, status } : null;
+  });
   buildMenu();
   mainWin = createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) mainWin = createWindow(); });
