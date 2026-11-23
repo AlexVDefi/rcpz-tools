@@ -253,7 +253,7 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
           <div onClick={() => setPicking(true)} {...hover} style={menuItem}><span style={{ flex: 1 }}>Animal</span><IcoChevron rot={-90} /></div>
           <div onClick={() => { onAdd('duplicate'); setAddOpen(false); }} {...hover} style={menuItem}>Duplicate active</div>
           {onGroupPhoto && <div onClick={() => { onGroupPhoto(); setAddOpen(false); }} {...hover} style={menuItem}>Group photo from a crowd file</div>}
-          {presetNames.length > 0 && <div style={{ ...secLabel, marginTop: 6, padding: '0 7px' }}>Saved characters</div>}
+          {presetNames.length > 0 && <div style={{ ...secLabel, marginTop: 6, padding: '0 7px' }}>Library</div>}
           {presetNames.map((n) => (
             <div key={n} onClick={() => { onAdd('preset', n); setAddOpen(false); }} {...hover} style={{ ...menuItem, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n}</div>
           ))}

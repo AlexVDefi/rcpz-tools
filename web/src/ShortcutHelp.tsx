@@ -15,7 +15,7 @@ function groups(s: Settings): { title: string; rows: Row[] }[] {
       ['Search everything', 'Ctrl+K'],
       ['This list', '?'],
       k('undo'), k('redo'),
-      ['Save project', bindLabel(s.keys.savePose)],
+      k('savePose'),
       k('toggleSidebar'),
       ['Delete selection (undoable)', bindLabel(s.keys.delete)],
       k('deselect'),

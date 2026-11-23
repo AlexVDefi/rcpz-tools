@@ -98,7 +98,6 @@ export function App() {
   const [scan, setScan] = useState<Scan | null>(null);
   const [overlay, setOverlay] = useState<'in' | 'out' | null>(null); // scan modal: fading in, fading out, or gone
   const [scanHosted, setScanHosted] = useState(false); // the in-progress load is hosted assets (CDN), not local files
-  const [charName, setCharName] = useState<string | null>(null); // name of the loaded saved character
   const [error, setError] = useState('');
   const [counts, setCounts] = useState<Counts | null>(null);
   const [index, setIndex] = useState<unknown>(null);
@@ -671,7 +670,6 @@ export function App() {
             </div>
           )}
         </div>
-        {charName && !isMobile && view === 'character' && <div title="Loaded character" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', fontSize: 16, fontWeight: 600, color: 'var(--text)', pointerEvents: 'none', whiteSpace: 'nowrap', maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{charName}</div>}
         {!isMobile && (index != null || auth.configured || steam.configured) && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             {index != null && view !== 'character' && (
@@ -765,9 +763,9 @@ export function App() {
       )}
 
       {index != null && ctx && (
-        <div style={{ marginTop: pro ? 0 : 12, display: view === 'character' ? undefined : 'none' }}><CharacterViewer hidden={view !== 'character'} proMode={pro} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} onCharacterName={setCharName} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
+        <div style={{ marginTop: pro ? 0 : 12, display: view === 'character' ? undefined : 'none' }}><CharacterViewer hidden={view !== 'character'} proMode={pro} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
           gunworks={gunworks} gunworksReady={!!linkKey && linkIndexed === linkKey}
-          projectsOpen={projectsOpen} onProjectsClose={() => setProjectsOpen(false)} onProjectInfo={setProjectInfo} /></div>
+          projectsOpen={projectsOpen} onProjectsClose={() => setProjectsOpen(false)} onOpenProjects={() => setProjectsOpen(true)} onProjectInfo={setProjectInfo} /></div>
       )}
 
       {view === 'shared' && auth.user && <SharedGallery uploads={uploads} />}
@@ -922,11 +920,16 @@ function ChangelogModal({ onClose }: { onClose: () => void }) {
 }
 
 function ProjectsButton({ info, onClick }: { info: ProjectInfo; onClick: () => void }) {
-  const size = useIsMobile() ? 17 : 15;
+  const mobile = useIsMobile();
+  const saved = !!info.name && !info.dirty;
+  const state = saved ? 'Saved' : 'Unsaved';
   return (
-    <NavBtn title={info.name ? `Project: ${info.name}${info.dirty ? ' (unsaved changes)' : ''}` : 'Projects'} dot={info.dirty} onClick={onClick}>
-      <IcoFolder size={size} />
-    </NavBtn>
+    <button type="button" className="secondary" onClick={onClick} title="Projects" aria-label={`Projects. ${info.name ?? 'Untitled'}, ${state}`}
+      style={{ height: mobile ? NAV_H_MOBILE : NAV_H_DESKTOP, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0, maxWidth: mobile ? 150 : 320, flexShrink: 1 }}>
+      <IcoFolder size={mobile ? 17 : 15} />
+      {!mobile && <span style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info.name ?? 'Untitled'}</span>}
+      <span style={{ flexShrink: 0, color: saved ? 'var(--muted)' : 'var(--sel)', fontSize: 11 }}>{state}</span>
+    </button>
   );
 }
 

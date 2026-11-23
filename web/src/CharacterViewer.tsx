@@ -286,7 +286,7 @@ function clipCategory(name: string): string {
 
 const IcoBody = ({ size }: { size?: number }) => <Svg size={size}><circle cx={12} cy={4.5} r={1.6} /><path d="m9 20 3-6 3 6M5.5 8.5l6.5 2 6.5-2M12 10.5v3.5" /></Svg>;
 
-export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onProjectInfo, gunworks = null, gunworksReady = false, hidden = false }: { hidden?: boolean; gunworks?: GunworksLink | null; gunworksReady?: boolean; ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
+export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onOpenProjects, onProjectInfo, gunworks = null, gunworksReady = false, hidden = false }: { hidden?: boolean; onOpenProjects?: () => void; gunworks?: GunworksLink | null; gunworksReady?: boolean; ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
   const isMobile = useIsMobile();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<CharacterEngine | null>(null);
@@ -428,17 +428,18 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [presets, setPresets] = useState<Record<string, CharPreset>>(() => { try { return JSON.parse(localStorage.getItem('pz-char-presets') || '{}'); } catch { return {}; } });
   useEffect(() => { localStorage.setItem('pz-char-presets', JSON.stringify(presets)); }, [presets]);
   const [presetsOpen, setPresetsOpen] = useState(false);
-  const quickSaveRef = useRef<() => void>(() => {}); // Ctrl+S target (kept fresh each render)
   const saveAsRef = useRef<() => void>(() => {});
   const markDirtyRef = useRef<() => void>(() => {}); // flags the pose dirty from the (set-once) onBoneEdit callback
   const poseDirtyRef = useRef(false);                // latest unsaved-edits flag for the beforeunload guard
+  const projectDirtyRef = useRef(false);
+  const saveShortcutRef = useRef<() => void>(() => {});
   const settingsRef = useRef<Settings>(getSettings()); // current keybinds for the keydown handler (kept fresh via subscription)
   const [devMode, setDevMode] = useState(getSettings().devMode); // reactive: reveals developer/debug buttons
   useEffect(() => subscribeSettings((st) => { settingsRef.current = st; setDevMode(st.devMode); }), []);
   // Warn before the tab/window closes or reloads with unsaved pose edits (browser dialog; Electron's renderer
   // honours the same beforeunload cancel, so the desktop window won't quietly discard edits either).
   useEffect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => { if (poseDirtyRef.current && engineRef.current?.hasCurrentEdits()) { e.preventDefault(); e.returnValue = ''; } };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => { if (projectDirtyRef.current || (poseDirtyRef.current && engineRef.current?.hasCurrentEdits())) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, []);
@@ -762,7 +763,6 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const open = clipItems.find((c) => c.id === currentClipId && rels.has(c.rel));
     setExportRows((open ? [open] : clipItems.filter((c) => rels.has(c.rel))) as AnimClipItem[]);
   };
-  quickSaveRef.current = pose.requestSave;
   saveAsRef.current = pose.requestSaveAs;
   markDirtyRef.current = pose.markDirty; // onBoneEdit (set once) flags the pose dirty through this
   poseDirtyRef.current = pose.dirty;      // read by the beforeunload guard (registered once)
@@ -852,6 +852,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const onKey = (e: KeyboardEvent) => {
       const eng = engineRef.current; if (!eng || hiddenRef.current) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((v) => !v); return; }
+      if (matchBind(e, settingsRef.current.keys.savePose)) { e.preventDefault(); if (!dialogOpen()) saveShortcutRef.current(); return; } // one shortcut, one meaning: it always saves the project
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (dialogOpen()) return; // Delete or Esc must not act on the scene behind a modal
@@ -873,7 +874,6 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         if (hit) { e.preventDefault(); eng.viewNumpad(hit[1]); return; }
         if (matchBind(e, kbd.viewIso)) { e.preventDefault(); eng.setCamMode('iso'); return; }
       }
-      if (!editing && matchBind(e, kbd.savePose)) { e.preventDefault(); void saveProjectRef.current?.(); return; }
       if (!editing && matchBind(e, kbd.undo)) { e.preventDefault(); eng.undo(); return; }
       if (!editing && (matchBind(e, kbd.redo) || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); eng.redo(); return; }
       if (!hasSel && !tiles && !editing) return; // no build/edit context: leave the remaining keys alone
@@ -886,7 +886,6 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         return;
       }
       if (editing && matchBind(e, kbd.saveAs)) { e.preventDefault(); saveAsRef.current(); return; }
-      if (editing && matchBind(e, kbd.savePose)) { e.preventDefault(); quickSaveRef.current(); return; } // save the current pose
       if (hasSel && matchBind(e, kbd.duplicate)) { e.preventDefault(); eng.duplicateSelectedProp(); return; } // duplicate selected prop
       if (editing && matchBind(e, kbd.copyKeys) && keySelRef.current.size) { e.preventDefault(); eng.copyKeys(splitKeySel(keySelRef.current).bones); return; } // copy selected bone keyframes
       if (editing && matchBind(e, kbd.pasteKeys) && eng.keyClipboardSize()) { e.preventDefault(); const p = eng.pasteKeysAt(eng.currentTick()); setKeySel(new Set(p.map((m) => keyId(m.bone, m.tick)))); setBoneTick((t) => t + 1); return; } // paste at playhead
@@ -1763,7 +1762,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const genderRef = useRef(gender); genderRef.current = gender;
   useEffect(() => { writeCurrentProject(currentProject); }, [currentProject]);
   useEffect(() => { onProjectInfo?.({ name: currentProject?.name ?? null, dirty: projectDirty }); }, [currentProject, projectDirty]); // eslint-disable-line react-hooks/exhaustive-deps
-  const projectSig = () => workspaceFingerprint(buildScene(), {}, readExportNaming());
+  const savedForSig = () => Object.fromEntries(Object.entries(pose.posePresets).map(([k, v]) => [k, { ...v, thumb: undefined }]));
+  const projectSig = () => workspaceFingerprint(buildScene(), savedForSig(), readExportNaming());
   const projectSigRef = useRef(projectSig); projectSigRef.current = projectSig;
   /** Everything the project references that the loaded game + mods do not have. */
   const missingRefs = (f: ProjectFile): string[] => {
@@ -1838,6 +1838,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     return true;
   };
   saveProjectRef.current = saveProject;
+  projectDirtyRef.current = projectDirty;
+  saveShortcutRef.current = () => { if (currentProject) void saveProject(); else onOpenProjects?.(); };
   const dropSeq = useRef(0);
   const openDropped = async (files: File[]) => {
     const anims = files.filter((f) => /\.(x|fbx|glb)$/i.test(f.name));
@@ -2887,11 +2889,6 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         <div style={{ position: 'absolute', left: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'center', flexWrap: isMobile ? 'wrap' : 'nowrap', maxWidth: isMobile ? 'calc(100% - 140px)' : `calc(100% - ${toolbarW + 36}px)`, minWidth: 0 }}>
           {status && !isMobile && <span title={status} style={{ color: 'var(--muted)', background: 'var(--scrim)', padding: '4px 8px', borderRadius: 6, fontSize: 12, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{status}</span>}
           <span title={nowPlaying || undefined} style={{ color: 'var(--muted)', background: 'var(--scrim)', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, minWidth: 0, maxWidth: isMobile ? '100%' : 340, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nowPlaying || 'Pick a clip'}</span>
-          {(() => { void boneTick; return !editState.active && pose.dirty && engineRef.current?.hasCurrentEdits(); })() && (
-            <span title="Unsaved edits. Save from the pose editor" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--sel)', background: 'var(--scrim)', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              <span style={{ width: 7, height: 7, borderRadius: 999, background: 'var(--sel)', flexShrink: 0 }} />{isMobile ? '' : 'Unsaved'}
-            </span>
-          )}
           {animProject.restorable && !restoreDismissed && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--sel)', background: 'var(--scrim)', padding: '4px 6px 4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
               <span role="button" onClick={() => animProject.restore()} title={`Restore last session's ${animProject.restorable.clips} edited animation${animProject.restorable.clips === 1 ? '' : 's'}`} style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -4176,7 +4173,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, overflowY: 'auto' }}>
       <div style={{ padding: 12, borderBottom: '1px solid var(--line)' }}>
         <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginBottom: 12 }}>
-          <Tool onClick={onOpenSaved} title={`Saved characters${savedCount ? ` (${savedCount})` : ''}`}><IcoBookmark size={15} />{savedCount ? <span style={{ fontSize: 11 }}>{savedCount}</span> : null}</Tool>
+          <Tool onClick={onOpenSaved} title={`Library${savedCount ? ` (${savedCount})` : ''}`}><IcoBookmark size={15} />{savedCount ? <span style={{ fontSize: 11 }}>{savedCount}</span> : null}</Tool>
           <Tool onClick={onNew} title="New character"><IcoPlus size={15} /></Tool>
           {!isMobile && <Tool onClick={onImport} title="Import from a PZ save file"><IcoFolderDown size={15} /></Tool>}
         </div>
@@ -4326,7 +4323,7 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
   return (
     <Dialog onClose={onClose} labelledBy="presets-title" style={{ width: 640, maxWidth: '92vw', maxHeight: '84vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '8px 8px 8px 14px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span id="presets-title" style={{ fontSize: 14, fontWeight: 600 }}>Saved characters{saved.length ? ` (${saved.length})` : ''}</span>
+          <span id="presets-title" style={{ fontSize: 14, fontWeight: 600 }}>Library{saved.length ? ` (${saved.length})` : ''}</span>
           <Tool onClick={onClose} title="Close"><IcoX size={14} /></Tool>
         </div>
         <div style={{ padding: '12px 14px', display: 'flex', gap: 8, borderBottom: '1px solid var(--line)' }}>
@@ -4335,7 +4332,7 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
         </div>
         <div style={{ padding: 14, overflow: 'auto' }}>
           {!saved.length
-            ? <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '44px 12px' }}>No saved characters</div>
+            ? <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '44px 12px' }}>Nothing in the library yet</div>
             : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))', gap: 12 }}>
                 {saved.map((p) => (
@@ -4348,7 +4345,7 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
                     <div className="preset-foot">
                       <span className="preset-name" title={p.name}>{p.name}</span>
                       <button className="preset-del" title="Duplicate" aria-label="Duplicate" onClick={() => onDuplicate(p)} style={{ display: 'inline-grid', placeItems: 'center' }}><IcoCopy size={13} /></button>
-                      <button className="preset-del" title="Delete" aria-label="Delete" onClick={() => { if (window.confirm(`Delete the saved character "${p.name}"? This can't be undone.`)) onDelete(p.name); }} style={{ display: 'inline-grid', placeItems: 'center' }}><IcoTrash size={13} /></button>
+                      <button className="preset-del" title="Delete" aria-label="Delete" onClick={() => { if (window.confirm(`Delete "${p.name}" from the library? This can't be undone.`)) onDelete(p.name); }} style={{ display: 'inline-grid', placeItems: 'center' }}><IcoTrash size={13} /></button>
                     </div>
                   </div>
                 ))}

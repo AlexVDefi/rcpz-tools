@@ -16,7 +16,7 @@ export type Settings = {
 export const KEY_ACTIONS: { id: string; label: string; def: Bind }[] = [
   { id: 'undo', label: 'Undo', def: { key: 'z', ctrl: true } },
   { id: 'redo', label: 'Redo', def: { key: 'y', ctrl: true } },
-  { id: 'savePose', label: 'Save pose', def: { key: 's', ctrl: true } },
+  { id: 'savePose', label: 'Save project', def: { key: 's', ctrl: true } },
   { id: 'saveAs', label: 'Save as new animation', def: { key: 's', ctrl: true, shift: true } },
   { id: 'duplicate', label: 'Duplicate prop', def: { key: 'd', ctrl: true } },
   { id: 'copyKeys', label: 'Copy keyframes', def: { key: 'c', ctrl: true } },

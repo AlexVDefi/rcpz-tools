@@ -61,8 +61,8 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   );
   const footer = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-      <Tool primary disabled={!savable} onClick={requestSave} title={`Save (${bindLabel(k.savePose)})`}>
-        <IcoSave size={14} />Save{dirty && savable && <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--sel)', marginLeft: 1 }} />}
+      <Tool primary disabled={!savable} onClick={requestSave} title="Save this animation into the project">
+        <IcoSave size={14} />Save animation{dirty && savable && <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--sel)', marginLeft: 1 }} />}
       </Tool>
       <Tool disabled={!eng?.canEditClip()} onClick={requestSaveAs} title={`Save a copy under a new name (${bindLabel(k.saveAs)})`}><IcoSaveAs /></Tool>
       <span style={{ flex: 1 }} />
@@ -150,7 +150,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
         </div>
       )}
       {saveOpen && (
-        <ModalShell title={saveAsMode ? 'Save a copy' : 'Save pose'} onClose={() => { setSaveOpen(false); setSaveAsMode(false); }}>
+        <ModalShell title={saveAsMode ? 'Save a copy' : 'Save animation'} onClose={() => { setSaveOpen(false); setSaveAsMode(false); }}>
           <div style={{ display: 'flex', gap: 8 }}>
             <input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="Pose name" autoFocus
               title={saveAsMode ? 'Saves a copy under a new name; you keep editing the copy' : 'Kept in this browser for every project. Find it under Animate, Saved'}

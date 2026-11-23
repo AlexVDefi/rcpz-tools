@@ -45,12 +45,12 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
   const resetSession = () => { remember({ savedName: null, dirty: false }); setSavedName(null); setDirty(false); };
 
   const savePose = (name: string, asNew = false) => {
-    const n = name.trim(); if (!n) { toast('name the pose first'); return; }
+    const n = name.trim(); if (!n) { toast('Name the animation first'); return; }
     const d = engineRef.current?.exportClipEdit(asNew);
     if (!d) { toast('nothing to save (no edits yet)'); return; }
     setPosePresets((p) => ({ ...p, [n]: { ...d, thumb: capture(), saved: Date.now() } }));
     remember({ savedName: n, dirty: false }); setSavedName(n); setDirty(false);
-    toast(asNew ? `saved as "${n}": your edits now go to it` : `saved pose "${n}"`);
+    toast(asNew ? `Saved a copy as "${n}". Your edits now go to it` : `Saved animation "${n}" in the project`);
     if (asNew) onSavedAs?.(n);
   };
   // Save as: copy the current animation (edited or not) under a new name and carry on editing the copy; the original stays as last saved.
