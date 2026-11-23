@@ -57,7 +57,8 @@ export function Dialog({ onClose, label, labelledBy, scrimCloses = true, zIndex 
       document.removeEventListener('focusin', onFocusIn);
       const i = stack.indexOf(el); if (i >= 0) stack.splice(i, 1);
       const top = stack[stack.length - 1];
-      if (opener?.isConnected && (!top || top.contains(opener))) opener.focus({ preventScroll: true });
+      // StrictMode's rehearsal cleanup leaves the panel mounted; handing focus back then would undo autoFocus.
+      if (!el.isConnected && opener?.isConnected && (!top || top.contains(opener))) opener.focus({ preventScroll: true });
     };
   }, [opener]);
 

@@ -297,7 +297,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const sceneTops = sceneLanes.reduce<number[]>((acc, _L, i) => { acc.push(i ? acc[i - 1] + laneH(sceneLanes[i - 1]) : 0); return acc; }, []);
   const sceneLanesH = sceneLanes.reduce((sum, L) => sum + laneH(L), 0);
   const sceneBlockH = SECH + (sections.scene ? 0 : sceneLanesH + (partner ? LANE : 0)); // the SCENE section, pinned above the scrolling bone lanes
-  const EVL = 20, evBlockH = events ? SECH + (evOpen ? EVL : 0) : 0;
+  const EVL = 28, evBlockH = events ? SECH + (evOpen ? EVL : 0) : 0;
   const bonesTop = sceneBlockH + evBlockH + SECH;
   const sceneLaneTop = (i: number) => HEAD + SECH + (sceneTops[i] ?? 0);
   const laneTop = (ti: number) => HEAD + bonesTop + SUM + ti * LANE; // y of bone lane `ti` inside the ruler
@@ -351,11 +351,25 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   };
   const evSpan = Math.max(1, hi - lo);
   const evX = (tp: number) => xOfTick(lo + Math.max(0, Math.min(1, tp)) * evSpan);
+  const evNudge = (tp: number, frames: number) => Math.round(Math.max(0, Math.min(1, tp + (frames * frameStep) / evSpan)) * 10000) / 10000;
+  const evKey = (e: React.KeyboardEvent<HTMLButtonElement>, i: number, tp: number) => {
+    if (!events) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault(); e.stopPropagation();
+      const next = evNudge(tp, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1));
+      if (next !== tp) events.onMove(i, next);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault(); e.stopPropagation();
+      const lane = e.currentTarget.parentElement;
+      events.onRemove(i); setEvSel(null);
+      window.setTimeout(() => (lane?.querySelectorAll<HTMLElement>('button')[Math.max(0, i - 1)])?.focus(), 0);
+    }
+  };
   const evTpAt = (clientX: number) => Math.round(Math.max(0, Math.min(1, (snap(fToTick(fracAt(clientX) * SF)) - lo) / evSpan)) * 10000) / 10000;
   useEffect(() => {
     if (evSel == null || !events) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      if (e.defaultPrevented || (e.key !== 'Delete' && e.key !== 'Backspace')) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       e.preventDefault(); events.onRemove(evSel); setEvSel(null);
@@ -730,15 +744,18 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                     {events.items.map((it, i) => {
                       const tp = evDrag && evDrag.i === i ? evDrag.tp : it.timePc, on = evSel === i;
                       return (
-                        <div key={i} title={`${it.title}. Drag to move, right-click to remove`}
+                        <button type="button" key={i} className="pz-mini" title={`${it.title}. Drag or press the arrow keys to move it, Delete to remove it`}
+                          aria-label={`${it.label}, at ${Math.round(tp * 100)}% of the clip`}
+                          onFocus={() => setEvSel(i)}
+                          onKeyDown={(e) => evKey(e, i, it.timePc)}
                           onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); setEvSel(i); setEvDrag({ i, tp: it.timePc, moved: false }); }}
                           onPointerMove={(e) => { if (!evDrag || evDrag.i !== i || !(e.buttons & 1)) return; setEvDrag({ i, tp: evTpAt(e.clientX), moved: true }); }}
                           onPointerUp={(e) => { e.stopPropagation(); const d = evDrag; setEvDrag(null); if (d && d.i === i && d.moved && d.tp !== it.timePc) events.onMove(i, d.tp); }}
                           onPointerCancel={() => setEvDrag(null)}
                           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); events.onRemove(i); setEvSel(null); }}
-                          style={{ position: 'absolute', left: `${evX(tp)}px`, top: 2, height: EVL - 4, maxWidth: 150, display: 'flex', alignItems: 'center', gap: 4, paddingRight: 6, borderLeft: `2px solid ${on ? 'var(--sel)' : 'var(--warn)'}`, background: on ? 'rgba(255,210,63,.22)' : 'rgba(255,176,52,.16)', borderRadius: '0 4px 4px 0', fontSize: 10, lineHeight: 1, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'grab', zIndex: on ? 3 : 2, touchAction: 'none' }}>
+                          style={{ position: 'absolute', left: `${evX(tp)}px`, top: 2, height: EVL - 4, maxWidth: 150, display: 'flex', placeItems: 'unset', alignItems: 'center', gap: 4, paddingRight: 6, borderLeft: `2px solid ${on ? 'var(--sel)' : 'var(--warn)'}`, background: on ? 'rgba(255,210,63,.22)' : 'rgba(255,176,52,.16)', borderRadius: '0 4px 4px 0', fontSize: 10, lineHeight: 1, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'grab', zIndex: on ? 3 : 2, touchAction: 'none' }}>
                           <span style={{ paddingLeft: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.label}</span>
-                        </div>
+                        </button>
                       );
                     })}
                     {!events.items.length && <span style={{ position: 'absolute', left: PAD + 4, top: 4, fontSize: 10, color: 'var(--muted)', pointerEvents: 'none', whiteSpace: 'nowrap' }}>No events</span>}

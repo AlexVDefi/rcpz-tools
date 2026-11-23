@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { LinkModelPick, LinkPalm } from './contract';
 import { IcoHandOpen, IcoPlus, IcoSearch, IcoX } from '../ui/icons';
 import { Dialog } from '../ui/Dialog';
@@ -29,14 +30,20 @@ function ModelPicker({ models, title, onPick, onClose }: { models: ModelChoice[]
           <span style={{ flex: 1 }} />
           <button className="iconbtn" onClick={onClose} title="Close" aria-label="Close" style={ib}><IcoX /></button>
         </div>
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${models.length} models`} style={field} />
-        <div style={{ flex: 1, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}>
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${models.length} models`} aria-label="Search models" style={field}
+          onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling?.querySelector('button') as HTMLElement | null)?.focus(); } }} />
+        <div role="group" aria-label="Models" style={{ flex: 1, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+            const t = e.target as HTMLElement, n = (e.key === 'ArrowDown' ? t.nextElementSibling : t.previousElementSibling) as HTMLElement | null;
+            if (n?.tagName === 'BUTTON') { e.preventDefault(); n.focus(); }
+          }}>
           {shown.map((m) => (
-            <div key={m.key} role="button" onClick={() => onPick(m)} title={m.mesh}
-              style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 8px', cursor: 'pointer', borderBottom: '1px solid var(--line)', fontSize: 12 }}>
+            <button type="button" key={m.key} onClick={() => onPick(m)} title={m.mesh} className="pz-rowbtn"
+              style={{ boxSizing: 'border-box', width: '100%', alignItems: 'baseline', padding: '4px 8px', borderBottom: '1px solid var(--line)', fontSize: 12 }}>
               <span style={{ fontWeight: m.pack ? 600 : 400 }}>{m.pack ? m.name.replace(/^GW_/, '') : m.name}</span>
-              <span style={muted}>{m.pack ? 'this pack' : m.mesh}</span>
-            </div>
+              <span style={{ ...muted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.pack ? 'this pack' : m.mesh}</span>
+            </button>
           ))}
           {!shown.length && <div style={{ ...muted, padding: 10 }}>No match</div>}
         </div>
@@ -122,7 +129,7 @@ export function GunSetup({ setup, openLabel, fixedProps, models, onOpen, onAddPr
         <input value={label} onChange={(e) => setLabel(e.target.value)} style={{ ...field, flex: 1, minWidth: 0, height: 26 }} title="New prop name" />
         <button className="iconbtn add" style={ib} disabled={!label.trim()} onClick={() => setPicking({ title: `Model for ${label.trim()}`, take: (m) => onAddProp(label.trim(), m) })} title="Add a prop" aria-label="Add a prop"><IcoPlus size={14} /></button>
       </div>
-      {picking && <ModelPicker models={models} title={picking.title} onClose={() => setPicking(null)} onPick={(m) => { picking.take(m); setPicking(null); }} />}
+      {picking && createPortal(<ModelPicker models={models} title={picking.title} onClose={() => setPicking(null)} onPick={(m) => { picking.take(m); setPicking(null); }} />, document.body)}
     </div>
   );
 }
