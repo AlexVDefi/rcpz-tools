@@ -146,7 +146,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '6px 6px 6px 10px', borderRadius: 8, background: 'var(--accent-soft)', fontSize: 12 }}>
           <span style={{ color: 'var(--accent-text)', display: 'grid' }}><IcoSpread size={13} /></span>
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text)' }} title={`${xfer.nodes.map((n) => n.label).join(', ')} from ${xfer.clip}`}>{xfer.nodes.map((n) => n.label).join(', ')}</span>
-          <Tool onClick={() => { eng.clearNodeXfer(); bump(); }} title="Forget the copied edits"><IcoX /></Tool>
+          <Tool onClick={() => { eng.clearNodeXfer(); bump(); }} title="Clear copied edits"><IcoX /></Tool>
         </div>
       )}
       {saveOpen && (

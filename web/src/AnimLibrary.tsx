@@ -196,7 +196,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
               style={{ height: 24, padding: '0 8px', borderRadius: 999, border: '1px solid var(--line)', fontWeight: 500 }}>{n.label}</button>
           ))}
           <span style={{ flex: 1 }} />
-          <Tool onClick={() => { engine?.clearNodeXfer(); bump(); }} title="Forget the copied edits"><IcoX /></Tool>
+          <Tool onClick={() => { engine?.clearNodeXfer(); bump(); }} title="Clear copied edits"><IcoX /></Tool>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
             <div style={{ width: 200 }}>
               <Segmented value={mode} onChange={setMode} options={[

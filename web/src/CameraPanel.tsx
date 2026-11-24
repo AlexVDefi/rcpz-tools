@@ -134,7 +134,7 @@ export function CameraPanel({ cam, picking, solved = false, views }: { cam: Came
 
       <Head label="Position">
         <Tool onClick={cam.fit} title="Fit everyone from this angle"><IcoExpand /></Tool>
-        <Tool disabled={solved} onClick={cam.aim} title="Look at the selected survivor"><IcoAim /></Tool>
+        <Tool disabled={solved} onClick={cam.aim} title="Aim at the selected survivor"><IcoAim /></Tool>
         <Tool onClick={cam.reset} title="Reset to a level front view, standard lens, no blur"><IcoReset /></Tool>
       </Head>
       <Row label="Distance" title={solved ? 'Set by keep framed' : 'Distance to look-at point (mouse wheel)'} value={s.distance} min={DIST_MIN} max={DIST_MAX} step={0.1} log unit="m" disabled={solved}
