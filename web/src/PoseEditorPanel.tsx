@@ -104,7 +104,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
             <span style={{ flex: 1 }} />
             <select value={primary} onChange={(e) => { if (e.target.value) { eng.selectBone(e.target.value); bump(); } }} aria-label="Selected handle" title="Switch handle"
               style={{ position: 'absolute', inset: 0, width: '100%', opacity: 0, cursor: 'pointer' }}>
-              {[...editState.bones, ...selectedBones.filter((b) => !editState.bones.includes(b))].map((b) => <option key={b} value={b}>{boneLabel(b)}{[edited.has(b) && 'edited', eng.boneFreezeTick(b) != null && 'held'].filter(Boolean).map((t) => `  · ${t}`).join('')}</option>)}
+              {[...editState.bones, ...selectedBones.filter((b) => !editState.bones.includes(b))].map((b) => <option key={b} value={b}>{boneLabel(b)}{[edited.has(b) && 'edited', eng.boneFreezeTick(b) != null && 'frozen'].filter(Boolean).map((t) => `  · ${t}`).join('')}</option>)}
             </select>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 6px' }}>
@@ -184,7 +184,7 @@ function HoldTool({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[];
   const on = targets.some((b) => eng.boneFreezeTick(b) != null), here = eng.currentTick();
   return (
     <Tool active={on} disabled={!targets.length} onClick={() => { eng.setBonesFrozen(targets, on ? null : here); bump(); }}
-      title={on ? 'Stop holding still' : `Hold still from frame ${eng.frameOfTick(here)} (your keys still move it)`}><IcoPin /></Tool>
+      title={on ? 'Unfreeze' : `Freeze from frame ${eng.frameOfTick(here)}`}><IcoPin /></Tool>
   );
 }
 
@@ -197,9 +197,9 @@ function HoldDetail({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 6px 6px 12px', fontSize: 12, color: 'var(--muted)' }}>
       <span style={{ color: 'var(--accent-text)', display: 'grid' }}><IcoPin size={12} /></span>
-      <span style={{ flex: 1 }}>{same ? `Held from frame ${eng.frameOfTick(frozen[0])}` : 'Held from mixed frames'}</span>
-      {!atHere && <Tool onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} title={`Hold from frame ${eng.frameOfTick(here)} instead`}><IcoHere size={14} /></Tool>}
-      <Tool active={eng.freezeChildrenOn()} onClick={() => { eng.setFreezeChildren(!eng.freezeChildrenOn()); bump(); }} title="Also hold everything attached below it"><IcoTree size={14} /></Tool>
+      <span style={{ flex: 1 }}>{same ? `Frozen from frame ${eng.frameOfTick(frozen[0])}` : 'Frozen from mixed frames'}</span>
+      {!atHere && <Tool onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} title={`Freeze from frame ${eng.frameOfTick(here)} instead`}><IcoHere size={14} /></Tool>}
+      <Tool active={eng.freezeChildrenOn()} onClick={() => { eng.setFreezeChildren(!eng.freezeChildrenOn()); bump(); }} title="Freeze attached parts too"><IcoTree size={14} /></Tool>
     </div>
   );
 }
@@ -298,7 +298,7 @@ function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; 
           <ToolGroup>
             <Tool disabled={st.holding} onClick={() => { if (eng.gripOn(hand)) bump(); }} title={st.has ? 'Grab again on the last held spot' : 'Hold the item for the whole clip'}><IcoHandGrab size={14} />Grip</Tool>
             <Tool disabled={st.holding || !st.has} onClick={() => { if (eng.gripOn(hand, true)) bump(); }} title="Grab again where the hand is now"><IcoHere size={14} /></Tool>
-            <Tool disabled={!st.holding} onClick={() => { if (eng.gripOff(hand)) bump(); }} title="Let go at this frame"><IcoHandOpen size={14} />Release</Tool>
+            <Tool disabled={!st.holding} onClick={() => { if (eng.gripOff(hand)) bump(); }} title="Let go at this frame"><IcoHandOpen size={14} />Let go</Tool>
           </ToolGroup>
           <span style={{ flex: 1 }} />
           <Tool disabled={!st.holding || !st.item} onClick={() => { if (eng.snapGrip(hand)) bump(); }} title="Put the palm on the item"><IcoMagnet size={14} /></Tool>
@@ -429,7 +429,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         </ul>
         <div style={helpHead}>Two-handed grips</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          <li>Select a hand and press <b>Grip</b> to hold the item in the other hand. <b>Release</b> lets go.</li>
+          <li>Select a hand and press <b>Grip</b> to hold the item in the other hand. <b>Let go</b> drops it.</li>
           <li>A holding hand turns teal. Drag it to slide the grip, scroll or press R to turn it.</li>
         </ul>
         <div style={helpHead}>Reusing edits</div>

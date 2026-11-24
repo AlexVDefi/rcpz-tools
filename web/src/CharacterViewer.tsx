@@ -1259,7 +1259,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const loc = locOf(it.name);
       const off = eng.clothingState().map((c: { name: string }) => c.name).filter((n: string) => clothingLocationsClash(loc, locOf(n)));
       for (const n of off) await eng.unequipClothing(n);
-      if (off.length) notify(`Took off ${off.map((n: string) => nameToLabel.get(n) ?? n).join(', ')}`);
+      if (off.length) notify(`Removed ${off.map((n: string) => nameToLabel.get(n) ?? n).join(', ')}`);
     }
     const on = await eng.toggleClothing(it, pendingTints[it.name] ?? null);
     recordDress(actorId, before, eng.clothingState());
@@ -2628,7 +2628,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                       );
                     })()}
                     <Tool title={e.hidden ? 'Show' : 'Hide'} onClick={() => toggleHide(e.name, !e.hidden)}>{e.hidden ? <IcoEyeOff size={15} /> : <IcoEye size={15} />}</Tool>
-                    <Tool title="Unequip" onClick={() => removeEquip(e.name, e.type)}><IcoX size={14} /></Tool>
+                    <Tool title="Remove" onClick={() => removeEquip(e.name, e.type)}><IcoX size={14} /></Tool>
                   </div>
                   {open && e.type === 'held' && (
                     <div style={{ padding: isMobile ? '2px 2px 12px 10px' : '2px 2px 8px 8px', margin: '0 0 4px 4px', borderLeft: '2px solid var(--accent)' }}>
@@ -2674,7 +2674,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                     {it && optsByItem.has(b.itemName) && (
                       <Tool active={open} title="Move to hand or body" onClick={() => setAttachOpen(open ? null : 'body:' + b.slotType)}><IcoGear size={15} /></Tool>
                     )}
-                    <Tool title="Detach" onClick={() => detachBody(b.slotType)}><IcoX size={14} /></Tool>
+                    <Tool title="Remove" onClick={() => detachBody(b.slotType)}><IcoX size={14} /></Tool>
                   </div>
                   {open && it && (
                     <div style={{ padding: isMobile ? '2px 2px 12px 10px' : '2px 2px 8px 8px', margin: '0 0 4px 4px', borderLeft: '2px solid var(--accent)' }}>
@@ -3215,9 +3215,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   <Chip on={sp.sticky} onChange={setPropSticky} label="Sticky" title="Stick to what it's dropped on" />
                   <span style={{ opacity: sp.sticky ? 1 : 0.4, pointerEvents: sp.sticky ? undefined : 'none' }}><Chip on={sp.align} onChange={setPropAlign} label="Align" title="Turn to match the surface" /></span>
                   {multi
-                    ? <button className="secondary" onClick={detachProp} title="Detach them and leave them in place" style={btn()}>Detach all</button>
+                    ? <button className="secondary" onClick={detachProp} title="Unstick them" style={btn()}>Unstick all</button>
                     : sp.attached
-                    ? <button className="secondary" onClick={detachProp} title="Detach it and leave it in place" style={btn()}>Detach</button>
+                    ? <button className="secondary" onClick={detachProp} title="Unstick it" style={btn()}>Unstick</button>
                     : <span style={{ opacity: 0.6 }} title={sp.sticky ? 'Drag it onto something to stick it there' : undefined}>{sp.sticky ? 'Free' : 'Grounded'}</span>}
                 </div>
                 {!multi && sp.attached && (
@@ -3516,7 +3516,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                   <button className="secondary" onClick={() => setPropSticky(!sp.sticky)} style={pill(sp.sticky)}>{dot(sp.sticky)}Sticky</button>
                   <button className="secondary" disabled={!sp.sticky} onClick={() => setPropAlign(!sp.align)} style={pill(sp.align, !sp.sticky)}>{dot(sp.align && sp.sticky)}Align</button>
-                  {(multi || sp.attached) && <button className="secondary" onClick={detachProp} style={{ ...act(), minHeight: 40, padding: '0 16px' }}>{multi ? 'Detach all' : 'Detach'}</button>}
+                  {(multi || sp.attached) && <button className="secondary" onClick={detachProp} style={{ ...act(), minHeight: 40, padding: '0 16px' }}>{multi ? 'Unstick all' : 'Unstick'}</button>}
                 </div>
                 {!multi && sp.attached && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--accent-text)', wordBreak: 'break-all', lineHeight: 1.35 }}>On {sp.attached}</div>}
                 {!multi && !sp.attached && <div style={{ marginTop: 6, fontSize: 11, color: 'var(--muted)' }}>{sp.sticky ? 'Drag it onto something to stick it' : 'Grounded'}</div>}
