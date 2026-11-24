@@ -22,7 +22,7 @@ if (fs.existsSync(theirs)) {
 const probe = JSON.parse(fs.readFileSync(path.join(here, '../../public/gunworks-link.json'), 'utf8')) as { link: number };
 eq('link version 2, and the probe Gunworks reads says so', [2, 2], [LINK_VERSION, probe.link]);
 eq('five states, each with words and an icon', [5, 5, 5], [LINK_STATES.length, Object.keys(LINK_STATE_LABEL).length, Object.keys(LINK_STATE_ICON).length]);
-eq('the words both apps show', ['Out in Survivor', 'Unsent changes', 'Sent, waiting', 'Applied', 'Needs attention: Gunworks took this back'],
+eq('the words both apps show', ['Open in Survivor Studio', 'Unsent changes', 'Sent back, not applied yet', 'Applied', 'Needs attention: Gunworks took this back'],
   LINK_STATES.map((s) => linkStateText(s, s === 'attention' ? 'Gunworks took this back' : 'ignored')));
 
 const bytes = (t: string) => new TextEncoder().encode(t);

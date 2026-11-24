@@ -20,9 +20,9 @@ export const SILENT_MS = HEARTBEAT_MS * 4;
 export type LinkState = 'out' | 'unsent' | 'sent' | 'applied' | 'attention';
 export const LINK_STATES: readonly LinkState[] = ['out', 'unsent', 'sent', 'applied', 'attention'];
 export const LINK_STATE_LABEL: Record<LinkState, string> = {
-  out: 'Out in Survivor',
+  out: 'Open in Survivor Studio',
   unsent: 'Unsent changes',
-  sent: 'Sent, waiting',
+  sent: 'Sent back, not applied yet',
   applied: 'Applied',
   attention: 'Needs attention',
 };
