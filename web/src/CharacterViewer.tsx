@@ -2238,10 +2238,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (!gwJob || !eng || gwLoaded !== gwJob.id) return;
     let live = true;
     void (async () => {
-      const want = new Set(gwItems.map((i) => i.held));
+      // A grip job's part rides on the gun, the way the game shows it, rather than in a hand.
+      const mounted = gwJob.task === 'grip' ? gwItems.filter((i) => i.role === 'part') : [];
+      const want = new Set(gwItems.filter((i) => !mounted.includes(i)).map((i) => i.held));
       for (const n of [...gwHeldBySync.current]) if (!want.has(n)) { if (eng.isHeld(n)) eng.unequipHeld(n); gwHeldBySync.current.delete(n); }
       for (const i of gwItems) {
         if (!live) break;
+        if (mounted.includes(i)) continue;
         const palm = i.role === 'gun' || i.role === 'open' ? null : gwPalmForHeld(i.held), sig = JSON.stringify(palm);
         let hand: 'right' | 'left' | 'palm' = i.role === 'gun' || i.role === 'open' ? 'right' : 'left';
         if (eng.isHeld(i.held)) {
@@ -2254,6 +2257,15 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         if (i.role !== 'gun') await eng.setItemHidden(i.held, true);
         gwHeldBySync.current.add(i.held);
         gwHeldPalm.current.set(i.held, sig);
+      }
+      const gun = gwItems.find((i) => i.role === 'gun');
+      for (const m of mounted) {
+        if (!live || !gun || !eng.isHeld(gun.held)) break;
+        const part = (m.fullType.split('.').pop() ?? m.fullType).toLowerCase();
+        for (const s of heldSlots.get(gun.held) ?? []) {
+          const opt = s.options.find((o) => o.partName.toLowerCase() === part);
+          if (opt && eng.heldAttachment(gun.held, s.slot) !== opt.partName) { try { await eng.setHeldAttachment(gun.held, s.slot, opt); } catch { /* the part's model failed to load; the gun still shows */ } }
+        }
       }
       if (live) setGwHeldTick((t) => t + 1);
     })();
