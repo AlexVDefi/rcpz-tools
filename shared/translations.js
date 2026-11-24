@@ -19,12 +19,25 @@ const LANG_SEGS = ['media', 'lua', 'shared', 'translate'];
 // Friendly names for the language codes PZ ships (fallback: the code itself).
 export const LANGUAGE_NAMES = {
   EN: 'English', AR: 'Arabic', CA: 'Catalan', CH: 'Chinese (Traditional)', CN: 'Chinese (Simplified)',
-  CS: 'Czech', DA: 'Danish', DE: 'German', ES: 'Spanish', FI: 'Finnish', FR: 'French', HU: 'Hungarian',
+  CS: 'Czech', DA: 'Danish', DE: 'German', ES: 'Spanish', ES_CL: 'Spanish (Chile)', ES_MX: 'Spanish (Mexico)',
+  FI: 'Finnish', FR: 'French', HU: 'Hungarian',
   ID: 'Indonesian', IT: 'Italian', JP: 'Japanese', KO: 'Korean', NL: 'Dutch', NO: 'Norwegian',
   PH: 'Filipino', PL: 'Polish', PT: 'Portuguese', PTBR: 'Portuguese (Brazil)', RO: 'Romanian',
   RU: 'Russian', TH: 'Thai', TR: 'Turkish', UA: 'Ukrainian',
 };
-export const languageLabel = (code) => LANGUAGE_NAMES[code.toUpperCase()] || code;
+// STREW is the game's placeholder test language: every word reads "Strewberrie".
+const HIDDEN_LANGUAGES = new Set(['STREW']);
+
+function regionName(region) {
+  try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(region) || region; } catch { return region; }
+}
+
+export function languageLabel(code) {
+  const up = code.toUpperCase();
+  if (LANGUAGE_NAMES[up]) return LANGUAGE_NAMES[up];
+  const [base, region] = up.split('_');
+  return region && LANGUAGE_NAMES[base] ? `${LANGUAGE_NAMES[base]} (${regionName(region)})` : code;
+}
 
 // Parse an ItemName file into Map<itemNameLower, displayName>. `isJson` picks the B42 path.
 export function parseItemNames(text, isJson) {
@@ -127,6 +140,7 @@ export async function listLanguages(index) {
     if (!tdir) return;
     const entries = await src.listDir(tdir);
     await Promise.all(entries.filter((e) => e.kind === 'dir').map(async (e) => {
+      if (HIDDEN_LANGUAGES.has(e.name.toUpperCase())) return;
       if (itemNameFile(await src.listDir(`${tdir}/${e.name}`))) langs.add(e.name.toUpperCase());
     }));
   }));
