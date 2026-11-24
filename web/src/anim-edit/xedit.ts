@@ -316,7 +316,7 @@ function parseBodyKeys(body: string, fullReSrc: string): TickKey[] {
 /** Rewrite an AnimationKey body with a new key list, preserving indent/CRLF/keyType and the nKeys count. */
 function rebuildKeyBody(body: string, fullReSrc: string, keys: TickKey[], ncomp: number): string {
   const head = BODY_HEAD_RE.exec(body);
-  if (!head) throw new Error('unrecognised AnimationKey body preamble');
+  if (!head) throw new Error('unrecognized AnimationKey header');
   const headEnd = head[0].length;
   const re = new RegExp(fullReSrc, 'g'); re.lastIndex = headEnd;
   const matches: RegExpExecArray[] = [];

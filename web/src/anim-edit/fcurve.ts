@@ -24,17 +24,17 @@ export const INTERPS: { id: Interp; label: string; group: 'interpolation' | 'eas
   { id: 'elastic', label: 'Elastic', group: 'dynamic' },
 ];
 export const EASINGS: { id: EaseDir; label: string }[] = [
-  { id: 'auto', label: 'Automatic Easing' },
-  { id: 'in', label: 'Ease In' },
-  { id: 'out', label: 'Ease Out' },
-  { id: 'inout', label: 'Ease In and Out' },
+  { id: 'auto', label: 'Automatic easing' },
+  { id: 'in', label: 'Ease in' },
+  { id: 'out', label: 'Ease out' },
+  { id: 'inout', label: 'Ease in and out' },
 ];
 export const HANDLE_TYPES: { id: HandleType; label: string }[] = [
   { id: 'free', label: 'Free' },
   { id: 'vector', label: 'Vector' },
   { id: 'aligned', label: 'Aligned' },
   { id: 'auto', label: 'Automatic' },
-  { id: 'auto_clamped', label: 'Auto Clamped' },
+  { id: 'auto_clamped', label: 'Auto clamped' },
 ];
 
 const isAuto = (h: HandleType) => h === 'auto' || h === 'auto_clamped';

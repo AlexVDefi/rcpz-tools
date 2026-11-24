@@ -48,9 +48,9 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
   };
 
   const load = (w: Worklist) => {
-    if (!w.items.length) { toast('no clip names found in that text'); return; }
+    if (!w.items.length) { toast('No clip names found. Put them inside ``` blocks.'); return; }
     engine.loadWorklist(w); bump(); setImporting(false); setText('');
-    toast(`worklist loaded: ${w.items.length} clips in ${new Set(w.items.map((i) => i.group)).size} groups`);
+    toast(`Loaded the worklist: ${w.items.length} clips in ${new Set(w.items.map((i) => i.group)).size} groups`);
   };
 
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
@@ -102,7 +102,7 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
             </table>
             {!!missing.length && (
               <div title={missing.slice(0, 40).join('\n')} style={{ marginTop: 12, fontSize: 11, color: 'var(--warn)', lineHeight: 1.5 }}>
-                {missing.length} not in this install. Can't open or export, but kept on the list.
+                Can't find {missing.length} of these in your game or mods. They stay on the list, but you can't open or export them.
               </div>
             )}
           </div>
@@ -111,7 +111,7 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
             <button className="secondary" onClick={() => setImporting(true)} style={btn}>Replace list</button>
             <span style={{ flex: 1 }} />
             <Tool title="Reset progress: mark every clip as to do" onClick={() => { if (!window.confirm('Mark every clip as to do?')) return; engine.setClipStatus(current.items.map((i) => i.name), 'todo'); bump(); toast('Progress reset'); }}><IcoReset /></Tool>
-            <Tool title="Remove the list. Your edits stay" onClick={() => { engine.loadWorklist(null); bump(); setImporting(true); toast('worklist removed'); }}><IcoTrash /></Tool>
+            <Tool title="Remove the list (your edits stay)" onClick={() => { engine.loadWorklist(null); bump(); setImporting(true); toast('Removed the worklist'); }}><IcoTrash /></Tool>
           </div>
         </>) : (<>
           <div style={{ display: 'flex', gap: 6, padding: '12px 16px 10px', alignItems: 'center' }}>
@@ -126,8 +126,8 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '12px 16px' }}>
             <span style={{ fontSize: 11, color: 'var(--muted)', flex: 1, minWidth: 0 }}>
               {preview
-                ? <>Found <b style={{ color: 'var(--text)' }}>{preview.items.length}</b> clips in {new Set(preview.items.map((i) => i.group)).size} groups{previewMissing ? <span style={{ color: 'var(--warn)' }}> · {previewMissing} not in this install</span> : null}</>
-                : 'Nothing pasted yet.'}
+                ? <>Found <b style={{ color: 'var(--text)' }}>{preview.items.length}</b> clips in {new Set(preview.items.map((i) => i.group)).size} groups{previewMissing ? <span style={{ color: 'var(--warn)' }}> · {previewMissing} not in your game or mods</span> : null}</>
+                : 'Paste a list or open a file.'}
             </span>
             {current && <button className="secondary" onClick={() => setImporting(false)} style={btn}>Cancel</button>}
             <button disabled={!preview?.items.length} onClick={() => preview && load(preview)} style={{ ...btn, fontWeight: 600 }}>

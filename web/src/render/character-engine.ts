@@ -3546,10 +3546,10 @@ export class CharacterEngine {
     if (!p) return { files, errors: ['no pair'] };
     for (const role of ['holder', 'held'] as const) {
       const a = this.actorById(p[role]), want = names[role].trim().replace(/[^A-Za-z0-9_]/g, '_');
-      if (!a) { errors.push(`the ${role} is gone`); continue; }
+      if (!a) { errors.push(`the ${role} survivor is no longer in the scene`); continue; }
       if (!want) { errors.push(`${a.name}: give the clip a name`); continue; }
       this.withActor(a, () => {
-        if (!this.editText) { errors.push(`${a.name}: ${a.editClipName ? 'its clip is not an .x, fbx or glb' : 'no clip loaded'}`); return; }
+        if (!this.editText) { errors.push(`${a.name}: ${a.editClipName ? "its clip isn't an .x, fbx or glb file" : 'no clip is loaded'}`); return; }
         this.syncCurrentToProject();
         const baked = this.bakeEdits(want);
         if (baked) { files.push({ role, ...baked }); return; }
@@ -4558,7 +4558,7 @@ export class CharacterEngine {
       if (r.errors.length) throw new Error(r.errors[0]);
     }
     const t = await this.sourceXText(it.clip);
-    if (!t) throw new Error(`${it.label}: could not read it as an .x clip`);
+    if (!t) throw new Error(`${it.label}: couldn't read it as an .x file`);
     return t;
   }
   private async sequenceClip(it: SeqItem): Promise<THREE.AnimationClip> {
@@ -4625,8 +4625,8 @@ export class CharacterEngine {
     const isActive = target === this.active;
     return this.withActorAsync(target, async () => {
       const a = this.active;
-      if (!items.length) throw new Error('add animations to the sequence first');
-      if (a.animal || !a.bodyRestTree) throw new Error('sequences play on a survivor');
+      if (!items.length) throw new Error('Add animations to the sequence first');
+      if (a.animal || !a.bodyRestTree) throw new Error('Sequences only play on survivors, not animals');
       this.syncCurrentToProject(); // the clip on screen may hold unsynced edits the sequence should include
       const clips: THREE.AnimationClip[] = [], oldRig: string[] = [];
       for (const it of items) { clips.push(await this.sequenceClip(it)); if ((await this.convertedX(it.clip))?.oldRig) oldRig.push(it.label); }
@@ -5959,18 +5959,18 @@ export class CharacterEngine {
    *  skipEdited leaves a target's own edit for a bone alone instead of overwriting it. */
   async applyNodeEdits(targets: Clip[], nodes: string[], opts: { mode: 'offset' | 'timeline'; skipEdited?: boolean }): Promise<{ clips: number; bones: number; skipped: number; errors: string[] }> {
     const x = this.nodeXfer, errors: string[] = [];
-    if (!x) return { clips: 0, bones: 0, skipped: 0, errors: ['nothing copied'] };
+    if (!x) return { clips: 0, bones: 0, skipped: 0, errors: ['Nothing copied yet. Copy some edits first.'] };
     const pick = new Set(nodes.length ? nodes : x.nodes.map((n) => n.bone));
     const boneList = [...new Set(x.nodes.filter((n) => pick.has(n.bone)).flatMap((n) => n.bones))];
-    if (!boneList.length) return { clips: 0, bones: 0, skipped: 0, errors: ['no nodes selected'] };
+    if (!boneList.length) return { clips: 0, bones: 0, skipped: 0, errors: ['Turn on at least one copied handle'] };
     this.syncCurrentToProject();
     const srcRel = this.nodeXferSourceRel();
     const before = new Map<string, ProjEntry | null>();
     let clips = 0, bones = 0, skipped = 0;
     for (const c of targets) {
       const rel = c.rel || c.name;
-      if (rel === srcRel) { errors.push(`${c.name}: these edits came from it`); continue; }
-      if (!isEditableClipFormat(c.format)) { errors.push(`${c.name}: not an .x, fbx or glb clip`); continue; }
+      if (rel === srcRel) { errors.push(`${c.name}: that's where these edits came from`); continue; }
+      if (!isEditableClipFormat(c.format)) { errors.push(`${c.name}: isn't an .x, fbx or glb clip`); continue; }
       if (!before.has(rel)) before.set(rel, this.cloneEntry(this.project.get(rel) ?? null));
       let entry = this.project.get(rel);
       if (!entry) { entry = { clip: c, keys: new Map(), lengthScale: 1, clipEnd: null, editedAt: Date.now() }; this.project.set(rel, entry); }
@@ -6696,9 +6696,9 @@ export class CharacterEngine {
    *  this path side-effect free lets the export picker expose both without borrowing another
    *  survivor's edit state. */
   async bakeClipEdit(clip: Clip, data: { lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; baked?: Record<string, SerKey[]> }, saveAs?: string): Promise<{ name: string; text: string; bones: number }> {
-    if (!isEditableClipFormat(clip.format)) throw new Error(`${clip.name}: not an .x, fbx or glb clip`);
+    if (!isEditableClipFormat(clip.format)) throw new Error(`${clip.name}: isn't an .x, fbx or glb clip`);
     let text0 = await this.sourceXText(clip);
-    if (!text0) throw new Error(`${clip.name}: could not read it as an .x clip`);
+    if (!text0) throw new Error(`${clip.name}: couldn't read it as an .x file`);
     const m = /AnimationSet\s+(\S+)\s*\{/.exec(text0), setName = m ? m[1] : null;
     const lengthScale = data.lengthScale ?? 1;
     if (lengthScale !== 1) text0 = scaleSetTicks(text0, lengthScale, setName).text;
@@ -6730,10 +6730,10 @@ export class CharacterEngine {
     if (only) for (const rel of [...toBake.keys()]) if (!only.has(rel)) toBake.delete(rel);
     const files: { rel: string; name: string; text: string; bones: number }[] = [], errors: string[] = [];
     for (const [rel, entry] of toBake) {
-      if (!isEditableClipFormat(entry.clip.format)) { errors.push(`${entry.clip.name}: not an .x, fbx or glb clip`); continue; }
+      if (!isEditableClipFormat(entry.clip.format)) { errors.push(`${entry.clip.name}: isn't an .x, fbx or glb clip`); continue; }
       try {
         let text0 = await this.sourceXText(entry.clip);
-        if (!text0) { errors.push(`${entry.clip.name}: could not read it as an .x clip`); continue; }
+        if (!text0) { errors.push(`${entry.clip.name}: couldn't read it as an .x file`); continue; }
         const m = /AnimationSet\s+(\S+)\s*\{/.exec(text0), setName = m ? m[1] : null;
         if (entry.lengthScale !== 1) text0 = scaleSetTicks(text0, entry.lengthScale, setName).text; // retime this clip
         if (entry.freezeAt != null) text0 = holdSetFrom(text0, entry.freezeAt, setName).text;
@@ -6824,7 +6824,7 @@ export class CharacterEngine {
   /** Load a serialised project, replacing the current one. Re-applies the current clip's edits if
    *  present, and is undoable as one step like a bulk paste. Throws on a payload that isn't a project. */
   importProject(data: AnimProject): { clips: number; bones: number; worklist: number } {
-    if (!data || typeof data !== 'object' || !Array.isArray(data.clips)) throw new Error('not an animation project');
+    if (!data || typeof data !== 'object' || !Array.isArray(data.clips)) throw new Error("this file isn't an animation project");
     const before = new Map<string, ProjEntry | null>();
     for (const rel of this.project.keys()) before.set(rel, this.cloneEntry(this.project.get(rel)!));
     for (const c of data.clips) if (!before.has(c.rel)) before.set(c.rel, null); // so undo drops the ones this load adds
@@ -6886,9 +6886,9 @@ export class CharacterEngine {
   private static readonly DRESS_BONES = ['Bip01_DressFront', 'Bip01_DressFront02', 'Bip01_DressBack', 'Bip01_DressBack02'];
   private static readonly DRESS_HANDLES: { bone: string; label: string; role: 'ik' | 'pole' | 'aim' | 'move' | 'free' }[] = [
     { bone: 'Bip01_DressFront', label: 'skirt front', role: 'aim' },
-    { bone: 'Bip01_DressFront02', label: 'skirt front lo', role: 'aim' },
+    { bone: 'Bip01_DressFront02', label: 'lower skirt front', role: 'aim' },
     { bone: 'Bip01_DressBack', label: 'skirt back', role: 'aim' },
-    { bone: 'Bip01_DressBack02', label: 'skirt back lo', role: 'aim' },
+    { bone: 'Bip01_DressBack02', label: 'lower skirt back', role: 'aim' },
   ];
   // Prop bones: the right/left hand attachment points (weapon/item mount). Draggable nodes (role 'free' =
   // move just this bone); by default they follow the hand and your edits are offsets from it.
@@ -7239,7 +7239,7 @@ export class CharacterEngine {
     const def = this.gripDef(hand); if (!def || !this.bodyBones.has(def.prop)) return null;
     const g = this.grips.get(def.hand), tick = this.snapTick(this.currentTick()), s = g ? this.sampleGrip(g, tick) : null;
     const otherGrip = this.grips.get(def.other);
-    const blocked = otherGrip?.keys.some((k) => k.w > 1e-4) ? `The ${def.other.includes('_R_') ? 'right' : 'left'} hand already grips this hand's item: two hands gripping each other would chase each other.` : null;
+    const blocked = otherGrip?.keys.some((k) => k.w > 1e-4) ? `The ${def.other.includes('_R_') ? 'right' : 'left'} hand already grips this hand's item, and two hands can't grip each other.` : null;
     const item = this.gripItem(def)?.item.name ?? null;
     let short = 0; // the arm at full stretch still misses the spot by this much
     if (g && s && s.w >= 0.999 && g.follow.x && g.follow.y && g.follow.z && this.bodyBones.has(def.hand)) {

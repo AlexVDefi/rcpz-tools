@@ -101,7 +101,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
     try {
       const r = await engine.applyNodeEdits(pastable as never, activeNodes.map((n) => n.bone), { mode, skipEdited: keepTarget });
       bump();
-      toast(r.clips ? `Pasted onto ${plural(r.clips, 'animation')}${r.skipped ? `, ${r.skipped} kept` : ''}` : (r.errors[0] || 'Nothing to paste'));
+      toast(r.clips ? `Pasted onto ${plural(r.clips, 'animation')}${r.skipped ? `, kept ${r.skipped} existing edits` : ''}` : (r.errors[0] || 'Nothing to paste'));
     } finally { setBusy(false); }
   };
   const clearEdits = () => {
@@ -201,7 +201,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
             <div style={{ width: 200 }}>
               <Segmented value={mode} onChange={setMode} options={[
                 { id: 'offset', label: 'Pose', title: 'Hold the copied pose for the whole clip' },
-                { id: 'timeline', label: 'Timeline', disabled: !xfer.animated, title: xfer.animated ? 'Copy the keys, stretched to each clip' : 'Nothing copied moves over time' },
+                { id: 'timeline', label: 'Timeline', disabled: !xfer.animated, title: xfer.animated ? 'Copy the keys, stretched to each clip' : "The copied handles don't move over time" },
               ]} />
             </div>
             <Switch on={keepTarget} onChange={setKeepTarget} label="Keep theirs" title="Animations that already edit these handles keep their own edits" />
@@ -240,7 +240,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
           {savedPicked.length === 1 && picked.length === 1 && <Tool onClick={() => setRenaming({ from: savedPicked[0].savedPose!.name, to: savedPicked[0].savedPose!.name })} title="Rename"><IcoPencil size={15} /></Tool>}
           {!!savedPicked.length && <Tool danger onClick={deleteSaved} title={`Delete ${plural(savedPicked.length, 'saved animation')}`}><IcoTrash size={15} /></Tool>}
           <button type="button" className={`pz-tool${xfer ? '' : ' pz-primary'}`} disabled={!exportable.length} onClick={() => onExport(exportable)}
-            title={exportable.length ? `Export ${plural(exportable.length, 'animation')} as .x` : 'Only edited and saved animations export'}>
+            title={exportable.length ? `Export ${plural(exportable.length, 'animation')} as .x` : 'Only edited or saved animations can be exported'}>
             <IcoDownload size={14} />Export{exportable.length ? ` ${exportable.length}` : ''}
           </button>
         </div>

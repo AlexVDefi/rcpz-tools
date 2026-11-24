@@ -83,7 +83,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
       {eng && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
           <IconSegmented value={auto.on ? 'auto' : 'limb'} onChange={(v) => { const on = v === 'auto'; rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }} options={[
-            { id: 'auto', icon: <IcoAutoPose size={14} />, disabled: auto.missing, title: auto.missing ? 'Auto pose is not trained on this machine' : auto.ready || !auto.on ? 'Auto pose: the body follows the hand or foot you drag' : 'Auto pose (loading)' },
+            { id: 'auto', icon: <IcoAutoPose size={14} />, disabled: auto.missing, title: auto.missing ? "Auto pose isn't available here" : auto.ready || !auto.on ? 'Auto pose: the body follows the hand or foot you drag' : 'Auto pose is loading' },
             { id: 'limb', icon: <IcoLimb size={14} />, title: 'One limb: only the limb you drag moves' },
           ]} />
           <span style={{ flex: 1 }} />
@@ -98,7 +98,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
         <div style={{ borderRadius: 8, background: 'var(--well)', border: '1px solid var(--line)', overflow: 'hidden' }}>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, padding: '9px 11px 7px' }}>
             <span style={{ width: 7, height: 7, borderRadius: 999, flex: 'none', background: edited.has(primary) ? 'var(--sel)' : 'transparent', border: edited.has(primary) ? 'none' : '1px solid var(--muted)' }} title={edited.has(primary) ? 'Edited' : 'Not edited'} />
-            {selectedBones.length > 1 && <span title={selectedBones.map(boneLabel).join(', ')} style={{ flex: 'none', fontSize: mobile ? 14 : 13, fontWeight: 600, color: 'var(--text)' }}>{selectedBones.length} nodes</span>}
+            {selectedBones.length > 1 && <span title={selectedBones.map(boneLabel).join(', ')} style={{ flex: 'none', fontSize: mobile ? 14 : 13, fontWeight: 600, color: 'var(--text)' }}>{selectedBones.length} handles</span>}
             <span style={{ flex: '0 1 auto', minWidth: 0, fontSize: selectedBones.length > 1 ? 12 : mobile ? 14 : 13, fontWeight: selectedBones.length > 1 ? 500 : 600, color: selectedBones.length > 1 ? 'var(--muted)' : 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{boneLabel(primary)}</span>
             <span style={{ flex: 'none', color: 'var(--muted)', display: 'grid' }}><IcoChevron size={12} /></span>
             <span style={{ flex: 1 }} />
@@ -109,7 +109,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 6px' }}>
             <Tool disabled={!edited.has(primary)} onClick={() => { eng.resetBones(selectedBones.length ? selectedBones : [primary]); bump(); }} title="Reset to the animation's own pose"><IcoReset /></Tool>
-            <Tool disabled={!canMirror} onClick={() => { eng.copyBones(); eng.pasteMirror(); bump(); }} title={canMirror ? `Mirror onto the ${boneLabel(other!).toLowerCase()}` : other ? 'Mirror (pose this handle first)' : 'Mirror (no matching bone)'}><IcoMirror /></Tool>
+            <Tool disabled={!canMirror} onClick={() => { eng.copyBones(); eng.pasteMirror(); bump(); }} title={canMirror ? `Mirror onto the ${boneLabel(other!).toLowerCase()}` : other ? 'Mirror (pose this handle first)' : 'Mirror (no handle on the other side)'}><IcoMirror /></Tool>
             <Tool disabled={!keyed} onClick={() => { eng.copyBones(); bump(); }} title={keyed ? 'Copy keys' : 'Copy keys (pose this handle first)'}><IcoCopy /></Tool>
             <Tool disabled={!clip} onClick={() => { eng.pasteBones(); bump(); }} title={clip ? `Paste ${plural(clip, 'copied handle')}` : 'Paste (copy a handle first)'}><IcoPaste /></Tool>
             <HoldTool eng={eng} nodes={selectedBones} bump={bump} />
@@ -156,9 +156,9 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
               title={saveAsMode ? 'Saves under a new name, and you keep editing the new one' : 'Kept in this browser for every project. Find it under Animate, Saved'}
               onKeyDown={(e) => { if (e.key === 'Enter' && saveName.trim()) commitSave(saveName.trim()); }}
               style={fieldStyle} />
-            <Tool primary disabled={!saveName.trim()} onClick={() => commitSave(saveName.trim())} title="Save">Save</Tool>
+            <Tool primary disabled={!saveName.trim()} onClick={() => commitSave(saveName.trim())} title="Save the animation">Save</Tool>
           </div>
-          {saveAsMode && posePresets[saveName.trim()] && <div style={{ fontSize: 11, color: 'var(--warn)', marginTop: 8 }}>Name taken, it will be replaced</div>}
+          {saveAsMode && posePresets[saveName.trim()] && <div style={{ fontSize: 11, color: 'var(--warn)', marginTop: 8 }}>That name is taken. Saving replaces it.</div>}
         </ModalShell>
       )}
       {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
@@ -184,7 +184,7 @@ function HoldTool({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[];
   const on = targets.some((b) => eng.boneFreezeTick(b) != null), here = eng.currentTick();
   return (
     <Tool active={on} disabled={!targets.length} onClick={() => { eng.setBonesFrozen(targets, on ? null : here); bump(); }}
-      title={on ? 'Stop holding still' : `Hold still from frame ${eng.frameOfTick(here)}: the animation stops moving it, your keys still do`}><IcoPin /></Tool>
+      title={on ? 'Stop holding still' : `Hold still from frame ${eng.frameOfTick(here)} (your keys still move it)`}><IcoPin /></Tool>
   );
 }
 
@@ -199,7 +199,7 @@ function HoldDetail({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[
       <span style={{ color: 'var(--accent-text)', display: 'grid' }}><IcoPin size={12} /></span>
       <span style={{ flex: 1 }}>{same ? `Held from frame ${eng.frameOfTick(frozen[0])}` : 'Held from mixed frames'}</span>
       {!atHere && <Tool onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} title={`Hold from frame ${eng.frameOfTick(here)} instead`}><IcoHere size={14} /></Tool>}
-      <Tool active={eng.freezeChildrenOn()} onClick={() => { eng.setFreezeChildren(!eng.freezeChildrenOn()); bump(); }} title="Also hold the handles below it (fingers, or arms off the chest)"><IcoTree size={14} /></Tool>
+      <Tool active={eng.freezeChildrenOn()} onClick={() => { eng.setFreezeChildren(!eng.freezeChildrenOn()); bump(); }} title="Also hold everything attached below it"><IcoTree size={14} /></Tool>
     </div>
   );
 }
@@ -229,9 +229,9 @@ const Warn = ({ children }: { children: ReactNode }) => <div style={{ fontSize: 
 function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string; bump: () => void }) {
   const st = eng.followState(prop);
   if (!st) return null;
-  const status = st.w >= 0.999 ? (st.stay ? 'Riding the hand' : 'Following the hand') : st.w <= 0.001 ? (st.freeze ? 'Let go, frozen' : 'Let go, clip motion') : `Easing ${Math.round(st.w * 100)}%`;
+  const status = st.w >= 0.999 ? (st.stay ? 'Riding the hand' : 'Following the hand') : st.w <= 0.001 ? (st.freeze ? 'Let go, frozen' : 'Let go, moves with the clip') : `Easing ${Math.round(st.w * 100)}%`;
   return (
-    <Section id="pose-follow" label="Prop follows hand">
+    <Section id="pose-follow" label="Item follows the hand">
       <Status color="var(--teal)" on={st.held} text={status} meta={st.label} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <ToolGroup>
@@ -240,8 +240,8 @@ function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string
         </ToolGroup>
         <span style={{ flex: 1 }} />
         <IconSegmented value={st.freeze ? 'freeze' : 'clip'} onChange={(v) => { eng.setFollowFreeze(prop, v === 'freeze'); bump(); }} options={[
-          { id: 'clip', icon: <IcoPlay size={13} />, title: `${st.held ? 'Next' : 'This'} let go keeps the clip's prop motion` },
-          { id: 'freeze', icon: <IcoSnow size={13} />, title: `${st.held ? 'Next' : 'This'} let go freezes the prop where it was released (key it freely)` },
+          { id: 'clip', icon: <IcoPlay size={13} />, title: `After ${st.held ? 'the next' : 'this'} let go, the item moves with the clip` },
+          { id: 'freeze', icon: <IcoSnow size={13} />, title: `After ${st.held ? 'the next' : 'this'} let go, the item stays where it was dropped (you can key it)` },
         ]} />
       </div>
       <Blend value={eng.followBlendFrames()} onChange={(v) => { eng.setFollowBlendFrames(v); bump(); }} onRemove={st.has ? () => { eng.removeFollowLane(prop); bump(); } : undefined} removeTitle="Follow the hand for the whole clip" />
@@ -260,7 +260,7 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
     <Section id="pose-contact" label={`Hold onto ${partner}`}>
       <Status color="var(--warn)" on={st.holding} text={status} />
       <select value={want} onChange={(e) => { if (st.has) { if (eng.setContactTarget(name, e.target.value)) bump(); } else setPick(e.target.value); }}
-        title={st.has ? 'Move the hold to another handle' : 'Handle to hold, nearest first'} style={{ ...ui.field, width: '100%', height: 28, fontSize: 12, marginBottom: 8, borderRadius: 6 }}>
+        title={st.has ? 'Move the hold to another handle' : 'Pick a handle to hold (nearest first)'} style={{ ...ui.field, width: '100%', height: 28, fontSize: 12, marginBottom: 8, borderRadius: 6 }}>
         {options.map((o) => <option key={o.bone} value={o.bone}>{o.label}{o.cm >= 0 ? ` (${o.cm} cm)` : ''}</option>)}
       </select>
       {st.short > 0.005 && <Warn>Out of reach by {(st.short * 100).toFixed(1)} cm</Warn>}
@@ -270,7 +270,7 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
           <Tool disabled={!st.holding} onClick={() => { if (eng.contactOff(name)) bump(); }} title="Let go at this frame"><IcoHandOpen size={14} />Let go</Tool>
         </ToolGroup>
         <span style={{ flex: 1 }} />
-        <Tool active={eng.gripHereOnly()} onClick={() => { eng.setGripHereOnly(!eng.gripHereOnly()); bump(); }} title="Drags key only this frame"><IcoFrame size={14} /></Tool>
+        <Tool active={eng.gripHereOnly()} onClick={() => { eng.setGripHereOnly(!eng.gripHereOnly()); bump(); }} title="Edit this frame only, not the whole hold"><IcoFrame size={14} /></Tool>
       </div>
       <Blend value={eng.gripBlendFrames()} onChange={(v) => { eng.setGripBlendFrames(v); bump(); }} onRemove={st.has ? () => { eng.removeContact(name); bump(); } : undefined} removeTitle="Remove this hold" />
     </Section>
@@ -291,7 +291,7 @@ function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; 
   const deg = Math.PI / 180;
   return (
     <Section id="pose-grip" label="Two-handed grip">
-      <Status color="var(--teal)" on={st.holding} text={status} meta={st.item ?? `nothing in the ${st.otherLabel}`} />
+      <Status color="var(--teal)" on={st.holding} text={status} meta={st.item ?? `Nothing in the ${st.otherLabel}`} />
       {!st.blocked && st.short > 0.005 && <Warn>Out of reach by {(st.short * 100).toFixed(1)} cm. Slide the grip closer or bring the item in.</Warn>}
       {st.blocked ? <Warn>{st.blocked}</Warn> : (<>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -329,7 +329,7 @@ function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; 
 function GripScrub({ label, title, disabled, onStep, onDrag, onBatch }: { label: string; title: string; disabled: boolean; onStep: (n: number) => void; onDrag: (px: number) => void; onBatch: (on: boolean) => void }) {
   const [drag, setDrag] = useState<number | null>(null);
   const arrow = (dir: number, glyph: ReactNode) => (
-    <button type="button" className="pz-tool" disabled={disabled} onClick={(e) => onStep(dir * (e.shiftKey ? 4 : e.ctrlKey ? 0.25 : 1))} title={`${title} (Shift bigger, Ctrl finer)`} style={{ height: 24, minWidth: 22, padding: 0 }}>{glyph}</button>
+    <button type="button" className="pz-tool" disabled={disabled} onClick={(e) => onStep(dir * (e.shiftKey ? 4 : e.ctrlKey ? 0.25 : 1))} title={`${title} (Shift for bigger steps, Ctrl for finer)`} style={{ height: 24, minWidth: 22, padding: 0 }}>{glyph}</button>
   );
   return (
     <div className="pz-field" style={{ opacity: disabled ? 0.45 : 1, borderColor: drag != null ? 'var(--accent)' : undefined }}>
@@ -353,7 +353,7 @@ function NewAnimationModal({ clip, frame, idleName, unsaved, onClose, onCreate }
   const label: CSSProperties = { fontSize: 11, color: 'var(--muted)', margin: '12px 0 6px' };
   return (
     <ModalShell title="New animation" onClose={onClose}>
-      <div style={{ ...label, marginTop: 0 }} title="Starts from a held pose; only your keys move the body. Save and export it like any edited animation.">Start from</div>
+      <div style={{ ...label, marginTop: 0 }} title="Starts from a held pose, so only your keys move the body. Save and export it like any edited animation.">Start from</div>
       <Segmented value={from} onChange={setFrom} options={[
         { id: 'idle', label: idleName ? `Idle (${idleName})` : 'Idle', disabled: !idleName, title: idleName ? undefined : 'No idle animation found' },
         { id: 'frame', label: `${clip ?? 'This clip'}, frame ${frame}` },
@@ -375,7 +375,7 @@ function NewAnimationModal({ clip, frame, idleName, unsaved, onClose, onCreate }
       {unsaved && <div style={{ fontSize: 11, color: 'var(--warn)', marginTop: 12 }} title="Starting over clears them, so save first to keep them">Unsaved edits in {clip} will be cleared</div>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
         <button className="secondary" onClick={onClose} style={secondaryBtn}>Cancel</button>
-        <Tool primary disabled={!ok} onClick={() => onCreate(from, frames, name.trim())} title="Create">Create</Tool>
+        <Tool primary disabled={!ok} onClick={() => onCreate(from, frames, name.trim())} title="Create the animation">Create</Tool>
       </div>
     </ModalShell>
   );
@@ -420,7 +420,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
           {legend('#cc66ff', 'Hips: move the whole body')}
           {legend('#ffb034', 'Prop handles: held items')}
         </ul>
-        <div style={helpHead}>Handling</div>
+        <div style={helpHead}>Selecting and moving</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           <li>Shift-click to select several, then drag one to move them all.</li>
           <li>Shift-drag on empty space to box select. Click empty space to deselect.</li>
@@ -430,12 +430,12 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         <div style={helpHead}>Two-handed grips</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           <li>Select a hand and press <b>Grip</b> to hold the item in the other hand. <b>Release</b> lets go.</li>
-          <li>A holding hand turns teal. Drag it to slide the grip, scroll or R to turn it.</li>
+          <li>A holding hand turns teal. Drag it to slide the grip, scroll or press R to turn it.</li>
         </ul>
         <div style={helpHead}>Reusing edits</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          <li><b>Copy</b> the handles you changed, then <b>Paste onto animations</b> and tick the targets. Shift-click ticks a range.</li>
-          <li><b>Pose offset</b> holds the pose for the whole clip. <b>Full timeline</b> stretches the keys to fit.</li>
+          <li><b>Copy</b> the handles you changed, tick the animations you want, then press <b>Paste onto</b>. Shift-click ticks a range.</li>
+          <li><b>Pose</b> holds the copied pose for the whole clip. <b>Timeline</b> copies the keys, stretched to fit each clip.</li>
           <li>Edits stack on top of each clip's own motion. <b>Undo</b> reverts the last paste.</li>
         </ul>
         <div style={helpHead}>Project</div>

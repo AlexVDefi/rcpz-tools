@@ -47,10 +47,10 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
   const savePose = (name: string, asNew = false) => {
     const n = name.trim(); if (!n) { toast('Name the animation first'); return; }
     const d = engineRef.current?.exportClipEdit(asNew);
-    if (!d) { toast('nothing to save (no edits yet)'); return; }
+    if (!d) { toast('Nothing to save yet. Make an edit first.'); return; }
     setPosePresets((p) => ({ ...p, [n]: { ...d, thumb: capture(), saved: Date.now() } }));
     remember({ savedName: n, dirty: false }); setSavedName(n); setDirty(false);
-    toast(asNew ? `Saved as new animation "${n}". Your edits now go to it` : `Saved animation "${n}" in the project`);
+    toast(asNew ? `Saved as "${n}". You're now editing the new animation` : `Saved animation "${n}" in the project`);
     if (asNew) onSavedAs?.(n);
   };
   // Save as: copy the current animation (edited or not) under a new name and carry on editing the copy; the original stays as last saved.
@@ -73,7 +73,7 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
   const renamePose = (from: string, to: string): boolean => {
     const n = to.trim();
     if (!n || n === from) return false;
-    if (posePresets[n]) { toast(`"${n}" is taken`); return false; }
+    if (posePresets[n]) { toast(`"${n}" is already taken. Pick another name.`); return false; }
     if (!posePresets[from]) return false;
     setPosePresets((p) => { const out: Record<string, PoseData> = {}; for (const [k, v] of Object.entries(p)) out[k === from ? n : k] = v; return out; });
     for (const [k, v] of sessionsRef.current) if (v.savedName === from) sessionsRef.current.set(k, { ...v, savedName: n });
@@ -97,7 +97,7 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
   };
   // Ctrl+S / the floppy button. First save of an edited pose prompts for a name; after that it overwrites silently.
   const requestSave = () => {
-    const eng = engineRef.current; if (!eng?.hasCurrentEdits()) { toast('nothing to save (no edits yet)'); return; }
+    const eng = engineRef.current; if (!eng?.hasCurrentEdits()) { toast('Nothing to save yet. Make an edit first.'); return; }
     if (savedName && posePresets[savedName]) savePose(savedName);
     else { setSaveName(savedName || poseName.trim() || saveAsName.trim() || editState.clip || ''); setSaveAsMode(false); setSaveOpen(true); }
   };
@@ -106,7 +106,7 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
   const downloadEditedX = () => {
     const eng = engineRef.current; if (!eng) return;
     const baked = eng.bakeEdits(saveAsName.trim() || undefined);
-    if (!baked) { toast('nothing to save'); return; }
+    if (!baked) { toast('Nothing to save yet. Make an edit first.'); return; }
     const a = document.createElement('a');
     const url = URL.createObjectURL(new Blob([baked.text], { type: 'application/octet-stream' }));
     a.href = url; a.download = baked.name + '.x'; document.body.appendChild(a); a.click(); a.remove();
@@ -115,12 +115,12 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
   };
   const saveToFolder = async () => {
     const eng = engineRef.current; const b = nativeBridge();
-    if (!eng || !b?.writeFile) { toast('folder save is desktop-only'); return; }
+    if (!eng || !b?.writeFile) { toast('Saving to a folder only works in the desktop app'); return; }
     const baked = eng.bakeEdits(saveAsName.trim() || undefined);
-    if (!baked) { toast('nothing to save'); return; }
+    if (!baked) { toast('Nothing to save yet. Make an edit first.'); return; }
     const dir = await b.pickDirectory('anim-save'); if (!dir) return;
-    try { const path = await b.writeFile(dir.replace(/[\\/]$/, '') + '/' + baked.name + '.x', new TextEncoder().encode(baked.text)); toast(`saved to ${path}`); }
-    catch (e) { toast('save failed: ' + (e instanceof Error ? e.message : String(e))); }
+    try { const path = await b.writeFile(dir.replace(/[\\/]$/, '') + '/' + baked.name + '.x', new TextEncoder().encode(baked.text)); toast(`Saved to ${path}`); }
+    catch (e) { toast("Couldn't save the file: " + (e instanceof Error ? e.message : String(e))); }
   };
 
   return { posePresets, poseName, setPoseName, collapsed, setCollapsed, dirty, markDirty, resetSession, savedName, saveOpen, setSaveOpen, saveName, setSaveName, saveAsMode, setSaveAsMode, commitSave, requestSaveAs, savePose, loadPose, deletePose, renamePose, mergeLibrary, quickSave, requestSave, downloadEditedX, saveToFolder };

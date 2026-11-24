@@ -47,10 +47,10 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
         const p = eng.exportProject();
         if (!p.clips.length && !p.setDeltas.length && !p.worklist?.items.length) return;
         const json = JSON.stringify({ ...p, savedAt: Date.now() });
-        if (json.length > CAP) { if (!quotaHit) { setQuotaHit(true); toast('project too large to autosave - save it to a file'); } return; }
+        if (json.length > CAP) { if (!quotaHit) { setQuotaHit(true); toast('The project is too large to autosave. Save it to a file instead.'); } return; }
         localStorage.setItem(KEY, json);
         setSavedAt(Date.now()); setQuotaHit(false);
-      } catch { if (!quotaHit) { setQuotaHit(true); toast('could not autosave the project (storage full?)'); } } // best-effort: private mode / quota
+      } catch { if (!quotaHit) { setQuotaHit(true); toast("Couldn't autosave the project. Browser storage may be full."); } } // best-effort: private mode / quota
     }, 1500);
     return () => clearTimeout(id);
   }, [boneTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,18 +61,18 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       const r = eng.importProject(d);
       setRestorable(null); bump();
-      toast(`restored ${r.clips} edited animation${r.clips === 1 ? '' : 's'}${r.worklist ? ` and a ${r.worklist}-clip worklist` : ''}`);
-    } catch (e) { toast('could not restore: ' + (e instanceof Error ? e.message : String(e))); setRestorable(null); }
+      toast(`Restored ${r.clips} edited animation${r.clips === 1 ? '' : 's'}${r.worklist ? ` and a ${r.worklist}-clip worklist` : ''}`);
+    } catch (e) { toast("Couldn't restore the project: " + (e instanceof Error ? e.message : String(e))); setRestorable(null); }
   }, [engineRef, bump, toast]);
 
   const dismissRestore = useCallback(() => setRestorable(null), []);
 
-  const forget = useCallback((quiet = false) => { localStorage.removeItem(KEY); setRestorable(null); setSavedAt(null); if (!quiet) toast('autosaved project forgotten'); }, [toast]);
+  const forget = useCallback((quiet = false) => { localStorage.removeItem(KEY); setRestorable(null); setSavedAt(null); if (!quiet) toast('Cleared the autosaved project'); }, [toast]);
 
   const projectJson = useCallback(() => {
     const eng = engineRef.current; if (!eng) return null;
     const p = eng.exportProject();
-    if (!p.clips.length && !p.setDeltas.length && !p.worklist?.items.length) { toast('no edits or worklist to save yet'); return null; }
+    if (!p.clips.length && !p.setDeltas.length && !p.worklist?.items.length) { toast('Nothing to save yet. Edit an animation or load a worklist first.'); return null; }
     return JSON.stringify({ ...p, savedAt: Date.now() }, null, 2);
   }, [engineRef, toast]);
 
@@ -86,11 +86,11 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
   }, [projectJson, toast]);
 
   const saveToFolder = useCallback(async () => {
-    const b = nativeBridge(); if (!b?.writeFile) { toast('folder save is desktop-only'); return; }
+    const b = nativeBridge(); if (!b?.writeFile) { toast('Saving to a folder only works in the desktop app'); return; }
     const json = projectJson(); if (!json) return;
     const dir = await b.pickDirectory('anim-project'); if (!dir) return;
-    try { const path = await b.writeFile(dir.replace(/[\\/]$/, '') + '/pz-anim-project.json', new TextEncoder().encode(json)); toast(`saved to ${path}`); }
-    catch (e) { toast('save failed: ' + (e instanceof Error ? e.message : String(e))); }
+    try { const path = await b.writeFile(dir.replace(/[\\/]$/, '') + '/pz-anim-project.json', new TextEncoder().encode(json)); toast(`Saved to ${path}`); }
+    catch (e) { toast("Couldn't save the project: " + (e instanceof Error ? e.message : String(e))); }
   }, [projectJson, toast]);
 
   const loadFile = useCallback(async (file: File) => {
@@ -98,8 +98,8 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
     try {
       const r = eng.importProject(JSON.parse(await file.text()));
       setRestorable(null); bump();
-      toast(`loaded ${r.clips} edited animation${r.clips === 1 ? '' : 's'}${r.worklist ? ` and a ${r.worklist}-clip worklist` : ''} from ${file.name}`);
-    } catch (e) { toast('could not load: ' + (e instanceof Error ? e.message : String(e))); }
+      toast(`Loaded ${r.clips} edited animation${r.clips === 1 ? '' : 's'}${r.worklist ? ` and a ${r.worklist}-clip worklist` : ''} from ${file.name}`);
+    } catch (e) { toast("Couldn't load the project: " + (e instanceof Error ? e.message : String(e))); }
   }, [engineRef, bump, toast]);
 
   /** Open the OS file picker for a .json project (Electron renders Chromium, so this works in both). */

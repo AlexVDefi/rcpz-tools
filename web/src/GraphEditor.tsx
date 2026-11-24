@@ -13,7 +13,7 @@ const IcoFrameSel = () => <Svg><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" 
 
 // Blender's default theme colours for the graph editor.
 const CHAN_COLOR: Record<Chan, string> = { rx: '#e05252', ry: '#58c458', rz: '#5782e6', px: '#ff9a9a', py: '#9ae89a', pz: '#9ab8ff', dist: '#e0e0e0', yaw: '#ffb034', pitch: '#d68cff', roll: '#5fd6d6', lens: '#f2d45c' };
-const CHAN_SHORT: Record<Chan, string> = { rx: 'X Rotation', ry: 'Y Rotation', rz: 'Z Rotation', px: 'X Location', py: 'Y Location', pz: 'Z Location', dist: 'Distance', yaw: 'Around', pitch: 'Height', roll: 'Tilt', lens: 'Focal Length' };
+const CHAN_SHORT: Record<Chan, string> = { rx: 'X rotation', ry: 'Y rotation', rz: 'Z rotation', px: 'X location', py: 'Y location', pz: 'Z location', dist: 'Distance', yaw: 'Around', pitch: 'Height', roll: 'Tilt', lens: 'Focal length' };
 const HANDLE_COLOR: Record<HandleType, [string, string]> = {
   auto_clamped: ['#994030', '#f0af90'], auto: ['#909000', '#f0ff40'], vector: ['#409030', '#40c030'], aligned: ['#803060', '#f090a0'], free: ['#6a6a6a', '#e8e8e8'],
 };
@@ -407,8 +407,8 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
           <SheetTool m={isMobile} on={allHandles} title="Show handles on every key" onClick={() => { setAllHandles((v) => !v); dirtyRef.current = true; }}><IcoHandles /></SheetTool>
         </ToolGroup>
         <ToolGroup>
-          <SheetTool m={isMobile} title="Frame all (Home)" onClick={() => viewAll()}><IcoFrameAll /></SheetTool>
-          <SheetTool m={isMobile} title="Frame selected keys (F or numpad .)" disabled={!sel.size} onClick={() => viewAll(true)}><IcoFrameSel /></SheetTool>
+          <SheetTool m={isMobile} title="Fit all keys in view (Home)" onClick={() => viewAll()}><IcoFrameAll /></SheetTool>
+          <SheetTool m={isMobile} title="Fit selected keys in view (F or numpad .)" disabled={!sel.size} onClick={() => viewAll(true)}><IcoFrameSel /></SheetTool>
         </ToolGroup>
         <span style={{ flex: 1 }} />
         <select style={selStyle} disabled={!sel.size} value={cstate?.interp && cstate.interp !== 'mixed' ? cstate.interp : ''} title="Interpolation (T)" onChange={(e) => e.target.value && applyMenu('interp', e.target.value)}>
@@ -455,7 +455,7 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
             onPointerCancel={() => { panRef.current = null; scrubRef.current = false; setBox(null); if (dragRef.current) endDrag(false); }}
             onContextMenu={(e) => { e.preventDefault(); if (dragRef.current) endDrag(false); }}
             onMouseDown={(e) => e.preventDefault()}
-            title="Wheel zooms, middle-drag pans, G grabs" />
+            title="Scroll to zoom, middle-drag to pan, G to grab" />
           {box && <div style={{ position: 'absolute', left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0), border: '1px solid var(--accent)', background: 'var(--accent-soft)', pointerEvents: 'none' }} />}
           {menu && (
             <div style={{ position: 'absolute', left: Math.min(menu.x, Math.max(0, size.w - 190)), top: Math.min(menu.y, Math.max(0, size.h - 240)), width: 180, maxHeight: Math.max(120, size.h - 8), overflowY: 'auto', zIndex: 5, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, boxShadow: '0 10px 30px var(--scrim)', padding: '4px 0', fontSize: 12 }}
