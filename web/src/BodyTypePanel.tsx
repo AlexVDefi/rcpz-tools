@@ -43,7 +43,7 @@ export default function BodyTypePanel({ shape, gender, charScale, onChange }: {
 
   return (
     <div style={{ border: '1px solid var(--line)', borderRadius: 8, margin: '0 0 12px' }}>
-      <button className="secondary" onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Same as the ProjectLifeZoid editor. PLZ look codes and saves bring their body along."
+      <button className="secondary" onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Same as the ProjectLifeZoid editor. Look codes and saves from its servers bring their body along."
         style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'transparent', border: 'none', color: 'var(--text)' }}>
         <span style={{ fontSize: 13, fontWeight: 600 }}>Body type</span>
         <span style={{ fontSize: 11, color: shape ? 'var(--accent-text)' : 'var(--muted)' }}>{summary}</span>
@@ -57,7 +57,7 @@ export default function BodyTypePanel({ shape, gender, charScale, onChange }: {
               {!preset && <option value="">Custom</option>}
               {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
-            <Tool onClick={() => void copyCode()} disabled={!shape} title="Copy as PLZ body code"><IcoCopy /></Tool>
+            <Tool onClick={() => void copyCode()} disabled={!shape} title="Copy as a ProjectLifeZoid body code"><IcoCopy /></Tool>
             <Tool active={pasteOpen} onClick={() => { setPasteOpen((o) => !o); setNote(''); }} title="Paste a body or look code"><IcoPaste /></Tool>
             <Tool onClick={() => { onChange(null); setNote(''); }} disabled={!shape} title="Reset to default body"><IcoReset /></Tool>
           </div>

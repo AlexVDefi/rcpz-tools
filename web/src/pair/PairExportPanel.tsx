@@ -85,7 +85,7 @@ export function PairExportPanel({ engine, toast, missing }: Props) {
           <Switch on={names.looped} onChange={(v) => setName('looped', v)} label="Looping" title="Looping grapple" />
         </div>
         {!g.exact && <div style={{ fontSize: 11, color: 'var(--warn)' }}>Side-on turns lose the forward offset in game</div>}
-        {Math.abs(g.side) > 0.001 && <div style={{ fontSize: 11, color: 'var(--muted)' }}>Side needs the PLZ grapple patch</div>}
+        {Math.abs(g.side) > 0.001 && <div style={{ fontSize: 11, color: 'var(--muted)' }}>Side needs ProjectLifeZoid's grapple patch</div>}
         {p.stretch != null && Math.abs(p.stretch - 1) > 0.02 && <div style={{ fontSize: 11, color: 'var(--warn)' }}>The held clip plays at {Math.round(100 / p.stretch)}% speed in game</div>}
         <div>
           <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 4, display: 'flex', alignItems: 'center' }}>

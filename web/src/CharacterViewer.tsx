@@ -1602,7 +1602,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       setPresets((pr) => ({ ...pr, [nm]: preset }));
       emitCharName(nm);
     } else emitCharName(null);
-    notify(`imported${nm ? ' & saved ' + nm : ''}: ${worn}/${p.clothing?.length || 0} clothing` + gearNote + (eng.bodyShapeCode() ? ', PLZ body type' : '') + (p.warnings.length ? '. ' + p.warnings.join('; ') : ''));
+    notify(`imported${nm ? ' & saved ' + nm : ''}: ${worn}/${p.clothing?.length || 0} clothing` + gearNote + (eng.bodyShapeCode() ? ', ProjectLifeZoid body type' : '') + (p.warnings.length ? '. ' + p.warnings.join('; ') : ''));
   };
   applyLookRef.current = applyLook;
 

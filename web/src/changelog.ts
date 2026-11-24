@@ -57,8 +57,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       'A Body type section on the Character tab: the ProjectLifeZoid body editor with the same 24 sliders, the same natural limits and the same ten presets, from Slim and Athletic to Large, with a height readout in feet and centimeters. Double-click or right-click a slider to reset it.',
       'Bodies change only how the survivor is drawn. Animations, poses and exported clips are untouched, clothing and hair follow the body, hats stay on the head, and the feet stay planted.',
-      'Bring a PLZ character over with its body: the look code from the Survivor Studio Export mod carries the body type on ProjectLifeZoid servers, and importing a character from a server save picks up its body too.',
-      'Copy code and Paste code move a body between survivors, and accept a body code straight from PLZ.',
+      'Bring a ProjectLifeZoid character over with its body: the look code from the Survivor Studio Export mod carries the body type on ProjectLifeZoid servers, and importing a character from a server save picks up its body too.',
+      'Copy code and Paste code move a body between survivors, and accept a body code straight from ProjectLifeZoid.',
       'Every survivor in a scene has its own body type, and saved characters and projects keep it.',
     ],
   },

@@ -72,12 +72,12 @@ export function PairSection({ eng, a, actors, bump, onExport }: Props) {
       <NumRow label="Right" title="To the holder's right" value={p.right} step={0.05} unit="tiles" onChange={(v) => { eng.setPairOffset({ right: v }); bump(); }} />
       <NumRow label="Forward" title="Ahead of the holder" value={p.fwd} step={0.05} unit="tiles" onChange={(v) => { eng.setPairOffset({ fwd: v }); bump(); }} />
       <NumRow label="Turn" title="180 = face to face" value={p.yaw} step={5} unit="deg" onChange={(v) => { eng.setPairOffset({ yaw: v }); bump(); }} />
-      <div style={head} title="GrappleOffsets">In game</div>
-      <NumRow label="Forward" title="m_GrappleOffsetForward" value={g.forward} step={0.05} unit="tiles" onChange={(v) => { eng.setPairGame({ forward: v }); bump(); }} />
-      <NumRow label="Side" title="PLZ side offset" value={g.side} step={0.05} unit="tiles" onChange={(v) => { eng.setPairGame({ side: v }); bump(); }} />
-      <NumRow label="Yaw" title="m_GrappleOffsetYaw" value={g.yaw} step={5} unit="deg" onChange={(v) => { eng.setPairGame({ yaw: v }); bump(); }} />
+      <div style={head} title="Where the game puts the held survivor">In game</div>
+      <NumRow label="Forward" title="Ahead of the holder, in game" value={g.forward} step={0.05} unit="tiles" onChange={(v) => { eng.setPairGame({ forward: v }); bump(); }} />
+      <NumRow label="Side" title="To the holder's side, in game. Needs ProjectLifeZoid's grapple patch" value={g.side} step={0.05} unit="tiles" onChange={(v) => { eng.setPairGame({ side: v }); bump(); }} />
+      <NumRow label="Turn" title="180 = face to face, in game" value={g.yaw} step={5} unit="deg" onChange={(v) => { eng.setPairGame({ yaw: v }); bump(); }} />
       {!g.exact && <div style={warn}>Side-on turns lose the forward offset in game</div>}
-      {g.exact && Math.abs(g.side) > 0.001 && <div style={note}>Side needs the PLZ grapple patch</div>}
+      {g.exact && Math.abs(g.side) > 0.001 && <div style={note}>Side needs ProjectLifeZoid's grapple patch</div>}
       {p.stretch != null && Math.abs(p.stretch - 1) > 0.02 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
           <span style={{ ...warn, marginTop: 0, flex: 1 }}>{p.heldName}'s clip plays at {Math.round(100 / p.stretch)}% speed in game</span>
