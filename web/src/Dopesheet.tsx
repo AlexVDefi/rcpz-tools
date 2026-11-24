@@ -620,7 +620,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                   style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.freeze.label}</button>
                 <button type="button" className="ds-frzx pz-mini" title="Unfreeze" aria-label={`Unfreeze ${t.freeze.label}`} onClick={(e) => { e.stopPropagation(); unfreezeGroup(t.freeze!.bones); if (freezeSel === t.bone) setFreezeSel(null); }}><IcoX size={10} /></button>
               </div>
-            ) :<div key={t.bone} title={t.grip ? `${t.grip.label} (filled = hold, hollow = let go)` : t.bone} style={{ height: LANE, fontSize: 11, color: t.grip ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{t.grip ? t.grip.label : t.bone.replace(/^Bip01_?/, '')}</div>)}
+            ) :<div key={t.bone} title={t.grip ? `${t.grip.label} (filled = hold, hollow = release)` : t.bone} style={{ height: LANE, fontSize: 11, color: t.grip ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{t.grip ? t.grip.label : t.bone.replace(/^Bip01_?/, '')}</div>)}
           </div>
         </div>
         )}

@@ -229,19 +229,19 @@ const Warn = ({ children }: { children: ReactNode }) => <div style={{ fontSize: 
 function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string; bump: () => void }) {
   const st = eng.followState(prop);
   if (!st) return null;
-  const status = st.w >= 0.999 ? (st.stay ? 'Riding the hand' : 'Following the hand') : st.w <= 0.001 ? (st.freeze ? 'Let go, frozen' : 'Let go, moves with the clip') : `Easing ${Math.round(st.w * 100)}%`;
+  const status = st.w >= 0.999 ? (st.stay ? 'Riding the hand' : 'Following the hand') : st.w <= 0.001 ? (st.freeze ? 'Released, frozen' : 'Released, moves with the clip') : `Easing ${Math.round(st.w * 100)}%`;
   return (
     <Section id="pose-follow" label="Item follows hand">
       <Status color="var(--teal)" on={st.held} text={status} meta={st.label} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <ToolGroup>
-          <Tool disabled={!st.held} onClick={() => { if (eng.followLetGo(prop)) bump(); }} title="Let go at this frame"><IcoHandOpen size={14} />Let go</Tool>
+          <Tool disabled={!st.held} onClick={() => { if (eng.followLetGo(prop)) bump(); }} title="Release at this frame"><IcoHandOpen size={14} />Release</Tool>
           <Tool disabled={st.held} onClick={() => { if (eng.followPickUp(prop)) bump(); }} title="Pick up at this frame"><IcoHandGrab size={14} />Pick up</Tool>
         </ToolGroup>
         <span style={{ flex: 1 }} />
         <IconSegmented value={st.freeze ? 'freeze' : 'clip'} onChange={(v) => { eng.setFollowFreeze(prop, v === 'freeze'); bump(); }} options={[
-          { id: 'clip', icon: <IcoPlay size={13} />, title: `After ${st.held ? 'next' : 'this'} let go: moves with clip` },
-          { id: 'freeze', icon: <IcoSnow size={13} />, title: `After ${st.held ? 'next' : 'this'} let go: stays put` },
+          { id: 'clip', icon: <IcoPlay size={13} />, title: `After ${st.held ? 'next' : 'this'} release: moves with clip` },
+          { id: 'freeze', icon: <IcoSnow size={13} />, title: `After ${st.held ? 'next' : 'this'} release: stays put` },
         ]} />
       </div>
       <Blend value={eng.followBlendFrames()} onChange={(v) => { eng.setFollowBlendFrames(v); bump(); }} onRemove={st.has ? () => { eng.removeFollowLane(prop); bump(); } : undefined} removeTitle="Follow for whole clip" />
@@ -253,7 +253,7 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
   const st = eng.contactState(name);
   const [pick, setPick] = useState('');
   if (!st) return null;
-  const status = !st.has ? 'Not holding' : st.w >= 0.999 ? `Holding ${st.targetLabel}` : st.w <= 0.001 ? 'Let go here' : `Easing ${Math.round(st.w * 100)}%`;
+  const status = !st.has ? 'Not holding' : st.w >= 0.999 ? `Holding ${st.targetLabel}` : st.w <= 0.001 ? 'Released here' : `Easing ${Math.round(st.w * 100)}%`;
   const want = st.has ? st.target ?? '' : pick || st.options[0]?.bone || '';
   const options = st.target && !st.options.some((o) => o.bone === st.target) ? [{ bone: st.target, label: st.targetLabel ?? st.target, cm: -1 }, ...st.options] : st.options;
   return (
@@ -267,7 +267,7 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <ToolGroup>
           <Tool disabled={st.holding || !want} onClick={() => { if (eng.contactOn(name, want || undefined)) bump(); }} title="Hold from this frame"><IcoHandGrab size={14} />Hold</Tool>
-          <Tool disabled={!st.holding} onClick={() => { if (eng.contactOff(name)) bump(); }} title="Let go at this frame"><IcoHandOpen size={14} />Let go</Tool>
+          <Tool disabled={!st.holding} onClick={() => { if (eng.contactOff(name)) bump(); }} title="Release at this frame"><IcoHandOpen size={14} />Release</Tool>
         </ToolGroup>
         <span style={{ flex: 1 }} />
         <Tool active={eng.gripHereOnly()} onClick={() => { eng.setGripHereOnly(!eng.gripHereOnly()); bump(); }} title="Edit this frame only"><IcoFrame size={14} /></Tool>
@@ -280,7 +280,7 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
 function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; bump: () => void }) {
   const st = eng.gripState(hand);
   if (!st) return null;
-  const status = !st.has ? 'Not gripping' : st.w >= 0.999 ? 'Holding on' : st.w <= 0.001 ? 'Let go here' : `Easing ${Math.round(st.w * 100)}%`;
+  const status = !st.has ? 'Not gripping' : st.w >= 0.999 ? 'Gripping' : st.w <= 0.001 ? 'Released here' : `Easing ${Math.round(st.w * 100)}%`;
   const follow = (k: keyof typeof st.follow, label: string, title: string) => (
     <Tool key={k} active={st.has && st.follow[k]} disabled={!st.has} onClick={() => { eng.setGripFollow(hand, { [k]: !st.follow[k] }); bump(); }} title={title}>{label}</Tool>
   );
@@ -298,7 +298,7 @@ function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; 
           <ToolGroup>
             <Tool disabled={st.holding} onClick={() => { if (eng.gripOn(hand)) bump(); }} title={st.has ? 'Grip the last spot again' : 'Grip for the whole clip'}><IcoHandGrab size={14} />Grip</Tool>
             <Tool disabled={st.holding || !st.has} onClick={() => { if (eng.gripOn(hand, true)) bump(); }} title="Grip where the hand is"><IcoHere size={14} /></Tool>
-            <Tool disabled={!st.holding} onClick={() => { if (eng.gripOff(hand)) bump(); }} title="Let go at this frame"><IcoHandOpen size={14} />Let go</Tool>
+            <Tool disabled={!st.holding} onClick={() => { if (eng.gripOff(hand)) bump(); }} title="Release at this frame"><IcoHandOpen size={14} />Release</Tool>
           </ToolGroup>
           <span style={{ flex: 1 }} />
           <Tool disabled={!st.holding || !st.item} onClick={() => { if (eng.snapGrip(hand)) bump(); }} title="Snap palm to item"><IcoMagnet size={14} /></Tool>
@@ -429,7 +429,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         </ul>
         <div style={helpHead}>Two-handed grips</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          <li>Select a hand and press <b>Grip</b> to hold the other hand's item.</li>
+          <li>Select a hand and press <b>Grip</b> to hold the other hand's item, <b>Release</b> to stop.</li>
           <li>A gripping hand turns teal. Drag to slide, scroll or R to turn.</li>
         </ul>
         <div style={helpHead}>Reusing edits</div>
