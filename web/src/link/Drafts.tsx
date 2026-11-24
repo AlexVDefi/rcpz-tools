@@ -26,7 +26,7 @@ function DraftList({ drafts, onResume, onDropped }: { drafts: Draft[]; onResume:
             {d.title} <span style={{ color: 'var(--muted)', fontSize: 11 }}>{d.pack}</span>
           </span>
           <button className="secondary" style={small} onClick={() => onResume(d.job)}>Resume</button>
-          <button className="secondary" style={small} onClick={() => { void dropDraft(d.id).then(onDropped); }} title="Throw away the unsent work">Discard</button>
+          <button className="secondary" style={small} onClick={() => { void dropDraft(d.id).then(onDropped); }}>Discard</button>
         </li>
       ))}
     </ul>
@@ -43,14 +43,14 @@ export function GunworksWaiting({ onResume, onDismiss }: { onResume: (job: LinkJ
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <IcoGun />
         <span style={{ flex: 1 }}>
-          {slow ? 'Nothing came from Gunworks Studio. Open the job again from the gun there.' : 'Waiting for Gunworks Studio'}
+          {slow ? 'Nothing arrived. Reopen the job in Gunworks Studio.' : 'Waiting for Gunworks Studio'}
         </span>
         {!slow && <span className="spinner" aria-hidden="true" />}
         <button className="secondary" style={small} onClick={onDismiss}>Dismiss</button>
       </div>
       {drafts.length > 0 && (
         <>
-          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Unsent work from earlier sessions</span>
+          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Unsent work from earlier</span>
           <DraftList drafts={drafts} onResume={onResume} onDropped={reload} />
         </>
       )}

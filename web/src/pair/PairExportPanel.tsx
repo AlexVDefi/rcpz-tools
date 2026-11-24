@@ -57,7 +57,7 @@ export function PairExportPanel({ engine, toast, missing }: Props) {
       const root = dir.replace(/[\\/]$/, '');
       for (const f of out) await b.writeFile(`${root}/${f.name}`, f.bytes);
       toast(`Wrote ${out.length} files to ${root}`);
-    } catch (e) { toast("Couldn't save the pair files: " + (e instanceof Error ? e.message : String(e))); }
+    } catch (e) { toast("Couldn't save pair files: " + (e instanceof Error ? e.message : String(e))); }
     finally { setBusy(false); }
   };
 
@@ -71,7 +71,7 @@ export function PairExportPanel({ engine, toast, missing }: Props) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.holderName} holds {p.heldName}</div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Fills in every name below">
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Fills the names below">
           <span style={label}>Name</span>
           <input value={base} onChange={(e) => { setBase(e.target.value); setNames((n) => ({ ...defaultPairNames(e.target.value), looped: n.looped })); }} style={{ ...input, flex: 1 }} />
         </label>
@@ -82,22 +82,22 @@ export function PairExportPanel({ engine, toast, missing }: Props) {
         {row('Grapple type', 'grappleType', 'sharedGrappleType')}
         {row('Label', 'label', 'Grapple editor label')}
         <div style={{ paddingLeft: 118 }}>
-          <Switch on={names.looped} onChange={(v) => setName('looped', v)} label="Looping" title="Looping grapple" />
+          <Switch on={names.looped} onChange={(v) => setName('looped', v)} label="Looping" />
         </div>
         {!g.exact && <div style={{ fontSize: 11, color: 'var(--warn)' }}>Side-on turns lose the forward offset in game</div>}
         {Math.abs(g.side) > 0.001 && <div style={{ fontSize: 11, color: 'var(--muted)' }}>Side needs ProjectLifeZoid's grapple patch</div>}
-        {p.stretch != null && Math.abs(p.stretch - 1) > 0.02 && <div style={{ fontSize: 11, color: 'var(--warn)' }}>The held clip plays at {Math.round(100 / p.stretch)}% speed in game</div>}
+        {p.stretch != null && Math.abs(p.stretch - 1) > 0.02 && <div style={{ fontSize: 11, color: 'var(--warn)' }}>Held clip plays at {Math.round(100 / p.stretch)}% speed in game</div>}
         <div>
           <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 4, display: 'flex', alignItems: 'center' }}>
             <span style={{ flex: 1 }}>GrappleOffsets.lua record</span>
-            <Tool onClick={() => { void navigator.clipboard?.writeText(lua).then(() => toast('Copied the GrappleOffsets record')); }} title="Copy record"><IcoCopy /></Tool>
+            <Tool onClick={() => { void navigator.clipboard?.writeText(lua).then(() => toast('Copied GrappleOffsets record')); }} title="Copy record"><IcoCopy /></Tool>
           </div>
           <pre style={pre}>{lua}</pre>
         </div>
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
-          {!!nativeBridge()?.writeFile && <button className="secondary" disabled={busy} onClick={() => void saveFolder()} title="Both clips, both AnimNode files and this record" style={btn}><IcoFolderDown size={14} />Save to folder</button>}
-          <button disabled={busy} onClick={downloadZip} title="Both clips, both AnimNode files and this record" style={btn}><IcoDownload size={14} />Download zip</button>
+          {!!nativeBridge()?.writeFile && <button className="secondary" disabled={busy} onClick={() => void saveFolder()} title="Clips, AnimNode files and record" style={btn}><IcoFolderDown size={14} />Save to folder</button>}
+          <button disabled={busy} onClick={downloadZip} title="Clips, AnimNode files and record" style={btn}><IcoDownload size={14} />Download zip</button>
         </div>
     </div>
   );

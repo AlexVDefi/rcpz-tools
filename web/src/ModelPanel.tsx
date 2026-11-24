@@ -75,10 +75,10 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
 
   const footer = a && (
     <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-      <Tool onClick={() => onAdd('duplicate')} disabled={actors.length >= MAX_ACTORS} title="Duplicate with outfit and pose (Ctrl+D)"><IcoCopy /></Tool>
+      <Tool onClick={() => onAdd('duplicate')} disabled={actors.length >= MAX_ACTORS} title="Duplicate (Ctrl+D)"><IcoCopy /></Tool>
       <Tool active={a.hidden} onClick={() => { eng?.setActorHidden(a.id, !a.hidden); bump(); }} title={a.hidden ? 'Hidden in view and exports' : 'Hide in view and exports'}>{a.hidden ? <IcoEyeOff /> : <IcoEye />}</Tool>
       <Tool active={a.locked} onClick={() => { eng?.setActorLocked(a.id, !a.locked); bump(); }} title={a.locked ? 'Locked in place' : 'Lock in place'}><IcoLock /></Tool>
-      <Tool onClick={() => { eng?.clearSelection(); bump(); }} title="Deselect (it stays active)"><IcoX size={15} /></Tool>
+      <Tool onClick={() => { eng?.clearSelection(); bump(); }} title="Deselect (stays active)"><IcoX size={15} /></Tool>
       <span style={{ flex: 1 }} />
       <Tool danger onClick={() => { const act = eng?.actorById(a.id); if (act) { eng?.removeActor(act); bump(); } }} disabled={!canDelete}
         title={!canDelete ? "Can't delete the last survivor" : 'Delete (Del, Ctrl+Z to undo)'}><IcoTrash /></Tool>
@@ -112,7 +112,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
         )}
         <Section id="model-transform" label="Transform">
           {(<>
-            <div style={{ ...secLabel, marginTop: 0 }} title={a.driven ? 'Edits the position key at the playhead' : undefined}>Position</div>
+            <div style={{ ...secLabel, marginTop: 0 }} title={a.driven ? 'Edits the key at the playhead' : undefined}>Position</div>
             {[0, 1, 2].map((i) => (
               <div key={`p${i}`} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                 <span style={{ ...rowLabel, width: 12 }}>{AXIS[i]}</span>
@@ -126,7 +126,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
               <input type="number" value={facingDeg} disabled={a.autoFace} onChange={(e) => { eng?.setActorFacingDeg(a.id, Number(e.target.value)); bump(); }} style={fieldStyle} />
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', marginTop: 8 }}>
-              <Switch on={a.stick} onChange={(v) => { eng?.setActorStick(a.id, v); bump(); }} label="Stick to floor" title="Stand on the prop, floor or ground below" />
+              <Switch on={a.stick} onChange={(v) => { eng?.setActorStick(a.id, v); bump(); }} label="Stick to floor" title="Stand on the prop or floor below" />
               <Switch on={a.autoFace} onChange={(v) => { eng?.setActorAutoFace(a.id, v); bump(); }} label="Auto-face" title="Face the direction of travel" />
             </div>
           </>)}
@@ -142,7 +142,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
           {(<>
             <div style={{ marginTop: 6 }}>
               <Switch on={!!a.follow} disabled={!others.length} onChange={(v) => { eng?.setActorFollow(a.id, v ? { target: others[0].id, bone: null, offset: [0, 0, -0.8], lag: 0 } : null); bump(); }}
-                label="Follow" title={!others.length ? 'Add another survivor or animal first' : held ? 'The pair places this survivor. Following unpairs it.' : 'Follow another survivor or animal. Its own position keys stack on top.'} />
+                label="Follow" title={!others.length ? 'Add another survivor or animal first' : held ? 'Following unpairs it' : 'Its own position keys stack on top'} />
             </div>
             {fl && (<>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
@@ -159,7 +159,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
                   {(eng?.followBoneOptions(fl.target) ?? []).map((h) => <option key={h.bone} value={h.bone}>{h.label}</option>)}
                 </select>
               </div>
-              <div style={{ ...secLabel, marginTop: 8 }} title="Measured from where the target faces, so it turns with it">Offset</div>
+              <div style={{ ...secLabel, marginTop: 8 }} title="Turns with the target">Offset</div>
               {(['Right', 'Up', 'Forward'] as const).map((lbl, i) => (
                 <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                   <span style={{ ...rowLabel, width: 46 }}>{lbl}</span>
@@ -167,7 +167,7 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
                   <input type="number" step={0.1} value={Number(fl.offset[i].toFixed(2))} onChange={(e) => { const o = [...fl.offset] as [number, number, number]; o[i] = Number(e.target.value); setFollow({ offset: o }); }} style={fieldStyle} />
                 </div>
               ))}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }} title="Frames to trail behind (target needs position keys)">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }} title="Target needs position keys">
                 <span style={{ ...rowLabel, width: 46 }}>Lag</span>
                 <input type="number" min={0} step={1} value={fl.lag} onChange={(e) => setFollow({ lag: Math.max(0, Math.round(Number(e.target.value))) })} style={fieldStyle} />
                 <span style={unit}>frames</span>
@@ -181,14 +181,14 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
           {(<>
             <div style={{ fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title="Pick clips on the Animate tab">{a.clip.name ?? 'No clip'}</div>
             {onOpenTimeline && (
-              <button type="button" className="secondary" onClick={onOpenTimeline} title="Set start, speed, loop and sequences on the timeline"
+              <button type="button" className="secondary" onClick={onOpenTimeline} title="Open the timeline"
                 style={{ marginTop: 8, height: 28, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoTimeline size={14} />Timing</button>
             )}
             {held && <div style={{ fontSize: 11, color: 'var(--warn)', marginTop: 6 }}>Timed by {pair?.holderName}</div>}
           </>)}
         </Section>
       </>)}
-      {!a && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Click a survivor to select it</div>}
+      {!a && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Click a survivor</div>}
     </Panel>
   );
 }
@@ -224,7 +224,7 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
         <div style={{ ...secLabel, marginBottom: 0, flex: 1 }}>Survivors</div>
         <Tool onClick={() => { setAddOpen(!addOpen); setPicking(false); }} disabled={full} active={addOpen && !full}
-          title={full ? `The scene holds up to ${MAX_ACTORS}` : 'Add a survivor or animal'}><IcoPlus /></Tool>
+          title={full ? `Scene full (max ${MAX_ACTORS})` : 'Add survivor or animal'}><IcoPlus /></Tool>
       </div>
       <div role="list" aria-label="Survivors in the scene" style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
         {actors.map((x) => {
@@ -240,7 +240,7 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
                   style={{ flex: 1, minWidth: 0, height: 22, fontSize: 12, padding: '0 4px', borderRadius: 4, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' }} />
               </>) : (
                 <button type="button" className="pz-rowbtn" onClick={select} onDoubleClick={() => setRenaming(x.id)} onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setRenaming(x.id); } }}
-                  aria-pressed={sel} aria-label={`${x.name}${active ? ', active' : ''}`} title={active ? 'Active (the tabs edit this one). F2 or double-click to rename' : 'Make active. F2 or double-click to rename'}
+                  aria-pressed={sel} aria-label={`${x.name}${active ? ', active' : ''}`} title={active ? 'Active. Double-click to rename (F2)' : 'Make active. Double-click to rename (F2)'}
                   style={{ gap: 6, minHeight: m ? 40 : 28, color: 'inherit' }}>
                   <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: active ? 'var(--warn)' : 'transparent', border: active ? 'none' : '1px solid var(--line)' }} />
                   <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: x.hidden ? 0.45 : 1 }}>{x.name}</span>

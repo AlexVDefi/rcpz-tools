@@ -28,9 +28,9 @@ function EndDialog({ unit, canSend, onChoose, onClose }: { unit: string; canSend
   return (
     <Dialog onClose={onClose} labelledBy="gw-end-title" style={{ width: 'min(420px, 94vw)', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <span id="gw-end-title" style={{ fontSize: 15, fontWeight: 600 }}>End the Gunworks session?</span>
-      <span style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.5 }}>Some {unit}s have changes Gunworks Studio doesn't have yet.</span>
+      <span style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.5 }}>Some {unit}s have unsent changes.</span>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-        <button className="secondary" style={btn} onClick={() => onChoose('discard')}>Discard changes</button>
+        <button className="secondary" style={btn} onClick={() => onChoose('discard')}>Discard</button>
         <button className="secondary" style={btn} onClick={() => onChoose('keep')}>Keep for later</button>
         <button autoFocus style={btn} disabled={!canSend} onClick={() => onChoose('send')}>Send back first</button>
       </div>
@@ -72,9 +72,9 @@ function StepMenu({ clips, current, onReset, onMatch }: { clips: BarClip[]; curr
               <select value={pick.rel} onChange={(e) => setFrom(e.target.value)} title="Start from the end of this step" style={{ ...field, flex: 1, minWidth: 0 }}>
                 {others.map((c) => <option key={c.rel} value={c.rel}>{c.label}</option>)}
               </select>
-              <input type="number" min={0} max={60} value={blend} title="Frames to blend back into this step"
+              <input type="number" min={0} max={60} value={blend} title="Blend frames"
                 onChange={(e) => setBlend(Math.max(0, Math.min(60, Math.round(Number(e.target.value) || 0))))} style={{ ...field, width: 46 }} />
-              <button onClick={() => { onMatch(pick.rel, blend); setOpen(false); }} title="Start this step from the end of the chosen one" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Match</button>
+              <button onClick={() => { onMatch(pick.rel, blend); setOpen(false); }} title="Start from the chosen step's end" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Match</button>
             </div>
           )}
         </div>
@@ -87,7 +87,7 @@ function GunMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div style={{ position: 'relative' }}>
-      <button className="iconbtn" onClick={() => setOpen((v) => !v)} title="Gun setup: open-action model, shells and props" aria-label="Gun setup" aria-pressed={open}
+      <button className="iconbtn" onClick={() => setOpen((v) => !v)} title="Gun setup" aria-label="Gun setup" aria-pressed={open}
         style={ib(open)}><IcoGun size={15} /></button>
       {open && <div style={{ ...pop, width: 300 }}>{children}</div>}
     </div>
@@ -122,7 +122,7 @@ export function GunworksBar({ job, link, lost, unsent, clips, current, busy, loa
   const unit = job.task === 'grip' ? 'animation' : 'step';
   if (folded) {
     return (
-      <button className="secondary" onClick={() => setFolded(false)} title="Show the Gunworks session"
+      <button className="secondary" onClick={() => setFolded(false)} title="Show Gunworks bar"
         style={{ position: 'absolute', top: 52, left: '50%', transform: 'translateX(-50%)', zIndex: 30, height: 28, padding: '0 10px', fontSize: 12, borderRadius: 999, display: 'flex', alignItems: 'center', gap: 6 }}>
         <IcoGun size={13} />{job.title}<IcoChevron size={11} />
       </button>
@@ -171,11 +171,11 @@ export function GunworksBar({ job, link, lost, unsent, clips, current, busy, loa
       {gun && <GunMenu>{gun}</GunMenu>}
       <LinkStateBadge state={link.state} reason={link.reason} />
       <button disabled={!!busy || lost || !loaded} onClick={onSend} style={{ height: 28, padding: '0 12px 0 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
-        title={lost ? 'Gunworks Studio was closed' : !loaded ? "The gun and its steps haven't loaded yet" : `Bake these ${unit}s and hand them to Gunworks Studio`}>
+        title={lost ? 'Gunworks Studio was closed' : !loaded ? 'Gun still loading' : 'Bake and send to Gunworks Studio'}>
         <IcoExport size={14} />{busy ?? 'Send back'}
       </button>
-      <button className="iconbtn" onClick={() => setFolded(true)} title="Fold the bar away" aria-label="Fold the bar away" style={ib()}><IcoChevron size={12} rot={180} /></button>
-      <button className="iconbtn" onClick={() => (unsent ? setEnding(true) : onEnd())} title="End the session (the scene stays open here)" aria-label="End the session" style={ib()}><IcoX size={12} /></button>
+      <button className="iconbtn" onClick={() => setFolded(true)} title="Fold bar" aria-label="Fold bar" style={ib()}><IcoChevron size={12} rot={180} /></button>
+      <button className="iconbtn" onClick={() => (unsent ? setEnding(true) : onEnd())} title="End session (scene stays open)" aria-label="End the session" style={ib()}><IcoX size={12} /></button>
       {ending && createPortal(<EndDialog unit={unit} canSend={!lost && loaded && !busy} onClose={() => setEnding(false)} onChoose={(c) => { setEnding(false); onEnd(c); }} />, document.body)}
     </div>
   );

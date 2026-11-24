@@ -51,7 +51,7 @@ export function PairSection({ eng, a, actors, bump, onExport }: Props) {
           {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
         <button disabled={!pick} onClick={() => { if (!pick) return; if (role === 'holds') eng.setPair(a.id, pick.id); else eng.setPair(pick.id, a.id); bump(); }}
-          title="Link as a paired animation" style={btn(true)}><IcoLink size={13} />Pair</button>
+          style={btn(true)}><IcoLink size={13} />Pair</button>
       </div>
     );
   }
@@ -63,19 +63,19 @@ export function PairSection({ eng, a, actors, bump, onExport }: Props) {
       <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         <b>{p.holderName}</b> <span style={{ color: 'var(--muted)' }}>holds</span> <b>{p.heldName}</b>
       </div>
-      <Tool onClick={() => { eng.swapPair(); bump(); }} title="Swap who holds whom"><IcoSwap /></Tool>
+      <Tool onClick={() => { eng.swapPair(); bump(); }} title="Swap roles"><IcoSwap /></Tool>
       <Tool onClick={() => { eng.clearPair(); bump(); }} title="Unpair"><IcoX size={15} /></Tool>
       <Tool onClick={onExport} title="Export both clips"><IcoExport /></Tool>
     </div>
     {mine && (<>
-      <div style={head} title="Measured from the holder. Drag the held survivor to place it.">Placement</div>
+      <div style={head} title="Relative to the holder. Or drag the held survivor.">Placement</div>
       <NumRow label="Right" title="To the holder's right" value={p.right} step={0.05} unit="tiles" onChange={(v) => { eng.setPairOffset({ right: v }); bump(); }} />
       <NumRow label="Forward" title="Ahead of the holder" value={p.fwd} step={0.05} unit="tiles" onChange={(v) => { eng.setPairOffset({ fwd: v }); bump(); }} />
       <NumRow label="Turn" title="180 is face to face" value={p.yaw} step={5} unit="deg" onChange={(v) => { eng.setPairOffset({ yaw: v }); bump(); }} />
       <div style={head} title="Where the game puts the held survivor">In game</div>
       <NumRow label="Forward" title="Ahead of the holder, in game" value={g.forward} step={0.05} unit="tiles" onChange={(v) => { eng.setPairGame({ forward: v }); bump(); }} />
-      <NumRow label="Side" title="To the holder's side, in game. Needs ProjectLifeZoid's grapple patch" value={g.side} step={0.05} unit="tiles" onChange={(v) => { eng.setPairGame({ side: v }); bump(); }} />
-      <NumRow label="Turn" title="180 is face to face, in game" value={g.yaw} step={5} unit="deg" onChange={(v) => { eng.setPairGame({ yaw: v }); bump(); }} />
+      <NumRow label="Side" title="Needs ProjectLifeZoid's grapple patch" value={g.side} step={0.05} unit="tiles" onChange={(v) => { eng.setPairGame({ side: v }); bump(); }} />
+      <NumRow label="Turn" title="180 is face to face" value={g.yaw} step={5} unit="deg" onChange={(v) => { eng.setPairGame({ yaw: v }); bump(); }} />
       {!g.exact && <div style={warn}>Side-on turns lose the forward offset in game</div>}
       {g.exact && Math.abs(g.side) > 0.001 && <div style={note}>Side needs ProjectLifeZoid's grapple patch</div>}
       {p.stretch != null && Math.abs(p.stretch - 1) > 0.02 && (
@@ -108,25 +108,25 @@ function PairPhysics({ eng, bump }: { eng: CharacterEngine; bump: () => void }) 
     return (
       <div style={{ marginTop: 8 }}>
         <div style={{ fontSize: 12, color: 'var(--text)' }}>{name}</div>
-        <NumRow label="Weight" title="The lighter one gets pulled further" value={Math.round(s.mass)} step={1} unit="kg" onChange={(v) => run(() => eng.setPairPhysics({ [role]: { mass: v } }))} />
-        <Slider label="Hold ground" title="How hard it stays where it was keyed" value={s.hold} onChange={(v) => run(() => eng.setPairPhysics({ [role]: { hold: v } }))} />
+        <NumRow label="Weight" title="Lighter gets pulled further" value={Math.round(s.mass)} step={1} unit="kg" onChange={(v) => run(() => eng.setPairPhysics({ [role]: { mass: v } }))} />
+        <Slider label="Hold ground" title="How hard it holds its keyed spot" value={s.hold} onChange={(v) => run(() => eng.setPairPhysics({ [role]: { hold: v } }))} />
         <Slider label="Muscle" title="How hard the joints keep their keyed bend" value={s.muscle} onChange={(v) => run(() => eng.setPairPhysics({ [role]: { muscle: v } }))} />
       </div>
     );
   };
   return (
     <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 8 }}>
-      <div style={{ ...head, marginTop: 0 }} title="To pull, key the holder further away than its arm reaches">Pull reaction</div>
+      <div style={{ ...head, marginTop: 0 }} title="To pull, key the holder out of arm's reach">Pull reaction</div>
       {who('holder', p.holderName)}
       {who('held', p.heldName)}
-      <Slider label="Friction" title="How well the feet grip the floor" value={st.friction / 1.5} onChange={(v) => run(() => eng.setPairPhysics({ friction: v * 1.5 }))} />
+      <Slider label="Friction" title="Foot grip" value={st.friction / 1.5} onChange={(v) => run(() => eng.setPairPhysics({ friction: v * 1.5 }))} />
       <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
-        <button onClick={() => run(() => eng.simulatePairPhysics())} title="Show the reaction as a ghost" style={{ ...btn(!st.ran), flex: 1 }}><IcoPlay size={13} />Simulate</button>
-        <button disabled={!st.ran} onClick={() => run(() => eng.applyPairPhysics())} title="Key the reaction into both clips" style={{ ...btn(st.ran), flex: 1 }}><IcoCheck size={13} />Apply</button>
+        <button onClick={() => run(() => eng.simulatePairPhysics())} title="Preview as a ghost" style={{ ...btn(!st.ran), flex: 1 }}><IcoPlay size={13} />Simulate</button>
+        <button disabled={!st.ran} onClick={() => run(() => eng.applyPairPhysics())} title="Key into both clips" style={{ ...btn(st.ran), flex: 1 }}><IcoCheck size={13} />Apply</button>
         {(st.ran || st.stale) && <Tool onClick={() => run(() => eng.clearPairPhysics())} title="Hide the ghost"><IcoX size={15} /></Tool>}
       </div>
-      {st.ran && st.moved && <div style={note}>{st.contacts ? `Moves ${p.holderName} up to ${(st.moved[0] * 100).toFixed(0)} cm, ${p.heldName} up to ${(st.moved[1] * 100).toFixed(0)} cm` : 'No hand or foot holds onto the other, so nothing reacts'}</div>}
-      {st.stale && <div style={warn}>Settings changed, simulate again</div>}
+      {st.ran && st.moved && <div style={note}>{st.contacts ? `Moves ${p.holderName} up to ${(st.moved[0] * 100).toFixed(0)} cm, ${p.heldName} up to ${(st.moved[1] * 100).toFixed(0)} cm` : 'No hand or foot grips the other'}</div>}
+      {st.stale && <div style={warn}>Simulate again</div>}
     </div>
   );
 }

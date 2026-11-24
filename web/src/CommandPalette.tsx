@@ -75,7 +75,7 @@ export function CommandPalette({ items, onPick, onClose }: { items: () => Palett
         </div>
         <div className="pz-hide-touch" style={{ display: 'flex', gap: 14, padding: '7px 14px', borderTop: '1px solid var(--line)', fontSize: 11, color: 'var(--muted)' }}>
           <span><kbd style={kbd}>Enter</kbd> pick</span>
-          <span><kbd style={kbd}>Shift+Enter</kbd> pick and keep searching</span>
+          <span><kbd style={kbd}>Shift+Enter</kbd> pick, keep open</span>
           <span><kbd style={kbd}>Tab</kbd> next category</span>
         </div>
     </Dialog>

@@ -100,17 +100,17 @@ export function GunSetup({ setup, openLabel, fixedProps, models, onOpen, onAddPr
       <span style={muted}>Open-action model</span>
       <div style={row}>
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }}>{open ?? 'None'}</span>
-        <button className="iconbtn" style={ib} onClick={() => setPicking({ title: 'Open-action model', take: (m) => onOpen(m) })} title="Choose the open-action model" aria-label="Choose the open-action model"><IcoSearch size={14} /></button>
-        {open && <button className="iconbtn" style={ib} onClick={() => onOpen(null)} title="Remove the open-action model and its open events" aria-label="Remove the open-action model"><IcoX /></button>}
+        <button className="iconbtn" style={ib} onClick={() => setPicking({ title: 'Open-action model', take: (m) => onOpen(m) })} title="Choose model" aria-label="Choose model"><IcoSearch size={14} /></button>
+        {open && <button className="iconbtn" style={ib} onClick={() => onOpen(null)} title="Remove model and open events" aria-label="Remove model"><IcoX /></button>}
       </div>
       <span style={muted}>Shells and props</span>
       {setup.props.map((p) => (
         <div key={p.fullType}>
           <div style={{ ...row, fontSize: 12 }} title={p.fullType}>
             <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.label} <span style={muted}>{p.model.name.replace(/^GW_/, '')}</span></span>
-            <button className="iconbtn" style={palmEdit === p.fullType ? ibOn : ib} aria-pressed={palmEdit === p.fullType} onClick={() => onPalmEdit(palmEdit === p.fullType ? null : p.fullType)} title="Where it sits in the right hand" aria-label="Palm position"><IcoHandOpen size={14} /></button>
+            <button className="iconbtn" style={palmEdit === p.fullType ? ibOn : ib} aria-pressed={palmEdit === p.fullType} onClick={() => onPalmEdit(palmEdit === p.fullType ? null : p.fullType)} title="Place in right hand" aria-label="Palm position"><IcoHandOpen size={14} /></button>
             <button className="iconbtn" style={ib} onClick={() => setPicking({ title: `Model for ${p.label}`, take: (m) => onPropModel(p.fullType, m) })} title="Choose its model" aria-label="Choose its model"><IcoSearch size={14} /></button>
-            <button className="iconbtn" style={ib} onClick={() => onRemoveProp(p.fullType)} title="Remove it and its events" aria-label="Remove"><IcoX /></button>
+            <button className="iconbtn" style={ib} onClick={() => onRemoveProp(p.fullType)} title="Remove with its events" aria-label="Remove"><IcoX /></button>
           </div>
           {palmEdit === p.fullType && <PalmEditor palm={palmOf(p.fullType)} onChange={(v) => onPalm(p.fullType, v)} onTop={() => onPalmTop(p.fullType)} onClose={() => onPalmEdit(null)} />}
         </div>
@@ -119,7 +119,7 @@ export function GunSetup({ setup, openLabel, fixedProps, models, onOpen, onAddPr
         <div key={p.fullType}>
           <div style={{ ...row, fontSize: 12 }} title={p.fullType}>
             <span style={{ flex: 1 }}>{p.label}</span><span style={muted}>{p.role}</span>
-            <button className="iconbtn" style={palmEdit === p.fullType ? ibOn : ib} aria-pressed={palmEdit === p.fullType} onClick={() => onPalmEdit(palmEdit === p.fullType ? null : p.fullType)} title="Where it sits in the right hand" aria-label="Palm position"><IcoHandOpen size={14} /></button>
+            <button className="iconbtn" style={palmEdit === p.fullType ? ibOn : ib} aria-pressed={palmEdit === p.fullType} onClick={() => onPalmEdit(palmEdit === p.fullType ? null : p.fullType)} title="Place in right hand" aria-label="Palm position"><IcoHandOpen size={14} /></button>
           </div>
           {palmEdit === p.fullType && <PalmEditor palm={palmOf(p.fullType)} onChange={(v) => onPalm(p.fullType, v)} onTop={() => onPalmTop(p.fullType)} onClose={() => onPalmEdit(null)} />}
         </div>

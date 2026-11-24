@@ -164,7 +164,7 @@ export function useGunworksLink(): GunworksLink {
     if (!pending) return;
     const id = window.setTimeout(() => {
       setPending(null);
-      setAck({ ...pending, applied: 0, problem: desktop() ? 'Gunworks Studio has not picked this up yet. It will when it opens this project.' : "Gunworks Studio didn't answer. Check that it's open on this gun." });
+      setAck({ ...pending, applied: 0, problem: desktop() ? 'Gunworks Studio will get this when it opens the project.' : "Gunworks Studio didn't answer. Is it open on this gun?" });
     }, ACK_WAIT_MS);
     return () => clearTimeout(id);
   }, [pending]);

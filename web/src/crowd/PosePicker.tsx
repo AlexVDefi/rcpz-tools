@@ -27,7 +27,7 @@ export function PosePickerModal<T extends GridItem>({ items, keyOf, picked, arme
   };
 
   const holdPill = (key: string) => (
-    <button type="button" aria-pressed={armed(key)} onClick={(e) => { e.stopPropagation(); onArm([key], !armed(key)); }} title={armed(key) ? 'Holds an item (click to toggle)' : 'Empty-handed (click to toggle)'}
+    <button type="button" aria-pressed={armed(key)} onClick={(e) => { e.stopPropagation(); onArm([key], !armed(key)); }} title={armed(key) ? 'Holds an item' : 'Empty-handed'}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 18, padding: '0 6px', fontSize: 10, borderRadius: 999, cursor: 'pointer', whiteSpace: 'nowrap', border: `1px solid ${armed(key) ? 'var(--accent)' : 'var(--line)'}`, background: armed(key) ? 'var(--accent-soft)' : 'var(--scrim)', color: armed(key) ? 'var(--accent-text)' : 'var(--muted)' }}>
       <IcoHandGrab size={11} />{armed(key) ? 'Holding' : ''}
     </button>
@@ -36,7 +36,7 @@ export function PosePickerModal<T extends GridItem>({ items, keyOf, picked, arme
     <Dialog onClose={onClose} labelledBy="posepicker-title" zIndex={500} style={{ width: 1180, maxWidth: '95vw', height: '88vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 8 }}>
           <span id="posepicker-title" style={{ fontSize: 14, fontWeight: 600 }}>Group photo animations</span>
-          <span className="infoi">i<span className="tip">Click an animation to pick it. <b>Shift-click</b> picks a range. Search <b>-word</b> to exclude.</span></span>
+          <span className="infoi">i<span className="tip"><b>Shift-click</b> picks a range. Search <b>-word</b> to exclude.</span></span>
           <span style={{ fontSize: 11, color: 'var(--muted)', flex: 1 }}>{picked.size} picked</span>
           <button onClick={onClose} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', fontSize: 12 }}><IcoCheck size={14} />Done</button>
         </div>
@@ -64,9 +64,9 @@ export function PosePickerModal<T extends GridItem>({ items, keyOf, picked, arme
                   <span style={{ marginRight: 4 }}>{on} picked here</span>
                   <Tool disabled={!keys.length || on === keys.length} onClick={() => onPick(keys, true)} title={`Pick all ${keys.length} shown`}><IcoCheckAll /></Tool>
                   <Tool disabled={!on} onClick={() => onPick(keys, false)} title="Unpick all shown"><IcoMinus /></Tool>
-                  <Tool disabled={!keys.length} onClick={() => onArm(keys, true)} title="Mark all shown as holding an item"><IcoHandGrab /></Tool>
-                  <Tool disabled={!keys.length} onClick={() => onArm(keys, false)} title="Mark all shown as empty-handed"><IcoHandOpen /></Tool>
-                  <Tool disabled={!picked.size} onClick={() => onPick([...picked], false)} title="Unpick all, shown or not"><IcoX /></Tool>
+                  <Tool disabled={!keys.length} onClick={() => onArm(keys, true)} title="Mark shown as holding an item"><IcoHandGrab /></Tool>
+                  <Tool disabled={!keys.length} onClick={() => onArm(keys, false)} title="Mark shown as empty-handed"><IcoHandOpen /></Tool>
+                  <Tool disabled={!picked.size} onClick={() => onPick([...picked], false)} title="Unpick everything"><IcoX /></Tool>
                 </span>
               );
             }} />
