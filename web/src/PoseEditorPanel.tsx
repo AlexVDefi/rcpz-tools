@@ -5,7 +5,7 @@ import type { PoseEditor } from './usePoseEditor';
 import { IconBtn, IconMenu, IconSegmented, Panel, ScrubField, Segmented, Switch, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
 import { Dialog } from './ui/Dialog';
 import { useWheelStep } from './ui/wheel';
-import { IcoAutoPose, IcoRotate, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHelp, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoPlay, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSnow, IcoSpread, IcoSword, IcoTarget, IcoTrash, IcoTree, IcoUsers, IcoX } from './ui/icons';
+import { IcoAutoPose, IcoRotate, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHelp, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSpread, IcoSword, IcoTarget, IcoTrash, IcoTree, IcoUsers, IcoX } from './ui/icons';
 
 const AUTO_POSE_KEY = 'pz-auto-pose';
 const autoPoseRemembered = () => { try { return localStorage.getItem(AUTO_POSE_KEY) === '1'; } catch { return false; } };
@@ -249,19 +249,21 @@ const shortBy = (m: number) => m > 0.005 ? <Warn>{(m * 100).toFixed(1)} cm out o
 function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string; bump: () => void }) {
   const st = eng.followState(prop);
   if (!st) return null;
-  const state = st.w >= 0.999 ? (st.stay ? 'Riding' : 'In hand') : st.w <= 0.001 ? (st.freeze ? 'Released, frozen' : 'Released') : ease(st.w);
+  const state = st.w >= 0.999 ? (st.stay ? 'Riding' : 'In hand') : st.w <= 0.001 ? 'Released' : ease(st.w);
   return (
     <LinkRow id="pose-row-follow" icon={<IcoSword size={14} />} name="Held item" nameTitle={st.label} state={state} on={st.held}
       action={<RowAction on={st.held} label="Pick up" onClick={() => { if (st.held ? eng.followLetGo(prop) : eng.followPickUp(prop)) bump(); }} title={st.held ? 'Release at this frame' : 'Pick up at this frame'} />}>
       <Line>
-        <span style={{ fontSize: 11, color: 'var(--muted)' }}>Then</span>
-        <IconSegmented value={st.freeze ? 'freeze' : 'clip'} onChange={(v) => { eng.setFollowFreeze(prop, v === 'freeze'); bump(); }} options={[
-          { id: 'clip', icon: <IcoPlay size={13} />, title: 'After release: moves with the clip' },
-          { id: 'freeze', icon: <IcoSnow size={13} />, title: 'After release: stays put' },
+        <span style={{ fontSize: 11, color: 'var(--muted)' }}>After release</span>
+        <Segmented value={st.freeze ? 'freeze' : 'clip'} onChange={(v) => { eng.setFollowFreeze(prop, v === 'freeze'); bump(); }} options={[
+          { id: 'clip', label: 'Animation', title: 'Moves the way the animation moves it' },
+          { id: 'freeze', label: 'Stay put', title: 'Stays where you let go' },
         ]} />
-        <Gap />
+      </Line>
+      <Line>
         <BlendField value={eng.followBlendFrames()} onChange={(v) => { eng.setFollowBlendFrames(v); bump(); }} />
-        {st.has && <Tool onClick={() => { eng.removeFollowLane(prop); bump(); }} title="Follow for the whole clip"><IcoTrash size={14} /></Tool>}
+        <Gap />
+        {st.has && <Tool onClick={() => { eng.removeFollowLane(prop); bump(); }} title="Clear releases, hold all clip"><IcoTrash size={14} /></Tool>}
       </Line>
     </LinkRow>
   );
