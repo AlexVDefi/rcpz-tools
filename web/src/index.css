@@ -58,6 +58,7 @@ code { background: #00000055; padding: 1px 5px; border-radius: 4px; }
 .pz-tool.pz-primary:hover:not(:disabled) { background: #4f7ef0; color: #fff; }
 .pz-tool.pz-primary:disabled { background: rgba(255,255,255,.06); color: var(--muted); opacity: 1; }
 .pz-tool.pz-mobile { height: 40px; min-width: 40px; border-radius: 9px; }
+.pz-rowact .pz-group, .pz-rowact .pz-tool { width: 92px; }
 .pz-group { display: inline-flex; align-items: center; gap: 1px; padding: 2px; border-radius: 9px; background: var(--well); border: 1px solid var(--line); }
 .pz-seg { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 7px; border: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; transition: background .12s ease, color .12s ease; }
 .pz-seg:hover:not(:disabled) { color: var(--text); filter: none; }
