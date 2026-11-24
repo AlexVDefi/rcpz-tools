@@ -258,7 +258,7 @@ export function AssetGrid<T extends GridItem>({
                       <div className="pz-ovl" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: LABEL_H, pointerEvents: 'none' }}>
                         {onToggleSelect && (
                           <button type="button" role="checkbox" aria-checked={ticked} disabled={!tickable(it)} title={selectTitle ?? (tickable(it) ? 'Select for export' : 'Nothing to export')} aria-label={`Select ${it.label}`} onClick={(e) => tick(it, start + ci, e)}
-                            style={{ all: 'unset', position: 'absolute', top: 4, left: 4, width: 15, height: 15, borderRadius: 4, display: 'grid', placeItems: 'center', boxSizing: 'border-box', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.35, border: `1px solid ${ticked ? 'var(--accent)' : 'var(--muted)'}`, background: ticked ? 'var(--accent)' : 'var(--scrim)', color: 'var(--on-accent)' }}>{ticked && <IcoCheck size={11} />}</button>
+                            style={{ all: 'unset', pointerEvents: 'auto', position: 'absolute', top: 4, left: 4, width: 15, height: 15, borderRadius: 4, display: 'grid', placeItems: 'center', boxSizing: 'border-box', cursor: tickable(it) ? 'pointer' : 'default', opacity: tickable(it) ? 1 : 0.35, border: `1px solid ${ticked ? 'var(--accent)' : 'var(--muted)'}`, background: ticked ? 'var(--accent)' : 'var(--scrim)', color: 'var(--on-accent)' }}>{ticked && <IcoCheck size={11} />}</button>
                         )}
                         {onToggleFav && (
                           <button type="button" className="pz-mini" aria-pressed={!!favActive?.(it)} title={favTitle(it)} aria-label={favTitle(it)} onClick={(e) => { e.stopPropagation(); onToggleFav(it); }}
