@@ -40,7 +40,7 @@ export function PairExportPanel({ engine, toast, missing }: Props) {
     setBusy(true);
     try {
       const { out, errors, ok } = build();
-      if (!ok) { toast('Pair export failed: ' + (errors[0] ?? 'nothing baked')); return; }
+      if (!ok) { toast("Couldn't export the pair: " + (errors[0] ?? 'no clips to export')); return; }
       const url = URL.createObjectURL(new Blob([makeZip(out) as BlobPart], { type: 'application/zip' }));
       const a = document.createElement('a'); a.href = url; a.download = `${names.holderAnim}-pair.zip`;
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
@@ -52,12 +52,12 @@ export function PairExportPanel({ engine, toast, missing }: Props) {
     setBusy(true);
     try {
       const { out, errors, ok } = build();
-      if (!ok) { toast('Pair export failed: ' + (errors[0] ?? 'nothing baked')); return; }
+      if (!ok) { toast("Couldn't export the pair: " + (errors[0] ?? 'no clips to export')); return; }
       const dir = await b.pickDirectory('pair-export'); if (!dir) return;
       const root = dir.replace(/[\\/]$/, '');
       for (const f of out) await b.writeFile(`${root}/${f.name}`, f.bytes);
       toast(`Wrote ${out.length} files to ${root}`);
-    } catch (e) { toast('Export failed: ' + (e instanceof Error ? e.message : String(e))); }
+    } catch (e) { toast("Couldn't save the pair files: " + (e instanceof Error ? e.message : String(e))); }
     finally { setBusy(false); }
   };
 
@@ -90,7 +90,7 @@ export function PairExportPanel({ engine, toast, missing }: Props) {
         <div>
           <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 4, display: 'flex', alignItems: 'center' }}>
             <span style={{ flex: 1 }}>GrappleOffsets.lua record</span>
-            <Tool onClick={() => { void navigator.clipboard?.writeText(lua).then(() => toast('Copied')); }} title="Copy record"><IcoCopy /></Tool>
+            <Tool onClick={() => { void navigator.clipboard?.writeText(lua).then(() => toast('Copied the GrappleOffsets record')); }} title="Copy record"><IcoCopy /></Tool>
           </div>
           <pre style={pre}>{lua}</pre>
         </div>

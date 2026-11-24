@@ -28,9 +28,9 @@ function EndDialog({ unit, canSend, onChoose, onClose }: { unit: string; canSend
   return (
     <Dialog onClose={onClose} labelledBy="gw-end-title" style={{ width: 'min(420px, 94vw)', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <span id="gw-end-title" style={{ fontSize: 15, fontWeight: 600 }}>End the Gunworks session?</span>
-      <span style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.5 }}>Some {unit}s changed since Gunworks Studio last got them.</span>
+      <span style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.5 }}>Some {unit}s have changes Gunworks Studio doesn't have yet.</span>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-        <button className="secondary" style={btn} onClick={() => onChoose('discard')}>Discard</button>
+        <button className="secondary" style={btn} onClick={() => onChoose('discard')}>Discard changes</button>
         <button className="secondary" style={btn} onClick={() => onChoose('keep')}>Keep for later</button>
         <button autoFocus style={btn} disabled={!canSend} onClick={() => onChoose('send')}>Send back first</button>
       </div>
@@ -171,11 +171,11 @@ export function GunworksBar({ job, link, lost, unsent, clips, current, busy, loa
       {gun && <GunMenu>{gun}</GunMenu>}
       <LinkStateBadge state={link.state} reason={link.reason} />
       <button disabled={!!busy || lost || !loaded} onClick={onSend} style={{ height: 28, padding: '0 12px 0 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
-        title={lost ? 'Gunworks Studio was closed' : !loaded ? 'The gun and its steps have not loaded' : `Bake these ${unit}s and hand them to Gunworks Studio`}>
+        title={lost ? 'Gunworks Studio was closed' : !loaded ? "The gun and its steps haven't loaded yet" : `Bake these ${unit}s and hand them to Gunworks Studio`}>
         <IcoExport size={14} />{busy ?? 'Send back'}
       </button>
       <button className="iconbtn" onClick={() => setFolded(true)} title="Fold the bar away" aria-label="Fold the bar away" style={ib()}><IcoChevron size={12} rot={180} /></button>
-      <button className="iconbtn" onClick={() => (unsent ? setEnding(true) : onEnd())} title="End the session; the scene stays open here" aria-label="End the session" style={ib()}><IcoX size={12} /></button>
+      <button className="iconbtn" onClick={() => (unsent ? setEnding(true) : onEnd())} title="End the session (the scene stays open here)" aria-label="End the session" style={ib()}><IcoX size={12} /></button>
       {ending && createPortal(<EndDialog unit={unit} canSend={!lost && loaded && !busy} onClose={() => setEnding(false)} onChoose={(c) => { setEnding(false); onEnd(c); }} />, document.body)}
     </div>
   );

@@ -63,9 +63,9 @@ export function PosePickerModal<T extends GridItem>({ items, keyOf, picked, arme
                 <span style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '2px 0' }}>
                   <span style={{ marginRight: 4 }}>{on} picked here</span>
                   <Tool disabled={!keys.length || on === keys.length} onClick={() => onPick(keys, true)} title={`Pick all ${keys.length} shown`}><IcoCheckAll /></Tool>
-                  <Tool disabled={!on} onClick={() => onPick(keys, false)} title="Unpick shown"><IcoMinus /></Tool>
-                  <Tool disabled={!keys.length} onClick={() => onArm(keys, true)} title="Mark shown as holding an item"><IcoHandGrab /></Tool>
-                  <Tool disabled={!keys.length} onClick={() => onArm(keys, false)} title="Mark shown as empty-handed"><IcoHandOpen /></Tool>
+                  <Tool disabled={!on} onClick={() => onPick(keys, false)} title="Unpick all shown"><IcoMinus /></Tool>
+                  <Tool disabled={!keys.length} onClick={() => onArm(keys, true)} title="Mark all shown as holding an item"><IcoHandGrab /></Tool>
+                  <Tool disabled={!keys.length} onClick={() => onArm(keys, false)} title="Mark all shown as empty-handed"><IcoHandOpen /></Tool>
                   <Tool disabled={!picked.size} onClick={() => onPick([...picked], false)} title="Unpick all, shown or not"><IcoX /></Tool>
                 </span>
               );

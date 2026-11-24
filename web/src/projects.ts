@@ -26,7 +26,7 @@ export type CurrentProject = { id: string; name: string; sig: string };
 export function parseProjectFile(raw: unknown): ProjectFile {
   const o = raw as Partial<ProjectFile> | null;
   if (!o || typeof o !== 'object' || o.kind !== PROJECT_KIND) throw new Error('not a PZ Survivor Studio project');
-  if (o.version !== 1) throw new Error(`project format ${String(o.version)} is newer than this app`);
+  if (o.version !== 1) throw new Error(`it was saved by a newer version of the app (format ${String(o.version)}). Update the app to open it`);
   const scene = migrate(o.scene);
   if (!scene || !scene.characters.length) throw new Error('the project has no scene');
   return {

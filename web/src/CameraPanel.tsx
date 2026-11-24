@@ -119,7 +119,7 @@ export function CameraPanel({ cam, picking, solved = false, views }: { cam: Came
       )}
 
       <Head label="Lens" first>
-        <Tool disabled={iso || s.lens == null} onClick={() => cam.set({ lens: null }, { keepFraming: keep })} title="Studio default lens"><IcoReset /></Tool>
+        <Tool disabled={iso || s.lens == null} onClick={() => cam.set({ lens: null }, { keepFraming: keep })} title="Reset to the default lens"><IcoReset /></Tool>
       </Head>
       <Row label="Focal length" title="Short is wide, long flattens depth" value={info.lensMm} min={12} max={300} step={1} log unit="mm" digits={1} disabled={iso}
         onChange={(v) => cam.set({ lens: v }, { keepFraming: keep })} />
@@ -137,7 +137,7 @@ export function CameraPanel({ cam, picking, solved = false, views }: { cam: Came
         <Tool disabled={solved} onClick={cam.aim} title="Aim at the selected survivor"><IcoAim /></Tool>
         <Tool onClick={cam.reset} title="Reset to a level front view, standard lens, no blur"><IcoReset /></Tool>
       </Head>
-      <Row label="Distance" title={solved ? 'Set by keep framed' : 'Distance to look-at point (mouse wheel)'} value={s.distance} min={DIST_MIN} max={DIST_MAX} step={0.1} log unit="m" disabled={solved}
+      <Row label="Distance" title={solved ? 'Keep framed (group photo) sets this' : 'Distance to the look-at point (mouse wheel)'} value={s.distance} min={DIST_MIN} max={DIST_MAX} step={0.1} log unit="m" disabled={solved}
         onChange={(v) => cam.set({ distance: v })} />
       <Row label="Around" title="0 is front, 180 is behind" value={s.yaw} min={-180} max={180} step={1} unit="°" digits={1} disabled={iso}
         onChange={(v) => cam.set({ yaw: v })} />
@@ -145,12 +145,12 @@ export function CameraPanel({ cam, picking, solved = false, views }: { cam: Came
         onChange={(v) => cam.set({ pitch: v })} />
       <Row label="Tilt" title="Roll the horizon" value={s.roll} min={-45} max={45} step={0.5} unit="°" digits={1} disabled={iso}
         onChange={(v) => cam.set({ roll: v })} />
-      <Triple label="Looks at" title={solved ? 'Set by keep framed' : 'Look-at point'} value={s.target} disabled={solved} onChange={(v) => cam.set({ target: v })} />
-      <Triple label="Camera at" title={solved ? 'Set by keep framed' : 'Camera position'} value={info.position} disabled={solved || iso} onChange={cam.setPosition} />
+      <Triple label="Looks at" title={solved ? 'Keep framed (group photo) sets this' : 'Look-at point'} value={s.target} disabled={solved} onChange={(v) => cam.set({ target: v })} />
+      <Triple label="Camera at" title={solved ? 'Keep framed (group photo) sets this' : 'Camera position'} value={info.position} disabled={solved || iso} onChange={cam.setPosition} />
 
       {cam.keys && (() => {
         const k = cam.keys, a = info.anim;
-        const keyTitle = !a ? 'Key the camera at the playhead. Key a shot, move the playhead, key the next.' : a.changed ? 'Unkeyed changes reset when the playhead moves' : "Key the camera at the playhead. Depth of field isn't keyed.";
+        const keyTitle = !a ? 'Key the camera at the playhead. Key a shot, move the playhead, key the next.' : a.changed ? "Changes you haven't keyed reset when the playhead moves" : "Key the camera at the playhead. Depth of field isn't keyed.";
         return (
           <>
             <Head label="Animate">
@@ -165,7 +165,7 @@ export function CameraPanel({ cam, picking, solved = false, views }: { cam: Came
               <Tool disabled={!a} onClick={() => k.step(1)} title="Next camera key"><IcoChevron size={15} rot={-90} /></Tool>
               <span style={{ flex: 1 }} />
               <Tool disabled={!a?.onKey} onClick={k.remove} title="Delete the key at the playhead"><IcoMinus /></Tool>
-              {a && <Tool onClick={() => { if (window.confirm('Delete all camera keys? The camera stays where it is.')) k.clear(); }} title="Delete all camera keys, camera stays put"><IcoTrash /></Tool>}
+              {a && <Tool onClick={() => { if (window.confirm('Delete all camera keys? The camera stays where it is.')) k.clear(); }} title="Delete all camera keys (the camera stays put)"><IcoTrash /></Tool>}
             </div>
           </>
         );
@@ -187,7 +187,7 @@ export function CameraPanel({ cam, picking, solved = false, views }: { cam: Came
             <Segmented value={STOPS.includes(s.fstop!) ? String(s.fstop) : ''} options={STOPS.map((f) => ({ id: String(f), label: String(f), title: `f/${f}` }))}
               onChange={(v) => cam.set({ fstop: Number(v) })} />
           </div>
-          <Row label="Focus" title="In-focus distance, stops following a survivor" value={info.focusAt} min={0.2} max={150} step={0.1} log unit="m"
+          <Row label="Focus" title="Focus distance. Changing it stops following a survivor" value={info.focusAt} min={0.2} max={150} step={0.1} log unit="m"
             onChange={(v) => cam.set({ focus: v, focusActor: null })} />
           <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
             <Tool active={picking} onClick={() => (picking ? cam.cancelPick() : cam.pickFocus())} title={picking ? 'Click a survivor in the view' : 'Pick in the view: focus follows the survivor you click'}><IcoTarget /></Tool>
@@ -201,7 +201,7 @@ export function CameraPanel({ cam, picking, solved = false, views }: { cam: Came
       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
         <input value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder={`View ${cam.views.length + 1}`} style={{ ...input, height: 28 }}
           onKeyDown={(e) => { if (e.key === 'Enter') save(); }} />
-        <Tool onClick={save} title="Save view (same name overwrites)"><IcoSave /></Tool>
+        <Tool onClick={save} title="Save view (replaces one with the same name)"><IcoSave /></Tool>
       </div>
       {cam.views.map((v) => (
         <div key={v.name} className="pz-row" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, borderRadius: 6 }}>

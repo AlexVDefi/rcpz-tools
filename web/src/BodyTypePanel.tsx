@@ -32,7 +32,7 @@ export default function BodyTypePanel({ shape, gender, charScale, onChange }: {
   const field = { height: m ? 40 : 28, boxSizing: 'border-box', minWidth: 0, fontSize: 12, padding: '0 6px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' } as const;
 
   const copyCode = async () => {
-    try { await navigator.clipboard.writeText(pack(rig)); setNote('Body code copied'); } catch { setNote('Could not reach the clipboard'); }
+    try { await navigator.clipboard.writeText(pack(rig)); setNote('Body code copied'); } catch { setNote("Couldn't copy to the clipboard"); }
   };
   const applyPaste = () => {
     const code = findBodyCode(unescapeLook(pasteText));
@@ -43,7 +43,7 @@ export default function BodyTypePanel({ shape, gender, charScale, onChange }: {
 
   return (
     <div style={{ border: '1px solid var(--line)', borderRadius: 8, margin: '0 0 12px' }}>
-      <button className="secondary" onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Same as the ProjectLifeZoid editor. Look codes and saves from its servers bring their body along."
+      <button className="secondary" onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Same as the ProjectLifeZoid editor. Look codes and saves from its servers keep their body type."
         style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'transparent', border: 'none', color: 'var(--text)' }}>
         <span style={{ fontSize: 13, fontWeight: 600 }}>Body type</span>
         <span style={{ fontSize: 11, color: shape ? 'var(--accent-text)' : 'var(--muted)' }}>{summary}</span>

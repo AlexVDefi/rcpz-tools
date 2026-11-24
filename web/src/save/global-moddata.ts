@@ -15,7 +15,7 @@ class Reader {
     if (type === 1) return this.double();
     if (type === 3) return this.byte() !== 0;
     if (type === 2) return this.table();
-    throw new Error('invalid lua table type ' + type);
+    throw new Error("the save has data this app can't read (Lua table type " + type + ')');
   }
   // Numeric keys become their decimal string, which is how Lua would print them back.
   table(): LuaTable {

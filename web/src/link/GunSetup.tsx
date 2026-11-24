@@ -45,7 +45,7 @@ function ModelPicker({ models, title, onPick, onClose }: { models: ModelChoice[]
               <span style={{ ...muted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.pack ? 'this pack' : m.mesh}</span>
             </button>
           ))}
-          {!shown.length && <div style={{ ...muted, padding: 10 }}>No match</div>}
+          {!shown.length && <div style={{ ...muted, padding: 10 }}>No models match</div>}
         </div>
     </Dialog>
   );
@@ -101,7 +101,7 @@ export function GunSetup({ setup, openLabel, fixedProps, models, onOpen, onAddPr
       <div style={row}>
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }}>{open ?? 'None'}</span>
         <button className="iconbtn" style={ib} onClick={() => setPicking({ title: 'Open-action model', take: (m) => onOpen(m) })} title="Choose the open-action model" aria-label="Choose the open-action model"><IcoSearch size={14} /></button>
-        {open && <button className="iconbtn" style={ib} onClick={() => onOpen(null)} title="No open-action model (removes the open events too)" aria-label="No open-action model"><IcoX /></button>}
+        {open && <button className="iconbtn" style={ib} onClick={() => onOpen(null)} title="Remove the open-action model and its open events" aria-label="Remove the open-action model"><IcoX /></button>}
       </div>
       <span style={muted}>Shells and props</span>
       {setup.props.map((p) => (
@@ -110,7 +110,7 @@ export function GunSetup({ setup, openLabel, fixedProps, models, onOpen, onAddPr
             <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.label} <span style={muted}>{p.model.name.replace(/^GW_/, '')}</span></span>
             <button className="iconbtn" style={palmEdit === p.fullType ? ibOn : ib} aria-pressed={palmEdit === p.fullType} onClick={() => onPalmEdit(palmEdit === p.fullType ? null : p.fullType)} title="Where it sits in the right hand" aria-label="Palm position"><IcoHandOpen size={14} /></button>
             <button className="iconbtn" style={ib} onClick={() => setPicking({ title: `Model for ${p.label}`, take: (m) => onPropModel(p.fullType, m) })} title="Choose its model" aria-label="Choose its model"><IcoSearch size={14} /></button>
-            <button className="iconbtn" style={ib} onClick={() => onRemoveProp(p.fullType)} title="Remove (its events too)" aria-label="Remove"><IcoX /></button>
+            <button className="iconbtn" style={ib} onClick={() => onRemoveProp(p.fullType)} title="Remove it and its events" aria-label="Remove"><IcoX /></button>
           </div>
           {palmEdit === p.fullType && <PalmEditor palm={palmOf(p.fullType)} onChange={(v) => onPalm(p.fullType, v)} onTop={() => onPalmTop(p.fullType)} onClose={() => onPalmEdit(null)} />}
         </div>

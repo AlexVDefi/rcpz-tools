@@ -20,7 +20,7 @@ export function PhysicsPanel({ eng, editing, bump, onClose }: { eng: CharacterEn
     <Panel id="physics" title="Physics" onClose={onClose} width={300}
       footer={st && (
         <button disabled={!live.length || !editing} onClick={() => run(() => eng.applyPhysicsFix())} style={{ width: '100%', height: m ? 40 : 28, padding: '0 12px', fontSize: 12 }}
-          title={!editing ? 'Open the pose editor to key the fix' : live.length ? 'Key the fix into the body root' : 'Nothing to fix'}>
+          title={!editing ? 'Open the pose editor to key the fix' : live.length ? 'Key the fix into the clip' : 'Nothing to fix'}>
           {editing ? `Apply fix${live.length ? ` (${live.length})` : ''}` : 'Open Pose to apply'}
         </button>
       )}>
@@ -39,11 +39,11 @@ export function PhysicsPanel({ eng, editing, bump, onClose }: { eng: CharacterEn
             ? <Tool onClick={() => run(() => eng.setPhysicsMass(null))} title="Estimate from the body type"><IcoReset /></Tool>
             : <span style={{ fontSize: 11 }}>From body type</span>}
         </div>
-        <Section id="phys-supports" label="Holding the body here">
+        <Section id="phys-supports" label="What holds the body up">
           <div style={{ display: 'flex', gap: 4 }}>
             {st.supports.map((s) => (
               <button key={s.id} type="button" className={`pz-tool${m ? ' pz-mobile' : ''}`} aria-pressed={s.on} onClick={() => run(() => eng.toggleSupport(s.id))}
-                title={s.forced ? 'Set by you (dashed). Click for automatic' : `${s.on ? 'Not holding here' : 'Holding here'}. Click to change it for this stretch`}
+                title={s.forced ? 'You set this (dashed). Click to make it automatic' : `${s.on ? 'Holding here' : 'Not holding here'}. Click to change it for this stretch`}
                 style={{ flex: 1, ...(s.forced ? { border: '1px dashed var(--accent-text)' } : {}) }}>
                 {s.label}
               </button>
@@ -57,7 +57,7 @@ export function PhysicsPanel({ eng, editing, bump, onClose }: { eng: CharacterEn
               <Switch on={!f.skip} onChange={(v) => run(() => eng.setFlightSkip(f.at, !v))} label="" title="Fix this jump" />
               <button type="button" onClick={() => run(() => eng.seekTick(f.at))} title="Go to the takeoff" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--warn)', whiteSpace: 'nowrap', fontSize: 12 }}>fr {f.from}-{f.to}</button>
               <span style={{ flex: 1, minWidth: 0, color: 'var(--muted)', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }}
-                title={`Off by ${f.before.toFixed(1)} m/s² before, ${f.after.toFixed(1)} after. Highest point ${f.apex >= 0 ? '+' : ''}${(f.apex * 100).toFixed(0)} cm`}>
+                title={`Gravity is off by ${f.before.toFixed(1)} m/s² before the fix, ${f.after.toFixed(1)} after. The fix moves the highest point ${f.apex >= 0 ? '+' : ''}${(f.apex * 100).toFixed(0)} cm`}>
                 {f.skip ? 'Left as is' : fine(f) ? 'Looks right' : `${(f.move * 100).toFixed(0)} cm, ${f.turn.toFixed(0)}°`}
               </span>
             </div>
