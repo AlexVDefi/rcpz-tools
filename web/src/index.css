@@ -21,6 +21,8 @@
   --scrim: #000000aa;
 }
 * { box-sizing: border-box; }
+option, optgroup { background: var(--panel); color: var(--text); }
+option:disabled { color: var(--muted); }
 html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--bg);
