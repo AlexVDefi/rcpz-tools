@@ -1107,14 +1107,14 @@ function SafetyInfo() {
             <h4>What it does with them</h4>
             <p>It <b>reads</b> them into memory to make thumbnails and render the survivor. Everything, exports included, happens on your computer.</p>
             <h4>Why it can't harm your game</h4>
-            <p><b>Read-only.</b> It never changes, moves or deletes your game files or saves. The only files it writes are exports and projects you save to a folder you pick.</p>
+            <p><b>Read-only.</b> It never changes, moves or deletes your game files or saves. It only writes exports and projects to a folder you pick, and its Gunworks Studio link files to <code>%APPDATA%\rcpz-link</code>.</p>
             <p><b>Only what you pick.</b> It reads only the folders you choose: your game, your mods or a save. Unlike the browser version it can open any folder, including <code>C:\Program Files</code>, and it remembers your folder for next time.</p>
             {cloudConfigured ? (
               <p><b>Your game files never leave your PC.</b> Game files, saves and mods are never uploaded. Only a render you choose to share online can leave, after you sign in.</p>
             ) : (
               <p><b>Nothing is uploaded.</b> Everything runs on your PC. No game file, save or mod is ever sent anywhere.</p>
             )}
-            <p><b>You stay in control.</b> Close the app and it stops reading your files. It only keeps a local cache of thumbnails and converted meshes, never sent anywhere. Clear it with the trash button next to <b>Thumbnail cache</b>.</p>
+            <p><b>You stay in control.</b> Close the app and it stops reading your files. Your projects, saved animations and characters, settings and a cache of thumbnails and meshes stay on this PC and are never sent anywhere. Clear the cache with the trash button next to <b>Thumbnail cache</b>.</p>
           </>
         ) : (
           <>
@@ -1124,13 +1124,13 @@ function SafetyInfo() {
             <p>It <b>reads</b> them into your browser's memory to make thumbnails and render the survivor. Everything, exports included, happens on your computer.</p>
             <h4>Why it can't harm your game</h4>
             <p><b>Read-only.</b> The browser only gives this page <i>read</i> access, and there's no code here that changes files. It can't create, write, move, rename or delete anything, so it can't break your game or saves.</p>
-            <p><b>Only the folder you pick.</b> The browser lets the page see just that folder, nothing else on your PC, and only in this tab. Access isn't remembered, so you grant it again each session.</p>
+            <p><b>Only the folder you pick.</b> The browser lets the page see just that folder, nothing else on your PC, and only in this tab. It remembers which folder, but you allow access again each session.</p>
             {cloudConfigured ? (
-              <p><b>Your game files never leave your PC.</b> This is a static page with no server of its own. A strict Content-Security-Policy makes your browser block every request except to this app and, only if you sign in, its optional sign-in and sharing service. Game files, saves and mods are never uploaded. The only thing that can leave is a render you choose to share.</p>
+              <p><b>Your game files never leave your PC.</b> This is a static page with no server of its own. A strict Content-Security-Policy makes your browser block every request except to this app{hostedAvailable ? ', its asset server, Workshop thumbnails' : ''} and its optional sign-in and sharing service. Game files, saves and mods are never uploaded. The only thing that can leave is a render you choose to share.</p>
             ) : (
-              <p><b>Nothing is uploaded, and the browser enforces it.</b> This is a static page with no server. A strict Content-Security-Policy makes your browser block <i>every</i> request except loading the page's own code, so no game file, save or mod can leave your PC, even through a bug.</p>
+              <p><b>Nothing is uploaded, and the browser enforces it.</b> This is a static page with no server. A strict Content-Security-Policy makes your browser block <i>every</i> request except the page's own code{hostedAvailable ? ', its asset server and Workshop thumbnails' : ''}, so no game file, save or mod can leave your PC, even through a bug.</p>
             )}
-            <p><b>You stay in control.</b> Close the tab and all access ends. It only keeps a cache of thumbnails and converted meshes in your browser's storage, never sent anywhere. Clear it with the trash button next to <b>Thumbnail cache</b>.</p>
+            <p><b>You stay in control.</b> Close the tab and all access ends. Your projects, saved animations and characters, settings and a cache of thumbnails and meshes stay in this browser and are never sent anywhere. Clear the cache with the trash button next to <b>Thumbnail cache</b>.</p>
           </>
         )}
       </div>
