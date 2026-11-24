@@ -325,7 +325,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const freezeTickAt = (clientX: number) => Math.max(lo, Math.min(tl.scaledEnd, snap(fToTick(fracAt(clientX) * SF))));
   const freezeHere = () => { eng.setBonesFrozen(selTargets, eng.currentTick()); bump(); };
   const unfreezeGroup = (bones: string[]) => { eng.setBonesFrozen(bones, null); bump(); };
-  const selFreezeTitle = !selTargets.length ? 'Select a handle first' : selFrozen ? 'Move the freeze to the playhead' : 'Freeze the selection at the playhead';
+  const selFreezeTitle = !selTargets.length ? 'Select a handle first' : selFrozen ? 'Move freeze to playhead' : 'Freeze selected at playhead';
   const selFreeze = freezeLanes.find((l) => l.bone === freezeSel)?.freeze ?? null;
   selFreezeRef.current = selFreeze?.bones ?? null;
   const pickFreeze = (key: string) => { setFreezeSel(key); if (keySel.size) setKeySel(new Set()); };
@@ -397,26 +397,26 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const toggleAutoEnds = () => { const n = !autoEnds; setAutoEnds(n); eng.setAutoEndpoints(n); };
   const keyPose = () => { eng.addKeyAtCurrent(); bump(); };
   const lengthCtl = (
-    <Stepper icon={<IcoStretch />} title="Clip speed: stretch or squash" minus="Shorter" plus="Longer"
+    <Stepper icon={<IcoStretch />} title="Clip speed" minus="Shorter" plus="Longer"
       onMinus={() => { eng.setLengthScale(eng.lengthScaleOf() / 1.06); bump(); }} onPlus={() => { eng.setLengthScale(eng.lengthScaleOf() * 1.06); bump(); }}>
       <NumField value={tl.lengthScale} display={`${tl.lengthScale.toFixed(2)}x`} width={m ? 52 : 44} title="Length multiplier" onCommit={(n) => { eng.setLengthScale(n); bump(); }} />
     </Stepper>
   );
   const endCtl = (<>
-    <Stepper icon={<IcoClipEnd />} title="Clip end: trim or extend" minus="Trim a frame" plus="Extend a frame" onMinus={() => { eng.nudgeClipEnd(-1); bump(); }} onPlus={() => { eng.nudgeClipEnd(1); bump(); }}>
+    <Stepper icon={<IcoClipEnd />} title="Clip end" minus="Trim a frame" plus="Extend a frame" onMinus={() => { eng.nudgeClipEnd(-1); bump(); }} onPlus={() => { eng.nudgeClipEnd(1); bump(); }}>
       <NumField value={endFrames} display={String(endFrames)} integer min={2} width={m ? 48 : 36} title="End frame" onCommit={setEndFrames} />
     </Stepper>
     {tl.clipEnd != null && <SheetTool m={m} title="Reset to full length" onClick={() => { eng.setClipEnd(null); bump(); }}><IcoReset /></SheetTool>}
   </>);
   const freezeCtl = (
     <ToolGroup>
-      <SheetTool m={m} on={tl.freezeAt != null} title={freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}. Click to move it to the playhead` : 'Freeze the whole body at the playhead'} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}><IcoSnow /></SheetTool>
+      <SheetTool m={m} on={tl.freezeAt != null} title={freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}. Click to move to playhead` : 'Freeze whole body at playhead'} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}><IcoSnow /></SheetTool>
       {tl.freezeAt != null && <SheetTool m={m} title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoUnfreeze /></SheetTool>}
       <SheetTool m={m} on={selFrozen} disabled={!selTargets.length} title={selFreezeTitle} onClick={freezeHere}><IcoPin /></SheetTool>
       {selFrozen && <SheetTool m={m} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoUnfreeze /></SheetTool>}
     </ToolGroup>
   );
-  const eventCtl = events && <SheetTool m={m} on={evMenu} title="Add an event at the playhead" onClick={(e) => toggleEvMenu(e.currentTarget)}><IcoFlag /></SheetTool>;
+  const eventCtl = events && <SheetTool m={m} on={evMenu} title="Add event" onClick={(e) => toggleEvMenu(e.currentTarget)}><IcoFlag /></SheetTool>;
   const zoomCtl = (
     <Stepper icon={<IcoSearch size={13} />} title="Zoom (or scroll)" minus="Zoom out" plus="Zoom in" onMinus={() => { autoFitRef.current = false; setZoom((z) => clampZoom(z / 1.15)); }} onPlus={() => { autoFitRef.current = false; setZoom((z) => clampZoom(z * 1.15)); }}>
       <span className="ds-val" style={{ width: m ? 46 : 40, cursor: 'default' }}>{zoom < 1 ? zoom.toFixed(2) : zoom.toFixed(1)}x</span>
@@ -470,7 +470,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           <span className="ds-lbl" aria-hidden>Play</span>
           <ToolGroup>
             <SheetTool title={`${playing ? 'Pause' : 'Play'} (${bindLabel(getSettings().keys.playPause)})`} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</SheetTool>
-            <SheetTool title="Play from the start" onClick={onReplay}><IcoRestart /></SheetTool>
+            <SheetTool title="Play from start" onClick={onReplay}><IcoRestart /></SheetTool>
             <SheetTool on={loop} title={`Loop ${loop ? 'on' : 'off'}`} onClick={onToggleLoop}><IcoLoop /></SheetTool>
           </ToolGroup>
           {speedCtl}
@@ -486,28 +486,28 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           <ToolGroup>
             <SheetTool rec on={autoKey} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={toggleAutoKey}><IcoRecord /></SheetTool>
             <SheetTool title="Key the pose" onClick={keyPose}><IcoKey /></SheetTool>
-            <SheetTool title="Key the survivor's position" onClick={() => { eng.addSceneKeyAtPlayhead(); bump(); }}><IcoMove /></SheetTool>
-            <SheetTool title="Key the camera" onClick={() => { const f = eng.keyCameraAtPlayhead(); bump(); onToast(`Keyed the camera at frame ${f}`); }}><IcoCamera /></SheetTool>
+            <SheetTool title="Key survivor position" onClick={() => { eng.addSceneKeyAtPlayhead(); bump(); }}><IcoMove /></SheetTool>
+            <SheetTool title="Key camera" onClick={() => { const f = eng.keyCameraAtPlayhead(); bump(); onToast(`Keyed camera at frame ${f}`); }}><IcoCamera /></SheetTool>
           </ToolGroup>
           {eventCtl}
         </div>
         <span style={{ flex: 1 }} />
         <Seg value={mode} onChange={setMode} options={[{ id: 'dope', icon: <IcoDope />, title: 'Dope sheet (Ctrl+Tab)' }, { id: 'graph', icon: <IcoGraph />, title: 'Graph editor (Ctrl+Tab)' }]} />
         {zoomCtl}
-        <IconMenu icon={<IcoMore />} title="More timeline options" items={[
+        <IconMenu icon={<IcoMore />} title="More options" items={[
           { label: 'Auto-ends: first edit also keys both ends', icon: <IcoEnds />, badge: autoEnds ? 'On' : 'Off', onClick: toggleAutoEnds },
           { label: 'Survivor paths', icon: <IcoPath />, badge: showPaths ? 'On' : 'Off', onClick: () => { const n = !showPaths; setShowPaths(n); eng.setShowPaths(n); } },
           { label: 'Selected handle only', icon: <IcoFilter />, badge: selOnly ? 'On' : 'Off', onClick: () => setSelOnly((v) => !v) },
           { label: 'Fit to view', icon: <IcoFit />, onClick: doFit },
         ]} />
-        {onClose && <SheetTool title="Close the timeline" onClick={onClose}><IcoX size={14} /></SheetTool>}
+        {onClose && <SheetTool title="Close timeline" onClick={onClose}><IcoX size={14} /></SheetTool>}
       </div>
       )}
       {isMobile && (
         <div className="ds-mob" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <SheetTool m title={playing ? 'Pause' : 'Play'} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</SheetTool>
-            <SheetTool m title="Play from the start" onClick={onReplay}><IcoRestart /></SheetTool>
+            <SheetTool m title="Play from start" onClick={onReplay}><IcoRestart /></SheetTool>
             <SheetTool m title="Key the pose" onClick={keyPose}><IcoKey /></SheetTool>
             <SheetTool m rec on={autoKey} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={toggleAutoKey}><IcoRecord /></SheetTool>
             <SheetTool m on={mode === 'graph'} title={mode === 'graph' ? 'Dope sheet' : 'Graph editor'} onClick={toggleMode}><IcoGraph /></SheetTool>
@@ -552,7 +552,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
             { id: 'linear', icon: <IcoLinear />, title: 'Linear (even speed)' },
             { id: 'bezier', icon: <IcoBezier />, title: 'Bezier (ease in and out)' },
           ]} />
-          <SheetTool m={m} title="Smooth (don't stop at each key)" onClick={() => { eng.smoothKeys(selRefs); bump(); onToast('Smoothed the selected keys'); }}><IcoSmooth /></SheetTool>
+          <SheetTool m={m} title="Smooth keys" onClick={() => { eng.smoothKeys(selRefs); bump(); onToast('Smoothed keys'); }}><IcoSmooth /></SheetTool>
           <SheetTool m={m} title="Clear selection" onClick={() => setKeySel(new Set())}><IcoX size={14} /></SheetTool>
         </div>
       )}
@@ -561,7 +561,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           <span className="ds-chip" style={{ color: 'var(--text)' }}>{selFreeze.label} frozen from frame {frameNo(selFreeze.tick)}</span>
           {!isMobile && <span style={{ flex: 1 }} />}
           <ToolGroup>
-            <SheetTool m={m} title="Freeze from the playhead instead" onClick={() => { eng.setBonesFrozen(selFreeze.bones, eng.currentTick()); bump(); }}><IcoHere /></SheetTool>
+            <SheetTool m={m} title="Freeze from playhead" onClick={() => { eng.setBonesFrozen(selFreeze.bones, eng.currentTick()); bump(); }}><IcoHere /></SheetTool>
             <SheetTool m={m} title="Unfreeze (Delete)" onClick={() => { unfreezeGroup(selFreeze.bones); setFreezeSel(null); }}><IcoUnfreeze /></SheetTool>
           </ToolGroup>
           <SheetTool m={m} title="Clear selection" onClick={() => setFreezeSel(null)}><IcoX size={14} /></SheetTool>
@@ -607,7 +607,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           )}
           {events && (<>
             <SecHead h={SECH} label={events.label} open={evOpen} onClick={() => setEvOpen((v) => !v)}
-              extra={<button type="button" className="pz-mini" title="Add an event at the playhead" aria-label="Add an event at the playhead" onClick={(e) => { e.stopPropagation(); toggleEvMenu(e.currentTarget); }}
+              extra={<button type="button" className="pz-mini" title="Add event" aria-label="Add event" onClick={(e) => { e.stopPropagation(); toggleEvMenu(e.currentTarget); }}
                 style={{ marginLeft: 6, width: 14, height: 14, borderRadius: 999, border: '1px solid var(--line)', color: 'var(--text)' }}><IcoPlus size={10} /></button>} />
             {evOpen && <div style={{ height: EVL }} />}
           </>)}
@@ -620,7 +620,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                   style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.freeze.label}</button>
                 <button type="button" className="ds-frzx pz-mini" title="Unfreeze" aria-label={`Unfreeze ${t.freeze.label}`} onClick={(e) => { e.stopPropagation(); unfreezeGroup(t.freeze!.bones); if (freezeSel === t.bone) setFreezeSel(null); }}><IcoX size={10} /></button>
               </div>
-            ) :<div key={t.bone} title={t.grip ? `${t.grip.label} (filled keys hold, hollow keys let go)` : t.bone} style={{ height: LANE, fontSize: 11, color: t.grip ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{t.grip ? t.grip.label : t.bone.replace(/^Bip01_?/, '')}</div>)}
+            ) :<div key={t.bone} title={t.grip ? `${t.grip.label} (filled = hold, hollow = let go)` : t.bone} style={{ height: LANE, fontSize: 11, color: t.grip ? (t.grip.contact ? '#ff9f43' : '#2ee6c8') : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{t.grip ? t.grip.label : t.bone.replace(/^Bip01_?/, '')}</div>)}
           </div>
         </div>
         )}
@@ -663,7 +663,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                 {g.major && <span style={{ position: 'absolute', top: 4, left: 3, fontSize: 10, color: g.beyond ? 'rgba(255,255,255,.22)' : 'var(--muted)', fontFamily: mono, fontVariantNumeric: 'tabular-nums', pointerEvents: 'none' }}>{g.label}</span>}
               </div>
             ))}
-            {fullW > lastX + 1 && <div title="Past the end of the scene" style={{ position: 'absolute', left: `${lastX}px`, top: 0, width: `${fullW - lastX}px`, bottom: 0, background: 'rgba(0,0,0,.4)', pointerEvents: 'none', zIndex: 1 }} />}
+            {fullW > lastX + 1 && <div title="Past scene end" style={{ position: 'absolute', left: `${lastX}px`, top: 0, width: `${fullW - lastX}px`, bottom: 0, background: 'rgba(0,0,0,.4)', pointerEvents: 'none', zIndex: 1 }} />}
             {cs && <div title="Active clip" style={{ position: 'absolute', left: `${xOfF(cs.start)}px`, width: `${Math.max(2, clipEndX - xOfF(cs.start))}px`, top: 0, bottom: 0, background: 'rgba(255,176,52,.07)', borderLeft: '1px solid rgba(255,176,52,.55)', pointerEvents: 'none', zIndex: 1 }} />}
             {cs && cs.loops > 1 && cs.len * pxPerFrame >= 6 && Array.from({ length: cs.loops - 1 }, (_, i) => xOfF(cs.start + (i + 2) * cs.len)).filter((x) => x <= lastX + 0.5).map((x) => (
               <div key={'loop' + x} title="Loop point" style={{ position: 'absolute', left: `${x}px`, top: 0, bottom: 0, width: 0, borderLeft: '1px dashed rgba(255,176,52,.3)', pointerEvents: 'none', zIndex: 1 }} />
@@ -744,7 +744,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                     {events.items.map((it, i) => {
                       const tp = evDrag && evDrag.i === i ? evDrag.tp : it.timePc, on = evSel === i;
                       return (
-                        <button type="button" key={i} className="pz-mini" title={`${it.title}. Drag or press the arrow keys to move it, Delete to remove it`}
+                        <button type="button" key={i} className="pz-mini" title={`${it.title}. Drag or arrows to move, Delete to remove`}
                           aria-label={`${it.label}, at ${Math.round(tp * 100)}% of the clip`}
                           onFocus={() => setEvSel(i)}
                           onKeyDown={(e) => evKey(e, i, it.timePc)}
@@ -789,7 +789,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                     const off = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); unfreezeGroup(g.bones); if (freezeSel === t.bone) setFreezeSel(null); };
                     const sel = freezeSel === t.bone;
                     return (<>
-                      <div title={`${g.label} frozen from frame ${frameNo(at)}. Click to select it, press Delete to unfreeze`} onContextMenu={off}
+                      <div title={`${g.label} frozen from frame ${frameNo(at)} (Delete unfreezes)`} onContextMenu={off}
                         onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); pickFreeze(t.bone); }}
                         style={{ position: 'absolute', left: x0, width: Math.max(0, clipEndX - x0), top: 3, height: LANE - 6, borderRadius: '0 3px 3px 0', background: 'linear-gradient(90deg, rgba(150,230,255,.3), rgba(150,230,255,.12))', boxShadow: sel ? 'inset 0 0 0 1px var(--sel)' : undefined, fontSize: 10, lineHeight: `${LANE - 6}px`, paddingLeft: 7, boxSizing: 'border-box', color: '#d6f5ff', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' }}>{isMobile ? g.label : null}</div>
                       <div className="ds-frz" data-sel={sel || undefined} title={dragging ? `Frame ${frameNo(at)}` : 'Drag to move'} style={{ left: x0 }} onContextMenu={off}

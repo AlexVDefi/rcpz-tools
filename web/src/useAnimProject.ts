@@ -47,10 +47,10 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
         const p = eng.exportProject();
         if (!p.clips.length && !p.setDeltas.length && !p.worklist?.items.length) return;
         const json = JSON.stringify({ ...p, savedAt: Date.now() });
-        if (json.length > CAP) { if (!quotaHit) { setQuotaHit(true); toast('The project is too large to autosave. Save it to a file instead.'); } return; }
+        if (json.length > CAP) { if (!quotaHit) { setQuotaHit(true); toast('Project too large to autosave. Save to a file.'); } return; }
         localStorage.setItem(KEY, json);
         setSavedAt(Date.now()); setQuotaHit(false);
-      } catch { if (!quotaHit) { setQuotaHit(true); toast("Couldn't autosave the project. Browser storage may be full."); } } // best-effort: private mode / quota
+      } catch { if (!quotaHit) { setQuotaHit(true); toast("Couldn't autosave. Storage may be full."); } } // best-effort: private mode / quota
     }, 1500);
     return () => clearTimeout(id);
   }, [boneTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,7 +72,7 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
   const projectJson = useCallback(() => {
     const eng = engineRef.current; if (!eng) return null;
     const p = eng.exportProject();
-    if (!p.clips.length && !p.setDeltas.length && !p.worklist?.items.length) { toast('Nothing to save yet. Edit an animation or load a worklist first.'); return null; }
+    if (!p.clips.length && !p.setDeltas.length && !p.worklist?.items.length) { toast('Nothing to save yet'); return null; }
     return JSON.stringify({ ...p, savedAt: Date.now() }, null, 2);
   }, [engineRef, toast]);
 
@@ -86,7 +86,7 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
   }, [projectJson, toast]);
 
   const saveToFolder = useCallback(async () => {
-    const b = nativeBridge(); if (!b?.writeFile) { toast('Saving to a folder only works in the desktop app'); return; }
+    const b = nativeBridge(); if (!b?.writeFile) { toast('Folder save needs the desktop app'); return; }
     const json = projectJson(); if (!json) return;
     const dir = await b.pickDirectory('anim-project'); if (!dir) return;
     try { const path = await b.writeFile(dir.replace(/[\\/]$/, '') + '/pz-anim-project.json', new TextEncoder().encode(json)); toast(`Saved to ${path}`); }

@@ -48,9 +48,9 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
   };
 
   const load = (w: Worklist) => {
-    if (!w.items.length) { toast('No clip names found. Put them inside ``` blocks.'); return; }
+    if (!w.items.length) { toast('No clip names inside ``` blocks'); return; }
     engine.loadWorklist(w); bump(); setImporting(false); setText('');
-    toast(`Loaded the worklist: ${w.items.length} clips in ${new Set(w.items.map((i) => i.group)).size} groups`);
+    toast(`Loaded ${w.items.length} clips in ${new Set(w.items.map((i) => i.group)).size} groups`);
   };
 
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
@@ -102,7 +102,7 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
             </table>
             {!!missing.length && (
               <div title={missing.slice(0, 40).join('\n')} style={{ marginTop: 12, fontSize: 11, color: 'var(--warn)', lineHeight: 1.5 }}>
-                Can't find {missing.length} of these in your game or mods. They stay on the list, but you can't open or export them.
+                {missing.length} not in your game or mods. Kept on the list, but can't open or export.
               </div>
             )}
           </div>
@@ -110,16 +110,16 @@ export function WorklistModal({ engine, clipNames, boneTick, onClose, bump, toas
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '10px 16px', borderTop: '1px solid var(--line)' }}>
             <button className="secondary" onClick={() => setImporting(true)} style={btn}>Replace list</button>
             <span style={{ flex: 1 }} />
-            <Tool title="Reset progress: mark every clip as to do" onClick={() => { if (!window.confirm('Mark every clip as to do?')) return; engine.setClipStatus(current.items.map((i) => i.name), 'todo'); bump(); toast('Progress reset'); }}><IcoReset /></Tool>
-            <Tool title="Remove the list (your edits stay)" onClick={() => { engine.loadWorklist(null); bump(); setImporting(true); toast('Removed the worklist'); }}><IcoTrash /></Tool>
+            <Tool title="Reset progress" onClick={() => { if (!window.confirm('Mark every clip as to do?')) return; engine.setClipStatus(current.items.map((i) => i.name), 'todo'); bump(); toast('Progress reset'); }}><IcoReset /></Tool>
+            <Tool title="Remove list (edits stay)" onClick={() => { engine.loadWorklist(null); bump(); setImporting(true); toast('Removed the worklist'); }}><IcoTrash /></Tool>
           </div>
         </>) : (<>
           <div style={{ display: 'flex', gap: 6, padding: '12px 16px 10px', alignItems: 'center' }}>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="List name" style={{ ...input, flex: 1 }} />
             <Tool title="Open a .md or .txt file" onClick={pickFile}><IcoFolderOpen /></Tool>
-            <span className="infoi">i<span className="tip" style={{ left: 'auto', right: -9 }}>Paste or open a list. Only names inside <code>```</code> blocks count, grouped by the heading above.</span></span>
+            <span className="infoi">i<span className="tip" style={{ left: 'auto', right: -9 }}>Only names in <code>```</code> blocks count, grouped by heading.</span></span>
           </div>
-          {current && <div style={{ padding: '0 16px 8px', fontSize: 11, color: 'var(--warn)' }}>This replaces the current list and progress.</div>}
+          {current && <div style={{ padding: '0 16px 8px', fontSize: 11, color: 'var(--warn)' }}>Replaces the current list and progress</div>}
           <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={'## Tier 1 - locomotion\n```\nBob_Idle   Bob_Walk   Bob_Run\nBob_IdleExt01 .. Bob_IdleExt05\n```'}
             spellCheck={false}
             style={{ flex: 1, minHeight: 0, margin: '0 16px', resize: 'none', ...input, height: 'auto', padding: '8px', fontFamily: 'ui-monospace, monospace', lineHeight: 1.5 }} />

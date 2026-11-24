@@ -403,12 +403,12 @@ export function GraphEditor({ engine: eng, boneTick, bump, keySel, setKeySel, he
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div className={isMobile ? undefined : 'ds-bar'} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <ToolGroup>
-          <SheetTool m={isMobile} on={normalize} title="Normalize: scale all curves to fit one view" onClick={() => setNormalize((v) => !v)}><IcoNormalize /></SheetTool>
-          <SheetTool m={isMobile} on={allHandles} title="Show handles on every key" onClick={() => { setAllHandles((v) => !v); dirtyRef.current = true; }}><IcoHandles /></SheetTool>
+          <SheetTool m={isMobile} on={normalize} title="Normalize curves" onClick={() => setNormalize((v) => !v)}><IcoNormalize /></SheetTool>
+          <SheetTool m={isMobile} on={allHandles} title="Show all handles" onClick={() => { setAllHandles((v) => !v); dirtyRef.current = true; }}><IcoHandles /></SheetTool>
         </ToolGroup>
         <ToolGroup>
-          <SheetTool m={isMobile} title="Fit all keys in view (Home)" onClick={() => viewAll()}><IcoFrameAll /></SheetTool>
-          <SheetTool m={isMobile} title="Fit selected keys in view (F or numpad .)" disabled={!sel.size} onClick={() => viewAll(true)}><IcoFrameSel /></SheetTool>
+          <SheetTool m={isMobile} title="Fit all (Home)" onClick={() => viewAll()}><IcoFrameAll /></SheetTool>
+          <SheetTool m={isMobile} title="Fit selected (F or numpad .)" disabled={!sel.size} onClick={() => viewAll(true)}><IcoFrameSel /></SheetTool>
         </ToolGroup>
         <span style={{ flex: 1 }} />
         <select style={selStyle} disabled={!sel.size} value={cstate?.interp && cstate.interp !== 'mixed' ? cstate.interp : ''} title="Interpolation (T)" onChange={(e) => e.target.value && applyMenu('interp', e.target.value)}>

@@ -61,7 +61,7 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
 const X_TEMPLATE_REL = 'media/anims_x/Bob/Bob_Idle.x';
 type XConversion = { text: string; glb: Uint8Array; oldRig: boolean };
-const OLD_RIG_TAG = ' - OLD RIG fbx (no Dummy01): hip motion is missing, use the glb';
+const OLD_RIG_TAG = ' (old rig fbx, no hip motion: use the glb)';
 function restTreeOf(src: THREE.Object3D): THREE.Object3D {
   const o = new THREE.Object3D();
   o.name = src.name; o.position.copy(src.position); o.quaternion.copy(src.quaternion); o.scale.copy(src.scale);
@@ -3546,7 +3546,7 @@ export class CharacterEngine {
     if (!p) return { files, errors: ['no pair'] };
     for (const role of ['holder', 'held'] as const) {
       const a = this.actorById(p[role]), want = names[role].trim().replace(/[^A-Za-z0-9_]/g, '_');
-      if (!a) { errors.push(`the ${role} survivor is no longer in the scene`); continue; }
+      if (!a) { errors.push(`the ${role} survivor is gone`); continue; }
       if (!want) { errors.push(`${a.name}: give the clip a name`); continue; }
       this.withActor(a, () => {
         if (!this.editText) { errors.push(`${a.name}: ${a.editClipName ? "its clip isn't an .x, fbx or glb file" : 'no clip is loaded'}`); return; }
@@ -4626,7 +4626,7 @@ export class CharacterEngine {
     return this.withActorAsync(target, async () => {
       const a = this.active;
       if (!items.length) throw new Error('Add animations to the sequence first');
-      if (a.animal || !a.bodyRestTree) throw new Error('Sequences only play on survivors, not animals');
+      if (a.animal || !a.bodyRestTree) throw new Error('Sequences only play on survivors');
       this.syncCurrentToProject(); // the clip on screen may hold unsynced edits the sequence should include
       const clips: THREE.AnimationClip[] = [], oldRig: string[] = [];
       for (const it of items) { clips.push(await this.sequenceClip(it)); if ((await this.convertedX(it.clip))?.oldRig) oldRig.push(it.label); }
@@ -5959,10 +5959,10 @@ export class CharacterEngine {
    *  skipEdited leaves a target's own edit for a bone alone instead of overwriting it. */
   async applyNodeEdits(targets: Clip[], nodes: string[], opts: { mode: 'offset' | 'timeline'; skipEdited?: boolean }): Promise<{ clips: number; bones: number; skipped: number; errors: string[] }> {
     const x = this.nodeXfer, errors: string[] = [];
-    if (!x) return { clips: 0, bones: 0, skipped: 0, errors: ['Nothing copied yet. Copy some edits first.'] };
+    if (!x) return { clips: 0, bones: 0, skipped: 0, errors: ['Nothing copied yet'] };
     const pick = new Set(nodes.length ? nodes : x.nodes.map((n) => n.bone));
     const boneList = [...new Set(x.nodes.filter((n) => pick.has(n.bone)).flatMap((n) => n.bones))];
-    if (!boneList.length) return { clips: 0, bones: 0, skipped: 0, errors: ['Turn on at least one copied handle'] };
+    if (!boneList.length) return { clips: 0, bones: 0, skipped: 0, errors: ['Turn on a copied handle'] };
     this.syncCurrentToProject();
     const srcRel = this.nodeXferSourceRel();
     const before = new Map<string, ProjEntry | null>();
@@ -6824,7 +6824,7 @@ export class CharacterEngine {
   /** Load a serialised project, replacing the current one. Re-applies the current clip's edits if
    *  present, and is undoable as one step like a bulk paste. Throws on a payload that isn't a project. */
   importProject(data: AnimProject): { clips: number; bones: number; worklist: number } {
-    if (!data || typeof data !== 'object' || !Array.isArray(data.clips)) throw new Error("this file isn't an animation project");
+    if (!data || typeof data !== 'object' || !Array.isArray(data.clips)) throw new Error('not an animation project');
     const before = new Map<string, ProjEntry | null>();
     for (const rel of this.project.keys()) before.set(rel, this.cloneEntry(this.project.get(rel)!));
     for (const c of data.clips) if (!before.has(c.rel)) before.set(c.rel, null); // so undo drops the ones this load adds
@@ -7239,7 +7239,7 @@ export class CharacterEngine {
     const def = this.gripDef(hand); if (!def || !this.bodyBones.has(def.prop)) return null;
     const g = this.grips.get(def.hand), tick = this.snapTick(this.currentTick()), s = g ? this.sampleGrip(g, tick) : null;
     const otherGrip = this.grips.get(def.other);
-    const blocked = otherGrip?.keys.some((k) => k.w > 1e-4) ? `The ${def.other.includes('_R_') ? 'right' : 'left'} hand already grips this hand's item, and two hands can't grip each other.` : null;
+    const blocked = otherGrip?.keys.some((k) => k.w > 1e-4) ? `The ${def.other.includes('_R_') ? 'right' : 'left'} hand already grips this hand's item` : null;
     const item = this.gripItem(def)?.item.name ?? null;
     let short = 0; // the arm at full stretch still misses the spot by this much
     if (g && s && s.w >= 0.999 && g.follow.x && g.follow.y && g.follow.z && this.bodyBones.has(def.hand)) {

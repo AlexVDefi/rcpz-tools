@@ -16,7 +16,7 @@ export function ClipBar({ engine, actorId, clip, fps, xOfF, pxPerFrame, lastX, t
   const [live, setLive] = useState(false);
   if (clip.len <= 0) {
     return (
-      <button type="button" title={`Sequence of ${clip.seqCount} clips, not built yet. Click to open it`} onClick={(e) => onOpen(e.currentTarget)}
+      <button type="button" title="Not built yet. Click to open" onClick={(e) => onOpen(e.currentTarget)}
         style={{ all: 'unset', boxSizing: 'border-box', position: 'absolute', left: xOfF(clip.start), top, height, padding: '0 6px', display: 'flex', alignItems: 'center', fontSize: 10, borderRadius: 4, border: '1px dashed var(--muted)', color: 'var(--muted)', cursor: 'pointer', whiteSpace: 'nowrap', zIndex: 2 }}>
         Sequence ({clip.seqCount})
       </button>
@@ -58,7 +58,7 @@ export function ClipBar({ engine, actorId, clip, fps, xOfF, pxPerFrame, lastX, t
     {ghosts.map((f) => (
       <div key={f} title="Loops" style={{ position: 'absolute', left: xOfF(f), width: Math.max(2, xOfF(f + clip.len) - xOfF(f)), top: top + 2, height: height - 4, borderRadius: 4, border: `1px dashed color-mix(in srgb, ${tone} 45%, transparent)`, pointerEvents: 'none', zIndex: 1 }} />
     ))}
-    <div title={`${label}. Drag to move, drag the end to change speed (${clip.speed.toFixed(2)}x), click for settings`}
+    <div title={`${label} (${clip.speed.toFixed(2)}x). Drag to move, drag the end for speed, click for settings`}
       onPointerDown={(e) => down(e, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setLive(false); }}
       style={{ position: 'absolute', left: x0, width: w, top, height, borderRadius: 4, overflow: 'hidden', cursor: live ? 'grabbing' : 'grab', zIndex: 2, touchAction: 'none', fontSize: 10, lineHeight: `${height - 2}px`,
         background: `color-mix(in srgb, ${tone} ${active ? 26 : 16}%, var(--well))`, border: `1px solid color-mix(in srgb, ${tone} 70%, transparent)` }}>
@@ -126,26 +126,26 @@ export function ClipMenu({ engine, actorId, at, catalog, currentId, building, on
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <label style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }} title="Seconds into the scene before this survivor's clip starts">
+        <label style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }} title="Delay before the clip starts">
           Start<input key={`s${t.start}`} type="number" min={0} step={0.1} defaultValue={+t.start.toFixed(2)} onBlur={(e) => setTiming({ start: Number(e.target.value) || 0 })} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} style={num} />s
         </label>
-        <label style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }} title="Playback speed of this survivor's clip">
+        <label style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
           Speed<input key={`v${t.speed}`} type="number" min={0.05} step={0.05} defaultValue={+t.speed.toFixed(2)} onBlur={(e) => setTiming({ speed: Number(e.target.value) || 1 })} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} style={num} />x
         </label>
-        <Switch on={t.loop} onChange={(v) => setTiming({ loop: v })} label="Loop" title="Repeat the clip until the scene ends" />
+        <Switch on={t.loop} onChange={(v) => setTiming({ loop: v })} label="Loop" title="Repeat until the scene ends" />
       </div>
 
       <div style={{ borderTop: '1px solid var(--line)', paddingTop: 10, display: 'grid', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', flex: 1 }} title="Clips played one after another, each fading in from the last">Sequence</span>
-          {!!entries.length && <Tool onClick={() => { if (window.confirm('Clear this sequence?')) write([]); }} title="Clear the sequence"><IcoTrash size={13} /></Tool>}
+          <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', flex: 1 }} title="Clips played in order, with fades">Sequence</span>
+          {!!entries.length && <Tool onClick={() => { if (window.confirm('Clear this sequence?')) write([]); }} title="Clear sequence"><IcoTrash size={13} /></Tool>}
         </div>
         {entries.map((e, i) => (
           <div key={e.key} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <span style={{ fontSize: 11, color: 'var(--muted)', width: 14 }}>{i + 1}</span>
             <span title={e.name} style={{ fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.name}</span>
             <input type="number" min={1} step={1} value={e.loops} title="Times to play" onChange={(ev) => patch(i, { loops: Math.max(1, Math.round(Number(ev.target.value) || 1)) })} style={{ ...num, width: 40 }} />
-            {i > 0 ? <input type="number" min={0} step={0.05} value={e.blend} title="Fade in from the previous clip (seconds)" onChange={(ev) => patch(i, { blend: Math.max(0, Number(ev.target.value) || 0) })} style={{ ...num, width: 46 }} /> : <span style={{ width: 46 }} />}
+            {i > 0 ? <input type="number" min={0} step={0.05} value={e.blend} title="Fade-in (seconds)" onChange={(ev) => patch(i, { blend: Math.max(0, Number(ev.target.value) || 0) })} style={{ ...num, width: 46 }} /> : <span style={{ width: 46 }} />}
             <button type="button" className="iconbtn" disabled={i === 0} title="Earlier" aria-label="Earlier" onClick={() => swap(i, -1)} style={tiny}><IcoChevron rot={180} /></button>
             <button type="button" className="iconbtn" disabled={i === entries.length - 1} title="Later" aria-label="Later" onClick={() => swap(i, 1)} style={tiny}><IcoChevron /></button>
             <button type="button" className="iconbtn danger" title="Remove" aria-label="Remove" onClick={() => write(entries.filter((_, k) => k !== i))} style={tiny}><IcoX /></button>
@@ -172,7 +172,7 @@ export function ClipMenu({ engine, actorId, at, catalog, currentId, building, on
         </div>
         {!!entries.length && (
           <button type="button" className="pz-tool pz-primary" disabled={building || (!stale && !!built)} onClick={() => onBuild(actorId)} style={{ justifySelf: 'start' }}
-            title={stale ? 'Blend the clips and play them on this survivor' : 'Playing this sequence'}>
+            title={stale ? 'Blend and play' : 'Already playing'}>
             {building ? <span className="spinner" /> : <IcoPlay size={13} />}{building ? 'Building' : built && !stale ? 'Playing' : built ? 'Rebuild' : 'Play sequence'}
           </button>
         )}

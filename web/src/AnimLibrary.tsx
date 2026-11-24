@@ -101,13 +101,13 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
     try {
       const r = await engine.applyNodeEdits(pastable as never, activeNodes.map((n) => n.bone), { mode, skipEdited: keepTarget });
       bump();
-      toast(r.clips ? `Pasted onto ${plural(r.clips, 'animation')}${r.skipped ? `, kept ${r.skipped} existing edits` : ''}` : (r.errors[0] || 'Nothing to paste'));
+      toast(r.clips ? `Pasted onto ${plural(r.clips, 'animation')}${r.skipped ? `, ${r.skipped} kept` : ''}` : (r.errors[0] || 'Nothing to paste'));
     } finally { setBusy(false); }
   };
   const clearEdits = () => {
     if (!engine) return;
     const n = engine.clearClipEdits(clearable as never);
-    bump(); toast(n ? `Cleared edits on ${plural(n, 'animation')}. Undo brings them back.` : 'Nothing to clear');
+    bump(); toast(n ? `Cleared edits on ${plural(n, 'animation')}` : 'Nothing to clear');
   };
   const deleteSaved = () => {
     const names = savedPicked.map((i) => i.savedPose!.name);
@@ -129,11 +129,11 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
   const scopes = [
     { id: 'all' as const, label: 'All', title: 'Every animation' },
     { id: 'edited' as const, label: `Edited ${edited.length}`, title: 'Animations you changed' },
-    { id: 'saved' as const, label: `Saved ${saved.length}`, title: 'Saved animations, kept in this browser for every project' },
+    { id: 'saved' as const, label: `Saved ${saved.length}`, title: 'Kept in this browser' },
     ...(work ? [{ id: 'worklist' as const, label: `Worklist ${progress.total}`, title: `${work.name}: ${progress.done} of ${progress.total} done` }] : []),
   ];
-  const empty = effective === 'saved' ? 'No saved animations yet. Save one from the pose editor.'
-    : effective === 'edited' ? 'Nothing edited yet. Open an animation and pose it.'
+  const empty = effective === 'saved' ? 'No saved animations yet. Save from the pose editor.'
+    : effective === 'edited' ? 'No edited animations yet'
     : null;
 
   return (
@@ -170,8 +170,8 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
             }}
             extraControls={(
               <ToolGroup>
-                <Tool disabled={!copyable} onClick={() => { const n = engine?.copyNodeEdits() ?? 0; bump(); toast(n ? `Copied ${plural(n, 'handle')}. Select animations to paste onto.` : 'Nothing to copy'); }}
-                  title={copyable ? `Copy ${plural(copyable, 'edited handle')} from the open animation` : 'Copy edits (edit a handle first)'}><IcoCopy size={15} /></Tool>
+                <Tool disabled={!copyable} onClick={() => { const n = engine?.copyNodeEdits() ?? 0; bump(); toast(n ? `Copied ${plural(n, 'handle')}` : 'Nothing to copy'); }}
+                  title={copyable ? `Copy ${plural(copyable, 'edited handle')}` : 'Copy edits (edit a handle first)'}><IcoCopy size={15} /></Tool>
                 {undoLabel && <Tool onClick={() => { engine?.undoLastBulk(); bump(); toast('Undone'); }} title={`Undo: ${undoLabel}`}><IcoUndo size={15} /></Tool>}
               </ToolGroup>
             )}
@@ -200,11 +200,11 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
             <div style={{ width: 200 }}>
               <Segmented value={mode} onChange={setMode} options={[
-                { id: 'offset', label: 'Pose', title: 'Hold the copied pose for the whole clip' },
-                { id: 'timeline', label: 'Timeline', disabled: !xfer.animated, title: xfer.animated ? 'Copy the keys, stretched to each clip' : "The copied handles don't move over time" },
+                { id: 'offset', label: 'Pose', title: 'Hold pose for the whole clip' },
+                { id: 'timeline', label: 'Timeline', disabled: !xfer.animated, title: xfer.animated ? 'Stretch keys to each clip' : "Copied handles aren't animated" },
               ]} />
             </div>
-            <Switch on={keepTarget} onChange={setKeepTarget} label="Keep theirs" title="Animations that already edit these handles keep their own edits" />
+            <Switch on={keepTarget} onChange={setKeepTarget} label="Keep theirs" title="Keep existing edits on these handles" />
             <span style={{ flex: 1 }} />
             <button type="button" className="pz-tool pz-primary" disabled={!pastable.length || !activeNodes.length || busy} onClick={() => void paste()}
               title={!pastable.length ? 'Select animations to paste onto' : `Paste onto ${plural(pastable.length, 'animation')}`}>
@@ -240,7 +240,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
           {savedPicked.length === 1 && picked.length === 1 && <Tool onClick={() => setRenaming({ from: savedPicked[0].savedPose!.name, to: savedPicked[0].savedPose!.name })} title="Rename"><IcoPencil size={15} /></Tool>}
           {!!savedPicked.length && <Tool danger onClick={deleteSaved} title={`Delete ${plural(savedPicked.length, 'saved animation')}`}><IcoTrash size={15} /></Tool>}
           <button type="button" className={`pz-tool${xfer ? '' : ' pz-primary'}`} disabled={!exportable.length} onClick={() => onExport(exportable)}
-            title={exportable.length ? `Export ${plural(exportable.length, 'animation')} as .x` : 'Only edited or saved animations can be exported'}>
+            title={exportable.length ? `Export ${plural(exportable.length, 'animation')} as .x` : 'Select edited or saved animations'}>
             <IcoDownload size={14} />Export{exportable.length ? ` ${exportable.length}` : ''}
           </button>
         </div>

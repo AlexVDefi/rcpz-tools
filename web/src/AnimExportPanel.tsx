@@ -43,7 +43,7 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
     for (const row of rows) {
       if (!row.savedPose) continue;
       const base = (row.savedPose.base ?? clips.find((c) => c.name === row.savedPose!.data.clip)) as T | undefined;
-      if (!base) { result.errors.push(`${row.savedPose.name}: its original animation isn't loaded`); continue; }
+      if (!base) { result.errors.push(`${row.savedPose.name}: original animation not loaded`); continue; }
       try {
         const baked = await engine.bakeClipEdit(base, row.savedPose.data, prefix + row.savedPose.name + suffix);
         result.files.push({ rel: row.rel, ...baked });
@@ -77,7 +77,7 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
       const root = dir.replace(/[\\/]$/, '');
       for (const f of files) await b.writeFile(`${root}/${f.name}.x`, new TextEncoder().encode(f.text));
       toast(`Wrote ${files.length} clip${files.length === 1 ? '' : 's'} to ${root}${errors.length ? `. ${errors.length} skipped` : ''}`);
-    } catch (e) { toast("Couldn't export the files: " + (e instanceof Error ? e.message : String(e))); }
+    } catch (e) { toast("Couldn't export: " + (e instanceof Error ? e.message : String(e))); }
     finally { setBusy(null); }
   };
 
@@ -92,7 +92,7 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
             <span style={label}>Current animation</span>
             <div style={{ display: 'flex', gap: 6 }}>
               <input value={saveAsName} onChange={(e) => setSaveAsName(e.target.value)} placeholder={currentClip || 'AnimationSet name'}
-                title="AnimationSet name (leave blank to keep the clip's name)" style={{ ...input, flex: 1, minWidth: 0 }} />
+                title="Blank keeps the clip's name" style={{ ...input, flex: 1, minWidth: 0 }} />
               <button className="secondary" onClick={onDownloadX} title="Download as .x" style={btn}><IcoDownload size={14} />.x</button>
               {!!nativeBridge()?.writeFile && <Tool onClick={onSaveToFolder} title="Save .x to a folder"><IcoFolderDown /></Tool>}
             </div>
@@ -123,7 +123,7 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
               <IcoFolderDown size={14} />{busy === 'folder' ? 'Baking' : 'To folder'}
             </button>
           )}
-          <button disabled={!rows.length || !!busy} onClick={() => void exportZip()} title="Download the .x files in one .zip" style={{ ...btn, color: 'var(--on-accent)' }}>
+          <button disabled={!rows.length || !!busy} onClick={() => void exportZip()} title="Download as one .zip" style={{ ...btn, color: 'var(--on-accent)' }}>
             <IcoDownload size={14} />{busy === 'zip' ? 'Baking' : rows.length ? `Export ${rows.length}` : 'Export'}
           </button>
         </div>
