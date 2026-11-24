@@ -56,7 +56,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   const sub = (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{editState.clip}</span>
-      {edited.size > 0 && <span title={`${plural(edited.size, 'bone')} edited`} style={{ flex: 'none', fontSize: 10, fontWeight: 700, color: 'var(--sel)', padding: '1px 6px', borderRadius: 999, background: 'var(--raised)' }}>{edited.size}</span>}
+      {edited.size > 0 && <span title={`${plural(edited.size, 'handle')} edited`} style={{ flex: 'none', fontSize: 10, fontWeight: 700, color: 'var(--sel)', padding: '1px 6px', borderRadius: 999, background: 'var(--raised)' }}>{edited.size}</span>}
     </span>
   );
   const footer = (
@@ -68,7 +68,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
       <span style={{ flex: 1 }} />
       <Tool onClick={() => setNewOpen(true)} title="New animation"><IcoNewAnim /></Tool>
       <Tool onClick={onExport} title="Export animations"><IcoExport /></Tool>
-      <Tool danger={confirmReset} disabled={!edited.size} title={confirmReset ? `Click again to reset ${plural(edited.size, 'bone')}` : 'Reset all edits'}
+      <Tool danger={confirmReset} disabled={!edited.size} title={confirmReset ? `Click again to reset ${plural(edited.size, 'handle')}` : 'Reset all edits'}
         onClick={() => { if (!confirmReset) { setConfirmReset(true); return; } setConfirmReset(false); eng?.clearBoneEdits(); bump(); }}><IcoReset /></Tool>
       <IconMenu icon={<IcoMore />} title="More" items={[
         { label: 'Copy edits to other animations', icon: <IcoSpread size={14} />, disabled: !copyable, onClick: () => { eng?.copyNodeEdits(); bump(); onBrowseAnims(); } },
@@ -88,9 +88,9 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
           ]} />
           <span style={{ flex: 1 }} />
           <ToolGroup>
-            <Tool active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Nodes on held items"><IcoItemNodes /></Tool>
+            <Tool active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Handles on held items"><IcoItemNodes /></Tool>
             {eng.propNodesOn() && <Tool active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title="Turn held items around their center"><IcoPivot /></Tool>}
-            <Tool active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Finger nodes"><IcoFingers /></Tool>
+            <Tool active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Finger handles"><IcoFingers /></Tool>
           </ToolGroup>
         </div>
       )}
@@ -102,16 +102,16 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
             <span style={{ flex: '0 1 auto', minWidth: 0, fontSize: selectedBones.length > 1 ? 12 : mobile ? 14 : 13, fontWeight: selectedBones.length > 1 ? 500 : 600, color: selectedBones.length > 1 ? 'var(--muted)' : 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{boneLabel(primary)}</span>
             <span style={{ flex: 'none', color: 'var(--muted)', display: 'grid' }}><IcoChevron size={12} /></span>
             <span style={{ flex: 1 }} />
-            <select value={primary} onChange={(e) => { if (e.target.value) { eng.selectBone(e.target.value); bump(); } }} aria-label="Selected bone" title="Switch bone"
+            <select value={primary} onChange={(e) => { if (e.target.value) { eng.selectBone(e.target.value); bump(); } }} aria-label="Selected handle" title="Switch handle"
               style={{ position: 'absolute', inset: 0, width: '100%', opacity: 0, cursor: 'pointer' }}>
               {[...editState.bones, ...selectedBones.filter((b) => !editState.bones.includes(b))].map((b) => <option key={b} value={b}>{boneLabel(b)}{[edited.has(b) && 'edited', eng.boneFreezeTick(b) != null && 'held'].filter(Boolean).map((t) => `  · ${t}`).join('')}</option>)}
             </select>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 6px' }}>
             <Tool disabled={!edited.has(primary)} onClick={() => { eng.resetBones(selectedBones.length ? selectedBones : [primary]); bump(); }} title="Reset to the animation's own pose"><IcoReset /></Tool>
-            <Tool disabled={!canMirror} onClick={() => { eng.copyBones(); eng.pasteMirror(); bump(); }} title={canMirror ? `Mirror onto the ${boneLabel(other!).toLowerCase()}` : other ? 'Mirror (pose this bone first)' : 'Mirror (no matching bone)'}><IcoMirror /></Tool>
-            <Tool disabled={!keyed} onClick={() => { eng.copyBones(); bump(); }} title={keyed ? 'Copy keys' : 'Copy keys (pose this bone first)'}><IcoCopy /></Tool>
-            <Tool disabled={!clip} onClick={() => { eng.pasteBones(); bump(); }} title={clip ? `Paste ${plural(clip, 'copied bone')}` : 'Paste (copy a bone first)'}><IcoPaste /></Tool>
+            <Tool disabled={!canMirror} onClick={() => { eng.copyBones(); eng.pasteMirror(); bump(); }} title={canMirror ? `Mirror onto the ${boneLabel(other!).toLowerCase()}` : other ? 'Mirror (pose this handle first)' : 'Mirror (no matching bone)'}><IcoMirror /></Tool>
+            <Tool disabled={!keyed} onClick={() => { eng.copyBones(); bump(); }} title={keyed ? 'Copy keys' : 'Copy keys (pose this handle first)'}><IcoCopy /></Tool>
+            <Tool disabled={!clip} onClick={() => { eng.pasteBones(); bump(); }} title={clip ? `Paste ${plural(clip, 'copied handle')}` : 'Paste (copy a handle first)'}><IcoPaste /></Tool>
             <HoldTool eng={eng} nodes={selectedBones} bump={bump} />
             <span style={{ flex: 1 }} />
             <Tool active={tuneOpen} onClick={toggleTune} title="Exact rotation and offset"><IcoSliders /></Tool>
@@ -132,7 +132,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
       </>) : eng && (
         <div style={{ padding: '16px 10px 14px', borderRadius: 8, border: '1px dashed var(--line)', textAlign: 'center' }}>
           <div style={{ display: 'inline-grid', placeItems: 'center', width: 34, height: 34, borderRadius: 999, background: 'var(--accent-soft)', color: 'var(--accent-text)', marginBottom: 8 }}><IcoTarget size={16} /></div>
-          <div style={{ fontSize: 13, color: 'var(--text)', fontWeight: 600 }} title={`Drag a node to pose it, or press ${bindLabel(k.selectAll)} for all`}>Pick a node on the body</div>
+          <div style={{ fontSize: 13, color: 'var(--text)', fontWeight: 600 }} title={`Drag a handle to pose it, or press ${bindLabel(k.selectAll)} for all`}>Pick a handle on the body</div>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 12 }}>
             {([['ik', 'Reach'], ['pole', 'Bend'], ['aim', 'Aim'], ['move', 'Hips']] as const).map(([r, l]) => (
               <span key={r} title={{ ik: 'Hands and feet', pole: 'Elbows and knees', aim: 'Spine, shoulders, head', move: 'Hips: the whole body' }[r]} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--muted)' }}>
@@ -199,7 +199,7 @@ function HoldDetail({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[
       <span style={{ color: 'var(--accent-text)', display: 'grid' }}><IcoPin size={12} /></span>
       <span style={{ flex: 1 }}>{same ? `Held from frame ${eng.frameOfTick(frozen[0])}` : 'Held from mixed frames'}</span>
       {!atHere && <Tool onClick={() => { eng.setBonesFrozen(targets, here); bump(); }} title={`Hold from frame ${eng.frameOfTick(here)} instead`}><IcoHere size={14} /></Tool>}
-      <Tool active={eng.freezeChildrenOn()} onClick={() => { eng.setFreezeChildren(!eng.freezeChildrenOn()); bump(); }} title="Also hold the bones below it (fingers, or arms off the chest)"><IcoTree size={14} /></Tool>
+      <Tool active={eng.freezeChildrenOn()} onClick={() => { eng.setFreezeChildren(!eng.freezeChildrenOn()); bump(); }} title="Also hold the handles below it (fingers, or arms off the chest)"><IcoTree size={14} /></Tool>
     </div>
   );
 }
@@ -260,7 +260,7 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
     <Section id="pose-contact" label={`Hold onto ${partner}`}>
       <Status color="var(--warn)" on={st.holding} text={status} />
       <select value={want} onChange={(e) => { if (st.has) { if (eng.setContactTarget(name, e.target.value)) bump(); } else setPick(e.target.value); }}
-        title={st.has ? 'Move the hold to another bone' : 'Bone to hold, nearest first'} style={{ ...ui.field, width: '100%', height: 28, fontSize: 12, marginBottom: 8, borderRadius: 6 }}>
+        title={st.has ? 'Move the hold to another handle' : 'Handle to hold, nearest first'} style={{ ...ui.field, width: '100%', height: 28, fontSize: 12, marginBottom: 8, borderRadius: 6 }}>
         {options.map((o) => <option key={o.bone} value={o.bone}>{o.label}{o.cm >= 0 ? ` (${o.cm} cm)` : ''}</option>)}
       </select>
       {st.short > 0.005 && <Warn>Out of reach by {(st.short * 100).toFixed(1)} cm</Warn>}
@@ -418,14 +418,14 @@ function HelpModal({ onClose }: { onClose: () => void }) {
           {legend('#ff3db1', 'Elbows and knees: bend direction')}
           {legend('#33cc99', 'Spine, chest, shoulders, head, fingers: aim and bend')}
           {legend('#cc66ff', 'Hips: move the whole body')}
-          {legend('#ffb034', 'Prop nodes: held items')}
+          {legend('#ffb034', 'Prop handles: held items')}
         </ul>
         <div style={helpHead}>Handling</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           <li>Shift-click to select several, then drag one to move them all.</li>
           <li>Shift-drag on empty space to box select. Click empty space to deselect.</li>
           <li><b>G</b> moves, <b>R</b> rotates, then <b>X</b> / <b>Y</b> / <b>Z</b> locks the axis. Click or Enter confirms, Esc cancels.</li>
-          <li>Scroll while dragging a node to rotate it. R switches the axis.</li>
+          <li>Scroll while dragging a handle to rotate it. R switches the axis.</li>
         </ul>
         <div style={helpHead}>Two-handed grips</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -434,7 +434,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         </ul>
         <div style={helpHead}>Reusing edits</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          <li><b>Copy</b> the nodes you changed, then <b>Paste onto animations</b> and tick the targets. Shift-click ticks a range.</li>
+          <li><b>Copy</b> the handles you changed, then <b>Paste onto animations</b> and tick the targets. Shift-click ticks a range.</li>
           <li><b>Pose offset</b> holds the pose for the whole clip. <b>Full timeline</b> stretches the keys to fit.</li>
           <li>Edits stack on top of each clip's own motion. <b>Undo</b> reverts the last paste.</li>
         </ul>
@@ -451,7 +451,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         {row('Copy / Paste keyframes', `${bindLabel(k.copyKeys)} / ${bindLabel(k.pasteKeys)}`)}
         {row('Delete selection', bindLabel(k.delete))}
         {row('Deselect / cancel', bindLabel(k.deselect))}
-        {row('Select all nodes (over the view) or keys (over the timeline)', `${bindLabel(k.selectAll)} / ${bindLabel(k.deselectAll)} to clear`)}
+        {row('Select all handles (over the view) or keys (over the timeline)', `${bindLabel(k.selectAll)} / ${bindLabel(k.deselectAll)} to clear`)}
         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>Change hotkeys, colors and camera controls in Settings.</div>
       </div>
     </ModalShell>

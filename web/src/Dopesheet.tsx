@@ -325,7 +325,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const freezeTickAt = (clientX: number) => Math.max(lo, Math.min(tl.scaledEnd, snap(fToTick(fracAt(clientX) * SF))));
   const freezeHere = () => { eng.setBonesFrozen(selTargets, eng.currentTick()); bump(); };
   const unfreezeGroup = (bones: string[]) => { eng.setBonesFrozen(bones, null); bump(); };
-  const selFreezeTitle = !selTargets.length ? 'Select a node first' : selFrozen ? 'Move selected freeze here' : 'Freeze selected at playhead';
+  const selFreezeTitle = !selTargets.length ? 'Select a handle first' : selFrozen ? 'Move selected freeze here' : 'Freeze selected at playhead';
   const selFreeze = freezeLanes.find((l) => l.bone === freezeSel)?.freeze ?? null;
   selFreezeRef.current = selFreeze?.bones ?? null;
   const pickFreeze = (key: string) => { setFreezeSel(key); if (keySel.size) setKeySel(new Set()); };
@@ -497,7 +497,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         <IconMenu icon={<IcoMore />} title="More timeline options" items={[
           { label: 'Auto-ends: first edit also keys both ends', icon: <IcoEnds />, badge: autoEnds ? 'On' : 'Off', onClick: toggleAutoEnds },
           { label: 'Survivor paths', icon: <IcoPath />, badge: showPaths ? 'On' : 'Off', onClick: () => { const n = !showPaths; setShowPaths(n); eng.setShowPaths(n); } },
-          { label: 'Selected bone only', icon: <IcoFilter />, badge: selOnly ? 'On' : 'Off', onClick: () => setSelOnly((v) => !v) },
+          { label: 'Selected handle only', icon: <IcoFilter />, badge: selOnly ? 'On' : 'Off', onClick: () => setSelOnly((v) => !v) },
           { label: 'Fit to view', icon: <IcoFit />, onClick: doFit },
         ]} />
         {onClose && <SheetTool title="Close the timeline" onClick={onClose}><IcoX size={14} /></SheetTool>}
@@ -530,7 +530,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <SheetTool m on={autoEnds} title="First edit also keys both ends" onClick={toggleAutoEnds}><IcoEnds />Auto-ends</SheetTool>
-                <SheetTool m on={selOnly} title="Show selected bone only" onClick={() => setSelOnly((v) => !v)}><IcoFilter />Selected only</SheetTool>
+                <SheetTool m on={selOnly} title="Show selected handle only" onClick={() => setSelOnly((v) => !v)}><IcoFilter />Selected only</SheetTool>
                 {objLanes > 1 && <SheetTool m on={solo} title="Show selected survivor only" onClick={toggleSolo}><IcoUser />Selected survivor</SheetTool>}
                 <SheetTool m on={loop} title="Loop playback" onClick={onToggleLoop}><IcoLoop />Loop</SheetTool>
               </div>
@@ -611,7 +611,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                 style={{ marginLeft: 6, width: 14, height: 14, borderRadius: 999, border: '1px solid var(--line)', color: 'var(--text)' }}><IcoPlus size={10} /></button>} />
             {evOpen && <div style={{ height: EVL }} />}
           </>)}
-          <SecHead h={SECH} label="Bones" open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
+          <SecHead h={SECH} label="Handles" open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
           {summaryTicks.length > 0 && <div title="Every keyed frame" style={{ height: SUM, fontSize: 11, color: 'var(--muted)', lineHeight: `${SUM}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isMobile ? 'All' : 'Summary'}</div>}
           <div ref={gutterVpRef} style={{ height: sections.bones ? 0 : lanesShown, overflowY: 'hidden', paddingBottom: sections.bones ? 0 : 2 }}>
             {tracks.map((t) => t.freeze ? (

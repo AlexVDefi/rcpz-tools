@@ -2142,7 +2142,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const n = eng.matchStartPose(pose, blend);
     eng.seekClipEdge(false);
     setBoneTick((t) => t + 1); setGwTick((t) => t + 1);
-    notify(n ? `Starts where ${srcLabel} ends (${n} bones keyed). Ctrl+Z undoes it.` : `Already starts where ${srcLabel} ends`);
+    notify(n ? `Starts where ${srcLabel} ends (${n} handles keyed). Ctrl+Z undoes it.` : `Already starts where ${srcLabel} ends`);
   });
   const gwCurrent = gwJob?.clips.find((c) => c.animName.toLowerCase() === (clips.find((x) => x.id === currentClipId)?.name ?? '').toLowerCase()) ?? null;
   const gwCurrentEvents = gwCurrent ? gwEvents[gwCurrent.animName] ?? gwCurrent.events : [];
@@ -4306,8 +4306,8 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
           <Segmented<'male' | 'female'> value={gender} onChange={setGender} options={[{ id: 'male', label: 'Male' }, { id: 'female', label: 'Female' }]} />
         </div>
         <div style={{ margin: '0 0 12px' }}>
-          <Switch on={dressShown} disabled={dressWorn} onChange={onToggleDress} label="Dress bones"
-            title={dressWorn ? 'On while a dress is worn' : 'Dress and skirt bones and mesh. Off by default so props fit between the legs.'} />
+          <Switch on={dressShown} disabled={dressWorn} onChange={onToggleDress} label="Dress handles"
+            title={dressWorn ? 'On while a dress is worn' : 'Dress and skirt handles and mesh. Off by default so props fit between the legs.'} />
         </div>
         {/* Character size, applied the way the game applies it: one uniform factor over the whole
             model. The floor, tiles and placed props stay world-size, so a scaled character can be

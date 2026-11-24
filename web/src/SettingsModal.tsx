@@ -80,7 +80,7 @@ export function SettingsModal({ onClose, initialTab = 'camera' }: { onClose: () 
           <IconBtn small title="Close" onClick={onClose}><IcoX /></IconBtn>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--line)' }}>
-          <Segmented value={tab} onChange={setTab} options={[{ id: 'camera', label: 'Camera' }, { id: 'keys', label: 'Keybinds' }, { id: 'nodes', label: 'Pose nodes' }]} />
+          <Segmented value={tab} onChange={setTab} options={[{ id: 'camera', label: 'Camera' }, { id: 'keys', label: 'Keybinds' }, { id: 'nodes', label: 'Handles' }]} />
           {note && <span className="infoi">i<span className="tip">{note}</span></span>}
           <span style={{ flex: 1 }} />
           <span style={{ fontSize: 12, color: 'var(--muted)' }} title="Show debug buttons, like Export character data">Developer</span>
@@ -120,9 +120,9 @@ export function SettingsModal({ onClose, initialTab = 'camera' }: { onClose: () 
           })}
 
           {tab === 'nodes' && (<>
-            {slider('Node size', 'Pose node size', s.nodes.scale, 0.4, 2.5, `${s.nodes.scale.toFixed(2)}x`, (v) => patchNodes({ scale: v }))}
-            {slider('Node opacity', 'Pose node opacity', s.nodes.opacity, 0.1, 1, `${Math.round(s.nodes.opacity * 100)}%`, (v) => patchNodes({ opacity: v }))}
-            {slider('Selected opacity', 'Selected or hovered node opacity', s.nodes.selectedOpacity, 0.1, 1, `${Math.round(s.nodes.selectedOpacity * 100)}%`, (v) => patchNodes({ selectedOpacity: v }))}
+            {slider('Handle size', 'Handle size', s.nodes.scale, 0.4, 2.5, `${s.nodes.scale.toFixed(2)}x`, (v) => patchNodes({ scale: v }))}
+            {slider('Handle opacity', 'Handle opacity', s.nodes.opacity, 0.1, 1, `${Math.round(s.nodes.opacity * 100)}%`, (v) => patchNodes({ opacity: v }))}
+            {slider('Selected opacity', 'Selected or hovered handle opacity', s.nodes.selectedOpacity, 0.1, 1, `${Math.round(s.nodes.selectedOpacity * 100)}%`, (v) => patchNodes({ selectedOpacity: v }))}
             {NODE_ROLES.map((r) => (
               <div key={r.id} style={row}>
                 <span style={lbl}>{r.label}</span>

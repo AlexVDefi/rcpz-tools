@@ -152,9 +152,9 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
                 </select>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
-                <span style={{ ...rowLabel, width: 46 }}>Bone</span>
+                <span style={{ ...rowLabel, width: 46 }}>Handle</span>
                 <select value={fl.bone ?? ''} onChange={(e) => setFollow({ bone: e.target.value || null })} style={selStyle}
-                  title="Follow a hand or other bone">
+                  title="Follow a hand or another handle">
                   <option value="">Whole body</option>
                   {(eng?.followBoneOptions(fl.target) ?? []).map((h) => <option key={h.bone} value={h.bone}>{h.label}</option>)}
                 </select>

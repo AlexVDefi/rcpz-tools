@@ -23,7 +23,7 @@ function groups(s: Settings): { title: string; rows: Row[] }[] {
     { title: 'Playback', rows: [k('playPause'), k('stepPrev'), k('stepNext'), k('clipStart'), k('clipEnd')] },
     { title: 'Camera', rows: [k('viewFrame'), k('viewIso'), k('viewFront'), k('viewBack'), k('viewRight'), k('viewLeft'), k('viewTop'), k('viewBottom'), k('viewOpposite'), k('orbitLeft'), k('orbitRight'), k('orbitUp'), k('orbitDown')] },
     { title: 'Selected survivor or prop', rows: [['Move', 'G'], ['Rotate', 'R'], ['Scale', 'S'], ['Lock to an axis', 'X / Y / Z'], ['Confirm', 'Enter'], ['Duplicate', bindLabel(s.keys.duplicate)]] },
-    { title: 'Pose editor', rows: [k('savePose'), k('saveAs'), ['Move node', 'G'], ['Rotate node', 'R'], ['Lock to an axis', 'X / Y / Z'], k('copyKeys'), k('pasteKeys'), k('selectAll'), k('deselectAll')] },
+    { title: 'Pose editor', rows: [k('savePose'), k('saveAs'), ['Move handle', 'G'], ['Rotate handle', 'R'], ['Lock to an axis', 'X / Y / Z'], k('copyKeys'), k('pasteKeys'), k('selectAll'), k('deselectAll')] },
     { title: 'Build', rows: [['Place / erase', 'E'], ['Next / previous piece', 'R / Shift+R'], ['Pick a piece', '1-9']] },
   ];
 }
