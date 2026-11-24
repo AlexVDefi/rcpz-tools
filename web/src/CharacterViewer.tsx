@@ -3103,7 +3103,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               ><IcoAutoPose size={16} /></Tool></Badged>
             )}
             {!isMobile && (
-              <Badged dot={physicsOn && !physPanelOpen ? 'var(--ok)' : undefined}><Tool active={physPanelOpen} title={physicsOn && !physPanelOpen ? 'Physics (shown on the body)' : 'Physics: centre of mass, spin and supports'}
+              <Badged dot={physicsOn && !physPanelOpen ? 'var(--ok)' : undefined}><Tool active={physPanelOpen} title={physicsOn && !physPanelOpen ? 'Physics (shown on the body)' : 'Physics: center of mass, spin and supports'}
                 onClick={() => { if (physPanelOpen) { openPanel('physics', false); return; } openPanel('physics'); if (!physicsOn) { setPhysicsOn(true); engineRef.current?.setPhysicsView(true); } }}><IcoPhysics size={16} /></Tool></Badged>
             )}
             {!isMobile && <span style={{ width: 1, height: 18, background: 'var(--line)', margin: '0 2px' }} />}
@@ -4068,7 +4068,7 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
 
             <div style={hdr}>GIF</div>
             <div style={row}><span style={lab}>Resolution</span><select value={e.gifRes} onChange={(ev) => setE({ gifRes: Number(ev.target.value) })} style={sel}>{resOpts([256, 360, 512, 720])}</select></div>
-            <div style={row}><span style={lab}>Colours</span><select value={e.gifColors} onChange={(ev) => setE({ gifColors: Number(ev.target.value) })} style={sel}>{[32, 64, 128, 256].map((v) => <option key={v} value={v}>{v}</option>)}</select></div>
+            <div style={row}><span style={lab}>Colors</span><select value={e.gifColors} onChange={(ev) => setE({ gifColors: Number(ev.target.value) })} style={sel}>{[32, 64, 128, 256].map((v) => <option key={v} value={v}>{v}</option>)}</select></div>
             <div style={row}><span style={lab}>Frame rate</span><select value={e.gifFps} onChange={(ev) => setE({ gifFps: Number(ev.target.value) })} style={sel}>{[10, 12, 15, 20, 24, 30].map((v) => <option key={v} value={v}>{v} fps</option>)}</select></div>
 
             <div style={hdr}>MP4 / video</div>
@@ -4419,7 +4419,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
                 {gender === 'male' && <Segmented<'hair' | 'beard'> value={kind} onChange={setKind} options={[{ id: 'hair', label: 'Hair' }, { id: 'beard', label: 'Beard' }]} />}
               </div>
               <ColorPicker value={color} onChange={(hex) => onRecolour(kind, hex)} title="Color"
-                match={kind === 'beard' ? { on: matchBeard, onToggle: onToggleMatchBeard, label: 'Match hair colour' } : undefined} />
+                match={kind === 'beard' ? { on: matchBeard, onToggle: onToggleMatchBeard, label: 'Match hair color' } : undefined} />
             </>
           )}
           renderThumb={(it) => it.name === 'None'

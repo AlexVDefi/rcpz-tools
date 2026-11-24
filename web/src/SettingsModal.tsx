@@ -128,7 +128,7 @@ export function SettingsModal({ onClose, initialTab = 'camera' }: { onClose: () 
                 <span style={lbl}>{r.label}</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 11, color: 'var(--muted)' }}>{s.nodes.colors[r.id]}</span>
-                  <input type="color" value={s.nodes.colors[r.id]} onChange={(e) => setColor(r.id, e.target.value)} aria-label={`${r.label} colour`} style={{ width: 34, height: 24, padding: 0, border: '1px solid var(--line)', borderRadius: 6, background: 'transparent', cursor: 'pointer' }} />
+                  <input type="color" value={s.nodes.colors[r.id]} onChange={(e) => setColor(r.id, e.target.value)} aria-label={`${r.label} color`} style={{ width: 34, height: 24, padding: 0, border: '1px solid var(--line)', borderRadius: 6, background: 'transparent', cursor: 'pointer' }} />
                 </span>
               </div>
             ))}

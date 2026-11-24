@@ -25,7 +25,7 @@ export function PhysicsPanel({ eng, editing, bump, onClose }: { eng: CharacterEn
         </button>
       )}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <Switch on={on} onChange={(v) => run(() => eng.setPhysicsView(v))} label="Show on body" title="Centre of mass, its path, the spin and what holds the body up" />
+        <Switch on={on} onChange={(v) => run(() => eng.setPhysicsView(v))} label="Show on body" title="Center of mass, its path, the spin and what holds the body up" />
       </div>
       {!st ? (
         on && <div style={note}>Play or pick a clip</div>

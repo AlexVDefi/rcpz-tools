@@ -89,7 +89,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
           <span style={{ flex: 1 }} />
           <ToolGroup>
             <Tool active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Nodes on held items"><IcoItemNodes /></Tool>
-            {eng.propNodesOn() && <Tool active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title="Turn held items around their centre"><IcoPivot /></Tool>}
+            {eng.propNodesOn() && <Tool active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title="Turn held items around their center"><IcoPivot /></Tool>}
             <Tool active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Finger nodes"><IcoFingers /></Tool>
           </ToolGroup>
         </div>
@@ -121,7 +121,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
             <div style={{ display: 'grid', gridTemplateColumns: '18px repeat(3, 1fr)', alignItems: 'center', gap: 6, padding: '8px 10px 10px', borderTop: '1px solid var(--line)' }}>
               <span title="Rotation (degrees)" style={{ color: 'var(--muted)', display: 'grid' }}><IcoReset size={13} /></span>
               {[0, 1, 2].map((i) => <ScrubField key={`r${i}`} axis={'XYZ'[i]} value={cur.euler[i]} step={0.5} unit="°" min={-180} max={180} onChange={(v) => setRot(i, v)} />)}
-              <span title="Offset (metres)" style={{ color: 'var(--muted)', display: 'grid' }}><IcoMove size={13} /></span>
+              <span title="Offset (meters)" style={{ color: 'var(--muted)', display: 'grid' }}><IcoMove size={13} /></span>
               {[0, 1, 2].map((i) => <ScrubField key={`p${i}`} axis={'XYZ'[i]} value={cur.pos[i]} step={0.002} digits={3} min={-0.5} max={0.5} onChange={(v) => setPos(i, v)} />)}
             </div>
           )}

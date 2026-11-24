@@ -55,7 +55,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-09-28',
     title: 'Body types, the same as ProjectLifeZoid',
     items: [
-      'A Body type section on the Character tab: the ProjectLifeZoid body editor with the same 24 sliders, the same natural limits and the same ten presets, from Slim and Athletic to Large, with a height readout in feet and centimetres. Double-click or right-click a slider to reset it.',
+      'A Body type section on the Character tab: the ProjectLifeZoid body editor with the same 24 sliders, the same natural limits and the same ten presets, from Slim and Athletic to Large, with a height readout in feet and centimeters. Double-click or right-click a slider to reset it.',
       'Bodies change only how the survivor is drawn. Animations, poses and exported clips are untouched, clothing and hair follow the body, hats stay on the head, and the feet stay planted.',
       'Bring a PLZ character over with its body: the look code from the Survivor Studio Export mod carries the body type on ProjectLifeZoid servers, and importing a character from a server save picks up its body too.',
       'Copy code and Paste code move a body between survivors, and accept a body code straight from PLZ.',
@@ -114,7 +114,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       'Pose your survivor by hand: grab any joint to move or rotate it, adjust finger and hand-held prop bones, and scrub a timeline to pose at any frame. Save your edits as reusable poses and reload them later.',
       'Keyboard control: Space plays/pauses, the arrow keys step a frame, and Shift+Arrow jumps to the clip start or end. A new Settings panel lets you rebind every shortcut, remap the camera buttons, and restyle the pose nodes.',
-      'Advanced export options: pick the resolution for PNG, GIF and MP4; choose the MP4 codec (H.264, VP9, and more where your browser supports it) and quality; set the colour count and frame rate for GIFs.',
+      'Advanced export options: pick the resolution for PNG, GIF and MP4; choose the MP4 codec (H.264, VP9, and more where your browser supports it) and quality; set the color count and frame rate for GIFs.',
       'Show or hide your survivor\'s skirt or dress, and place props through it.',
       'Posing polish: held props stay glued to the hand as you edit, elbow and knee bends stay steady when you move a hand or foot, clicking a node grabs exactly where you see it, and an edited animation exports exactly as it looks in the editor.',
       'Developer mode (Settings): reveals extra tools, starting with an "Export character data" button that saves a readable JSON of everything worn and where each mesh, texture and item comes from.',
@@ -122,12 +122,12 @@ export const CHANGELOG: ChangelogEntry[] = [
   },
   {
     date: '2026-07-24',
-    title: 'Zombie skins, body-mod support and a new colour picker',
+    title: 'Zombie skins, body-mod support and a new color picker',
     items: [
       'Give your survivor a zombie skin straight from the Character panel, for male or female bodies.',
       'Better support for body mods: pick which body and which skin textures to use (the game’s or the mod’s), and filter clothing down to what’s made for that body. If a body’s custom layout means painted-on clothing won’t line up, you’re warned and can hide it.',
-      'Recolour tintable clothing more easily: the colour swatch now shows on every tintable item while you browse, and a colour you pick before wearing is applied the moment you equip it.',
-      'A new colour picker with a colour square, a hue slider and the hex code shown by default (one tap switches to RGB), plus a “match hair” option for your beard colour.',
+      'Recolor tintable clothing more easily: the color swatch now shows on every tintable item while you browse, and a color you pick before wearing is applied the moment you equip it.',
+      'A new color picker with a color square, a hue slider and the hex code shown by default (one tap switches to RGB), plus a “match hair” option for your beard color.',
       'Modded and vanilla hairstyles now appear together, with a tag on the modded ones.',
       'Fixes: unloaded local mods no longer come back on refresh, a modded item with no attach point no longer sticks to the head, and browsing hair and beards is smoother.',
     ],
