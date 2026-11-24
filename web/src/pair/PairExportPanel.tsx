@@ -9,7 +9,7 @@ import { defaultPairNames, heldNodeXml, holderNodeXml, offsetsRecord, type PairN
 const input: CSSProperties = { height: 28, boxSizing: 'border-box', fontSize: 12, padding: '0 8px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)', minWidth: 0 };
 const btn: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', fontSize: 12 };
 const label: CSSProperties = { width: 110, fontSize: 12, color: 'var(--muted)' };
-const pre: CSSProperties = { margin: 0, padding: 8, fontSize: 11, lineHeight: 1.45, background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 6, overflow: 'auto', maxHeight: 150, whiteSpace: 'pre', fontFamily: 'ui-monospace,SFMono-Regular,Menlo,monospace' };
+const pre: CSSProperties = { margin: 0, padding: 8, fontSize: 11, lineHeight: 1.45, background: 'var(--well)', borderRadius: 6, overflow: 'auto', maxHeight: 150, whiteSpace: 'pre', fontFamily: 'ui-monospace,SFMono-Regular,Menlo,monospace' };
 
 type Props = { engine: CharacterEngine; toast: (msg: string) => void; missing: ReactNode };
 

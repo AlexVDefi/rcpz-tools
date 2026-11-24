@@ -85,7 +85,7 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
   const sample = (affix === 'prefix' ? affixText : '') + (names[0] || currentClip || 'Bob_Idle') + (affix === 'suffix' ? affixText : '');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 8, background: 'var(--well)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', borderRadius: 8, background: 'var(--well)' }}>
 
         {savable && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
@@ -102,7 +102,7 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 16px' }}>
           <span style={label}>{rows.length ? `${rows.length} animation${rows.length === 1 ? '' : 's'}` : 'Nothing selected'}</span>
           {!!rows.length && (
-            <div style={{ maxHeight: 132, overflowY: 'auto', background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 6, padding: '4px 8px' }}>
+            <div style={{ maxHeight: 132, overflowY: 'auto', background: 'var(--raised)', borderRadius: 6, padding: '4px 8px' }}>
               {names.map((n, i) => <div key={rows[i].id} style={{ fontSize: 12, lineHeight: '22px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n}</div>)}
             </div>
           )}

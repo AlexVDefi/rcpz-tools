@@ -35,7 +35,7 @@ const IcoStatus = ({ s }: { s: WorklistStatus }) => (
   <Svg size={13}><circle cx={12} cy={12} r={7} fill={s === 'done' ? 'currentColor' : 'none'} />{s === 'wip' && <path d="M12 5a7 7 0 0 1 0 14z" fill="currentColor" />}</Svg>
 );
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const pill = { fontSize: 11, color: 'var(--ok)', border: '1px solid var(--line)', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap' } as const;
+const pill = { fontSize: 11, color: 'var(--ok)', background: 'var(--raised)', borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap' } as const;
 const bar = { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderTop: '1px solid var(--line)', flexWrap: 'wrap' } as const;
 
 /** Every animation in one place: browse, filter to what you edited, saved or planned, then act on a selection. */
@@ -193,7 +193,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
           {xfer.nodes.map((n) => (
             <button key={n.bone} type="button" className="pz-tool" aria-pressed={!nodesOff.has(n.bone)} title={`${plural(n.bones, 'bone')}${n.animated ? ', animated' : ''}`}
               onClick={() => setNodesOff((p) => { const s = new Set(p); if (s.has(n.bone)) s.delete(n.bone); else s.add(n.bone); return s; })}
-              style={{ height: 24, padding: '0 8px', borderRadius: 999, border: '1px solid var(--line)', fontWeight: 500 }}>{n.label}</button>
+              style={{ height: 24, padding: '0 8px', borderRadius: 999, border: 'none', fontWeight: 500 }}>{n.label}</button>
           ))}
           <span style={{ flex: 1 }} />
           <Tool onClick={() => { engine?.clearNodeXfer(); bump(); }} title="Clear copied edits"><IcoX /></Tool>

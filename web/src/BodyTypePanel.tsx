@@ -42,7 +42,7 @@ export default function BodyTypePanel({ shape, gender, charScale, onChange }: {
   };
 
   return (
-    <div style={{ border: '1px solid var(--line)', borderRadius: 8, margin: '0 0 12px' }}>
+    <div style={{ background: 'var(--well)', borderRadius: 8, margin: '0 0 12px' }}>
       <button className="secondary" onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Same as ProjectLifeZoid. Its look codes and saves carry the body type."
         style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'transparent', border: 'none', color: 'var(--text)' }}>
         <span style={{ fontSize: 13, fontWeight: 600 }}>Body type</span>

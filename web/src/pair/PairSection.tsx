@@ -9,7 +9,7 @@ const field: CSSProperties = { width: 58, height: 24, boxSizing: 'border-box', f
 const sel: CSSProperties = { flex: 1, minWidth: 0, height: 24, fontSize: 12, padding: '0 4px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' };
 const note: CSSProperties = { fontSize: 11, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 };
 const warn: CSSProperties = { fontSize: 11, color: 'var(--warn)', marginTop: 6, lineHeight: 1.45 };
-const btn = (primary: boolean): CSSProperties => ({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: 28, padding: '0 10px', fontSize: 12, ...(primary ? {} : { background: 'var(--panel)', color: 'var(--text)', border: '1px solid var(--line)' }) });
+const btn = (primary: boolean): CSSProperties => ({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: 28, padding: '0 10px', fontSize: 12, ...(primary ? {} : { background: 'var(--raised)', color: 'var(--text)', border: 'none' }) });
 const IcoSwap = () => <Svg><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></Svg>;
 
 type Props = {

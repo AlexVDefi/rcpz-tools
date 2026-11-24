@@ -226,7 +226,7 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
         <Tool onClick={() => { setAddOpen(!addOpen); setPicking(false); }} disabled={full} active={addOpen && !full}
           title={full ? `Scene full (max ${MAX_ACTORS})` : 'Add survivor or animal'}><IcoPlus /></Tool>
       </div>
-      <div role="list" aria-label="Survivors in the scene" style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
+      <div role="list" aria-label="Survivors in the scene" style={{ display: 'flex', flexDirection: 'column', background: 'var(--well)', borderRadius: 6, overflow: 'hidden' }}>
         {actors.map((x) => {
           const sel = selActors.includes(x.id), active = x.id === activeId;
           const select = () => { const act = engine?.actorById(x.id); if (act) engine?.selectActor(act); bump(); };

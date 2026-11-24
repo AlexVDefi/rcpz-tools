@@ -75,7 +75,7 @@ export function Panel({ id, title, sub, width = 320, actions, footer, onClose, c
   if (L.inFlow && !L.floating[id]) return (
     <section data-tour={tour} aria-label={typeof title === 'string' ? title : undefined} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <PanelHeader L={L} id={id} title={title} sub={sub} actions={actions} onClose={onClose} closeTitle={closeTitle} w={width} />
-      <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 12px 12px' }}>{children}</div>
+      <div className="pz-quiet" style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 12px 12px' }}>{children}</div>
       {footer && <footer style={{ flexShrink: 0, borderTop: '1px solid var(--line)', padding: '8px 12px', background: 'var(--well)' }}>{footer}</footer>}
     </section>
   );
@@ -111,7 +111,7 @@ export function Panel({ id, title, sub, width = 320, actions, footer, onClose, c
         )}
         <IconBtn small title={closeTitle ?? 'Close'} onClick={onClose}><IcoClose /></IconBtn>
       </header>
-      <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 12px 12px' }}>{children}</div>
+      <div className="pz-quiet" style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 12px 12px' }}>{children}</div>
       {footer && <footer style={{ flexShrink: 0, borderTop: '1px solid var(--line)', padding: '8px 12px', background: 'var(--well)' }}>{footer}</footer>}
     </section>
   );
@@ -162,7 +162,7 @@ function Sheet({ L, id, title, sub, actions, footer, onClose, children, tour, cl
         {tabs.length <= 1 && actions}
         {tabs.length <= 1 && <IconBtn small title={closeTitle ?? 'Close'} onClick={onClose}><IcoClose /></IconBtn>}
       </header>
-      {open && <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 14px 14px', overscrollBehavior: 'contain' }}>{children}</div>}
+      {open && <div className="pz-quiet" style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '10px 14px 14px', overscrollBehavior: 'contain' }}>{children}</div>}
       {open && footer && <footer style={{ flexShrink: 0, borderTop: '1px solid var(--line)', padding: '8px 12px', background: 'var(--well)' }}>{footer}</footer>}
     </section>
   );
@@ -373,7 +373,7 @@ export function IconMenu({ icon, title, items }: { icon: ReactNode; title: strin
 export const ui = {
   label: { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted)' } as CSSProperties,
   note: { fontSize: 11, color: 'var(--muted)', lineHeight: 1.5 } as CSSProperties,
-  btn: (on = true, primary = false, danger = false): CSSProperties => ({ flex: 1, padding: '6px 8px', fontSize: 12, borderRadius: 6, border: `1px solid ${danger ? 'var(--danger)' : primary && on ? 'var(--accent)' : 'var(--line)'}`, background: primary && on ? 'var(--accent)' : 'var(--panel)', color: danger ? 'var(--danger)' : primary && on ? 'var(--on-accent)' : on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' }),
+  btn: (on = true, primary = false, danger = false): CSSProperties => ({ flex: 1, padding: '6px 8px', fontSize: 12, borderRadius: 6, border: `1px solid ${danger ? 'var(--danger)' : primary && on ? 'var(--accent)' : 'transparent'}`, background: primary && on ? 'var(--accent)' : 'var(--raised)', color: danger ? 'var(--danger)' : primary && on ? 'var(--on-accent)' : on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' }),
   field: { fontSize: 11, padding: '3px 5px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' } as CSSProperties,
 };
 

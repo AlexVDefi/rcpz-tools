@@ -83,7 +83,6 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   return (
     <Panel id="pose" title="Pose" sub={sub} width={312} onClose={() => eng?.exitEditMode()} closeTitle="Stop editing" footer={footer}
       actions={<IconBtn small onClick={() => setHelpOpen(true)} title="Pose editor help"><IcoHelp size={13} /></IconBtn>}>
-      <div className="pz-quiet">
       {eng && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
           <IconSegmented value={auto.on ? 'auto' : 'limb'} onChange={(v) => { const on = v === 'auto'; rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }} options={[
@@ -167,7 +166,6 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
         </ModalShell>
       )}
       {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
-      </div>
       {newOpen && eng && <NewAnimationModal clip={editState.clip} frame={eng.frameOfTick(eng.currentTick())} idleName={idleName} unsaved={dirty && savable} onClose={() => setNewOpen(false)} onCreate={(from, frames, name) => { setNewOpen(false); onNewAnimation(from, frames, name); }} />}
     </Panel>
   );

@@ -2649,7 +2649,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
                 <div key={e.type + ':' + e.name} style={isMobile ? { borderBottom: '1px solid var(--line)', paddingBottom: 5, marginBottom: 5 } : undefined}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 6, padding: isMobile ? '6px 2px' : '4px 2px' }}>
                     <span style={{ flex: 1, minWidth: 0, fontSize: isMobile ? 13 : 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', opacity: e.hidden ? 0.45 : 1 }} title={e.name}>{nameToLabel.get(e.name) ?? e.name}</span>
-                    <span style={{ fontSize: 10, color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 4, padding: '0 4px', flexShrink: 0 }}>{e.type === 'held' ? 'Held' : 'Worn'}</span>
+                    <span style={{ fontSize: 10, color: 'var(--muted)', background: 'var(--raised)', borderRadius: 4, padding: '0 4px', flexShrink: 0 }}>{e.type === 'held' ? 'Held' : 'Worn'}</span>
                     {e.type === 'held' && (
                       <Tool active={open} title="Placement and attachments" onClick={() => setAttachOpen(open ? null : e.name)}><IcoGear size={15} /></Tool>
                     )}
@@ -2706,7 +2706,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
                 <div key={'body:' + b.slotType} style={isMobile ? { borderBottom: '1px solid var(--line)', paddingBottom: 5, marginBottom: 5 } : undefined}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 6, padding: isMobile ? '6px 2px' : '4px 2px' }}>
                     <span style={{ flex: 1, minWidth: 0, fontSize: isMobile ? 13 : 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={b.itemName}>{nameToLabel.get(b.itemName) ?? b.itemName}</span>
-                    <span title={slotName} style={{ fontSize: 10, color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 4, padding: '0 4px', flexShrink: 0, maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{slotName}</span>
+                    <span title={slotName} style={{ fontSize: 10, color: 'var(--muted)', background: 'var(--raised)', borderRadius: 4, padding: '0 4px', flexShrink: 0, maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{slotName}</span>
                     {it && optsByItem.has(b.itemName) && (
                       <Tool active={open} title="Hand or body" onClick={() => setAttachOpen(open ? null : 'body:' + b.slotType)}><IcoGear size={15} /></Tool>
                     )}
@@ -3235,7 +3235,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
           const sp = selectedProp;
           const multi = sp.count > 1; // several props selected: shared actions only (texture/attachments are single-prop)
           const secLabel: React.CSSProperties = { fontSize: 11, color: 'var(--muted)', marginBottom: 4 };
-          const btn = (): React.CSSProperties => ({ height: 24, padding: '0 8px', fontSize: 12, borderRadius: 6, cursor: 'pointer', border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)' });
+          const btn = (): React.CSSProperties => ({ height: 24, padding: '0 8px', fontSize: 12, borderRadius: 6, cursor: 'pointer', border: 'none', background: 'var(--raised)', color: 'var(--text)' });
           const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11, color: 'var(--muted)' };
           const slots = heldSlots.get(sp.name);
           const cur = (slot: string) => sp.attachments.find((a) => a.slot === slot)?.partName ?? null;
@@ -3446,7 +3446,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
       ) : (
         <div data-tour="side" style={{ width: panelW, flexShrink: 0, minWidth: 300, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--panel)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8 }}>
           <TabStrip tabs={tabs} active={tab} onSelect={setTab} onCollapse={() => setSideCollapsed(true)} collapseTitle={`Hide side panel (${bindLabel(settingsRef.current.keys.toggleSidebar)})`} />
-          {panelBody}
+          <div className="pz-quiet" style={{ display: 'contents' }}>{panelBody}</div>
         </div>
       )}
 
@@ -3475,7 +3475,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
               </div>
               <button type="button" className="pz-tool pz-mobile" onClick={() => setDrawerOpen(false)} title="Close" aria-label="Close"><IcoX size={16} /></button>
             </div>
-            {panelBody}
+            <div className="pz-quiet" style={{ display: 'contents' }}>{panelBody}</div>
           </div>
         </div>
         </>
@@ -4075,9 +4075,9 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
       <label style={{ ...label, marginTop: 0 }} title="Renders stay on your device">Export</label>
       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Framing, background and turntable are in the Scene panel.</div>
       {(() => {
-        const grp = { display: 'flex', alignItems: 'stretch', height: 28, border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden', background: 'var(--panel)' } as const;
+        const grp = { display: 'flex', alignItems: 'stretch', height: 28, borderRadius: 6, overflow: 'hidden', background: 'var(--raised)' } as const;
         const fmt = { display: 'inline-flex', alignItems: 'center', gap: 6, height: '100%', padding: '0 10px', border: 0, borderRadius: 0, fontSize: 12, fontWeight: 600 } as const;
-        const selStyle = { height: '100%', background: 'var(--well)', color: 'var(--text)', border: 0, borderLeft: '1px solid var(--line)', borderRadius: 0, padding: '0 4px', fontSize: 12 } as const;
+        const selStyle = { height: '100%', background: 'var(--well)', color: 'var(--text)', border: 0, borderLeft: '1px solid var(--panel)', borderRadius: 0, padding: '0 4px', fontSize: 12 } as const;
         return (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={grp}>
@@ -4160,7 +4160,7 @@ function ShareSection({ cloud, busy, label }: { cloud: CloudCtl; busy: boolean; 
     <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <div style={{ color: 'var(--text)', fontSize: 13, fontWeight: 600 }}>Share online</div>
-        <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.05em', color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 4, padding: '1px 5px' }}>OPTIONAL</span>
+        <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.05em', color: 'var(--muted)', background: 'var(--raised)', borderRadius: 4, padding: '1px 5px' }}>OPTIONAL</span>
       </div>
 
       {!cloud.ready ? null : !cloud.signedIn ? (
@@ -4208,7 +4208,7 @@ function UsageBar({ used, limit }: { used: number; limit: number }) {
         <span>Storage</span>
         <span><b style={{ color: warn ? 'var(--warn)' : 'var(--text)' }}>{fmtBytes(used)}</b> of {fmtBytes(limit)}</span>
       </div>
-      <div style={{ height: 6, background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 999, overflow: 'hidden' }}>
+      <div style={{ height: 6, background: 'var(--well)', borderRadius: 999, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: pct + '%', background: warn ? 'var(--warn)' : 'var(--accent)', transition: 'width .3s' }} />
       </div>
     </div>
@@ -4224,7 +4224,7 @@ function ShareResult({ url, playerUrl, onDelete }: { url: string; playerUrl: str
   const inputStyle = { flex: 1, minWidth: 0, height: 26, boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '0 8px', fontSize: 12 } as const;
   const linkLabel = { width: 36, flexShrink: 0, whiteSpace: 'nowrap', fontSize: 11, color: 'var(--muted)' } as const;
   return (
-    <div style={{ marginTop: 8, background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 8, padding: 8 }}>
+    <div style={{ marginTop: 8, background: 'var(--well)', borderRadius: 8, padding: 8 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
         <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)' }}>Latest share</span>
         <button className="iconbtn danger" disabled={deleting} onClick={del} title="Delete share" aria-label="Delete share">{deleting ? <span className="spinner" /> : <IcoTrash size={13} />}</button>
@@ -4329,7 +4329,7 @@ function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, held
     const m = t.match(/(\d+)(a?)$/), i = m ? parseInt(m[1], 10) - 1 : -1;
     return m && TONE_NAMES[i] ? { name: TONE_NAMES[i] + (m[2] ? ', hairy' : ''), hex: TONE_HEX[i], hairy: !!m[2] } : null;
   };
-  const chip = (on: boolean) => ({ minWidth: 34, height: 28, borderRadius: 6, padding: '0 8px', fontSize: 12, background: on ? 'var(--raised)' : 'var(--well)', color: on ? 'var(--text)' : 'var(--muted)', border: `1px solid ${on ? 'var(--accent)' : 'var(--line)'}` }) as const;
+  const chip = (on: boolean) => ({ minWidth: 34, height: 28, borderRadius: 6, padding: '0 8px', fontSize: 12, background: on ? 'var(--raised)' : 'var(--well)', color: on ? 'var(--text)' : 'var(--muted)', border: `1px solid ${on ? 'var(--accent)' : 'transparent'}` }) as const;
   const lbl = { display: 'block', color: 'var(--muted)', fontSize: 11 } as const;
   const scalePreset = SCALE_PRESETS.find(([, v]) => Math.abs(charScale - v) < 1e-6)?.[0] ?? '';
   const [zModal, setZModal] = useState(false);

@@ -32,7 +32,7 @@ function ModelPicker({ models, title, onPick, onClose }: { models: ModelChoice[]
         </div>
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${models.length} models`} aria-label="Search models" style={field}
           onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling?.querySelector('button') as HTMLElement | null)?.focus(); } }} />
-        <div role="group" aria-label="Models" style={{ flex: 1, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}
+        <div role="group" aria-label="Models" style={{ flex: 1, overflow: 'auto', background: 'var(--well)', borderRadius: 6 }}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
             const t = e.target as HTMLElement, n = (e.key === 'ArrowDown' ? t.nextElementSibling : t.previousElementSibling) as HTMLElement | null;

@@ -250,7 +250,7 @@ export function AssetGrid<T extends GridItem>({
                   const on = active(it), ticked = !!selected?.(it);
                   return (
                     <div key={it.key} onClick={(e) => pick(it, start + ci, e)} title={it.label}
-                      style={{ position: 'relative', minWidth: 0, cursor: 'pointer', border: `1px solid ${on ? 'var(--accent)' : ticked ? 'var(--muted)' : 'var(--line)'}`, background: on ? 'var(--accent-soft)' : 'var(--well)', borderRadius: 8, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: rowH, boxSizing: 'border-box' }}>
+                      style={{ position: 'relative', minWidth: 0, cursor: 'pointer', border: `1px solid ${on ? 'var(--accent)' : ticked ? 'var(--muted)' : 'transparent'}`, background: on ? 'var(--accent-soft)' : 'var(--well)', borderRadius: 8, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: rowH, boxSizing: 'border-box' }}>
                       <button type="button" className="pz-cardbtn" aria-label={it.label} aria-pressed={on} onKeyDown={(e) => renameKey(e, it)}>
                         {renderThumb ? renderThumb(it) : <span style={{ display: 'grid', color: 'var(--line)' }}><IcoImage size={26} /></span>}
                         {it.isMod && <span title={it.source ? `Mod: ${it.source}` : 'Modded'} style={{ position: 'absolute', top: 4, right: 4, background: 'var(--ok)', color: 'var(--well)', fontSize: 10, fontWeight: 600, lineHeight: '14px', padding: '0 4px', borderRadius: 4 }}>Mod</span>}

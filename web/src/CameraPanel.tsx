@@ -112,7 +112,7 @@ export function CameraPanel({ cam, picking, solved = false, views }: { cam: Came
         </div>
       )}
       {iso && !views && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid var(--line)', borderRadius: 6, padding: '6px 8px', marginBottom: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--well)', borderRadius: 6, padding: '6px 8px', marginBottom: 4 }}>
           <span style={{ ...hint, flex: 1 }} title="Fixed angle, no lens">Iso camera</span>
           <button className="secondary" onClick={cam.free} style={{ height: 24, padding: '0 8px', fontSize: 12 }}>Free camera</button>
         </div>
