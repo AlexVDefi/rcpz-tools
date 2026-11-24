@@ -29,7 +29,7 @@ export function toast(text: string, opts: { kind?: ToastKind; action?: ToastActi
 export const toastError = (text: string, action?: ToastAction) => toast(text, { kind: 'error', action });
 export const toastSuccess = (text: string, action?: ToastAction) => toast(text, { kind: 'success', action });
 
-const ERROR_RE = /^(error|export error)\b|\bfail(ed|s)?\b|could ?n[o']t|can't|cannot|isn't in the loaded|not in the loaded|no longer exists|too large|denied/i;
+const ERROR_RE = /^(error|export error)\b|\bfail(ed|s)?\b|could ?n[o']t|can't|cannot|isn't in the loaded|not in the loaded|not found in your game|no longer exists|too large|denied/i;
 const SUCCESS_RE = /^(downloaded|saved|wrote|exported|sent|copied)\b/i;
 /** For callers that only pass text: errors and successes are recognised by their wording. */
 export const notify = (text: string) => toast(text, { kind: ERROR_RE.test(text) ? 'error' : SUCCESS_RE.test(text) ? 'success' : 'info' });
