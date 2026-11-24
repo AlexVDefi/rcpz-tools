@@ -23,12 +23,12 @@ export function uploadRender(
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) opts.onProgress?.(e.loaded / e.total); };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
-        try { resolve(JSON.parse(xhr.responseText) as UploadResult); } catch { reject(new Error('Unexpected server response.')); }
+        try { resolve(JSON.parse(xhr.responseText) as UploadResult); } catch { reject(new Error('The server sent an unexpected reply. Try again.')); }
       } else {
         reject(new Error(errorFrom(xhr.responseText, xhr.status)));
       }
     };
-    xhr.onerror = () => reject(new Error('Network error during upload.'));
+    xhr.onerror = () => reject(new Error("The upload didn't go through. Check your connection and try again."));
     xhr.send(blob);
   });
 }
@@ -83,7 +83,7 @@ export const playerUrl = (key: string) => `${CLOUD_API}/p/${key}`;
 
 function errorFrom(body: string, status: number): string {
   try { const j = JSON.parse(body); if (j?.error) return String(j.error); } catch { /* not json */ }
-  if (status === 413) return 'That would exceed your 100 MB storage limit.';
+  if (status === 413) return 'That would go over your 100 MB storage limit. Delete some old shares in the Shared tab first.';
   if (status === 401) return 'Your session expired. Sign in again.';
-  return `Request failed (${status}).`;
+  return `The server couldn't handle that (${status}). Try again in a bit.`;
 }

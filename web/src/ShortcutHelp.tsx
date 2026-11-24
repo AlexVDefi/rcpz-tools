@@ -13,7 +13,7 @@ function groups(s: Settings): { title: string; rows: Row[] }[] {
   return [
     { title: 'General', rows: [
       ['Search everything', 'Ctrl+K'],
-      ['This list', '?'],
+      ['Show this list', '?'],
       k('undo'), k('redo'),
       k('savePose'),
       k('toggleSidebar'),
@@ -49,7 +49,7 @@ export function ShortcutHelp({ onClose, onRebind }: { onClose: () => void; onReb
               {g.rows.map(([label, keys]) => (
                 <div key={g.title + label} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', fontSize: 12 }}>
                   <span style={{ flex: 1, minWidth: 0, color: 'var(--text)' }}>{label}</span>
-                  <kbd style={{ flexShrink: 0, fontFamily: 'inherit', fontSize: 11, padding: '1px 6px', borderRadius: 4, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)', whiteSpace: 'nowrap' }}>{keys || 'None'}</kbd>
+                  <kbd style={{ flexShrink: 0, fontFamily: 'inherit', fontSize: 11, padding: '1px 6px', borderRadius: 4, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)', whiteSpace: 'nowrap' }}>{keys || 'Not set'}</kbd>
                 </div>
               ))}
             </div>

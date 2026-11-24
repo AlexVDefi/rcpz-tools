@@ -45,7 +45,7 @@ export function SharedGallery({ uploads }: { uploads: CloudUploads }) {
       ) : !rows.length ? (
         <div className="card" style={{ textAlign: 'center', padding: '40px 20px' }}>
           <div style={{ display: 'grid', placeItems: 'center', color: 'var(--line)', marginBottom: 8 }}><IcoShare size={30} /></div>
-          <div style={{ color: 'var(--muted)', fontSize: 13 }}>Nothing shared yet. Use <b style={{ color: 'var(--text)' }}>Share online</b> in the Scene tab.</div>
+          <div style={{ color: 'var(--muted)', fontSize: 13 }}>Nothing shared yet. Use <b style={{ color: 'var(--text)' }}>Share online</b> in the Export tab.</div>
         </div>
       ) : (
         <div className="share-grid">
@@ -160,7 +160,7 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
           {confirmDel ? (
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: 12, color: 'var(--warn)' }}>Delete this share permanently?</span>
-              <button className="secondary" onClick={del} disabled={deleting} style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--danger)' }}>{deleting ? 'Deleting' : 'Delete'}</button>
+              <button className="secondary" onClick={del} disabled={deleting} style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--danger)' }}>{deleting ? 'Deleting' : 'Delete share'}</button>
               <button className="secondary" onClick={() => setConfirmDel(false)} disabled={deleting} style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Cancel</button>
             </span>
           ) : (

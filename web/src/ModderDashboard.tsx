@@ -28,7 +28,7 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
       const map: Record<string, 'allowed' | 'revoked'> = {};
       for (const row of p.permissions) map[row.publishedfileid] = row.status;
       setPerm(map);
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { setError(`Couldn't load your Workshop mods. ${e instanceof Error ? e.message : String(e)}`); }
     finally { setLoading(false); }
   }, [token]);
 
@@ -40,7 +40,7 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
     setBusy((b) => ({ ...b, [id]: true })); setError(null);
     setPerm((p) => ({ ...p, [id]: allow ? 'allowed' : 'revoked' })); // optimistic
     try { await setModPermission(token, id, allow); }
-    catch (e) { setPerm((p) => ({ ...p, [id]: prev })); setError(e instanceof Error ? e.message : String(e)); }
+    catch (e) { setPerm((p) => ({ ...p, [id]: prev })); setError(`Couldn't change hosting for that mod. ${e instanceof Error ? e.message : String(e)}`); }
     finally { setBusy((b) => ({ ...b, [id]: false })); }
   }, [token, perm]);
 
@@ -69,7 +69,7 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
         </button>
         {steam.error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, marginTop: 14 }}>{steam.error}</p>}
         <p style={{ color: 'var(--muted)', fontSize: 11, lineHeight: 1.5, marginTop: 20 }}>
-          You can revoke any mod at any time. Allowing a mod confirms you have the right to have its assets hosted. {contact}
+          You can turn any mod off at any time. Allowing a mod confirms you have the right to have its assets hosted. {contact}
         </p>
       </section>
     );
@@ -114,7 +114,7 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
 
       {loading && !mods && <div className="card" style={{ color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Loading your Workshop mods</div>}
       {mods && mods.length === 0 && (
-        <div className="card" style={{ color: 'var(--muted)', fontSize: 12 }}>No published PZ mods found. Private Workshop? Make it public, then refresh.</div>
+        <div className="card" style={{ color: 'var(--muted)', fontSize: 12 }}>No published PZ mods found. If your Workshop is private, make it public and refresh.</div>
       )}
       {mods && mods.length > 0 && (
         <div className="card"><ModsPanel tabs={[tab]} busy={loading} divided={false} /></div>

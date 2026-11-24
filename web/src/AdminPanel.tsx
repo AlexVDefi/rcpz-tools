@@ -33,7 +33,7 @@ export function AdminPanel({ token, onClose }: { token: string; onClose: () => v
     setErr(''); setData(null);
     fetchAdminOverview(token)
       .then((d) => { if (live) setData(d); })
-      .catch((e) => { if (live) setErr(e instanceof Error ? e.message : 'Failed to load'); });
+      .catch((e) => { if (live) setErr(e instanceof Error ? e.message : "Couldn't load the admin data."); });
     return () => { live = false; };
   }, [token]);
 
@@ -110,7 +110,7 @@ export function AdminPanel({ token, onClose }: { token: string; onClose: () => v
                   </div>
                 </div>
               ))}
-              {!data.modders.length && <div style={{ ...cardStyle, color: 'var(--muted)', fontSize: 12 }}>No modders have authed yet.</div>}
+              {!data.modders.length && <div style={{ ...cardStyle, color: 'var(--muted)', fontSize: 12 }}>No modders have signed in yet.</div>}
             </div>
           )}
         </div>

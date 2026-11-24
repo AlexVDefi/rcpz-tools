@@ -7,7 +7,7 @@ import { Dialog } from './ui/Dialog';
 const CAM_BUTTONS: { id: CamButton; label: string }[] = [
   { id: 'left', label: 'Left mouse' },
   { id: 'right', label: 'Right mouse' },
-  { id: 'middle', label: 'Middle (wheel) button' },
+  { id: 'middle', label: 'Middle mouse (wheel)' },
 ];
 
 const TAB_NOTE: Record<'camera' | 'keys' | 'nodes', string | null> = {

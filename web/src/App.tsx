@@ -463,7 +463,7 @@ export function App() {
       const h = await pickDirectory('pz-install');
       if (!h) return; // cancelled
       if (!(await looksLikePzInstall(h))) {
-        setError(`"${h.name}" is not a Project Zomboid install. Pick the folder that contains the "media" folder - e.g. …\\steamapps\\common\\ProjectZomboid.`);
+        setError(`"${h.name}" isn't a Project Zomboid install. Pick the folder that has "media" in it, usually …\\steamapps\\common\\ProjectZomboid.`);
         return;
       }
       setError('');
@@ -475,7 +475,7 @@ export function App() {
   const reconnect = useCallback(async () => {
     if (!installHandle) return;
     if (await requestPermission(installHandle)) { setNeedPerm(false); rebuild(installHandle, activeMods); }
-    else setError('Permission denied.');
+    else setError('Folder access was denied. Click Reconnect to try again.');
   }, [installHandle, rebuild, activeMods]);
 
   const pickWorkshop = useCallback(async () => {
@@ -555,7 +555,7 @@ export function App() {
               const busy = phase === 'scanning';
               const tabs: ModTab[] = [];
               if (hostedMods.length > 0) tabs.push({
-                key: 'community', label: 'Community mods', title: 'Community Mods', onToggle: toggleHostedMod, onSetMany: setManyHostedMods,
+                key: 'community', label: 'Community mods', title: 'Community mods', onToggle: toggleHostedMod, onSetMany: setManyHostedMods,
                 items: hostedMods.map((m) => ({ id: m.modId, title: m.title, author: m.author, enabled: enabledMods.includes(m.modId), preview: m.preview })),
               });
               if (canUseLocal) tabs.push({
@@ -564,7 +564,7 @@ export function App() {
                 controls: mods.length > 0 ? (
                   <>
                     <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Change mods folder" aria-label="Change mods folder"><IcoFolderOpen size={14} /></button>
-                    <button className="iconbtn danger" onClick={clearLocalMods} disabled={busy} title="Remove local mods" aria-label="Remove local mods"><IcoTrash size={14} /></button>
+                    <button className="iconbtn danger" onClick={clearLocalMods} disabled={busy} title="Unload your mods" aria-label="Unload your mods"><IcoTrash size={14} /></button>
                   </>
                 ) : undefined,
                 empty: savedWorkshop ? (
@@ -605,10 +605,10 @@ export function App() {
               key: 'local', label: 'Mods', title: 'Mods',
               onToggle: toggleMod, onSetMany: setManyModsLocal, onLabel: 'Active', offLabel: 'Inactive',
               items: mods.map((m) => ({ id: m.key, title: m.name, author: m.author, enabled: activeKeys.includes(m.key), poster: m.poster })),
-              note: <>{activeMods.length} of {mods.length} active<span className="infoi">i<span className="tip">{assetSource === 'local' ? 'Changes apply right away.' : 'Pick mods, then scan.'} Earlier-enabled mods win conflicts.</span></span></>,
-              status: relayering ? <><span className="spinner" />{scan ? `Updating ${scan.source}/${scan.total}${scan.name ? ` - ${scan.name}` : ''}` : 'Updating'}</> : undefined,
+              note: <>{activeMods.length} of {mods.length} active<span className="infoi">i<span className="tip">{assetSource === 'local' ? 'Changes apply right away.' : 'Pick mods, then scan.'} Mods you enabled first win conflicts.</span></span></>,
+              status: relayering ? <><span className="spinner" />{scan ? `Updating ${scan.source}/${scan.total}${scan.name ? `: ${scan.name}` : ''}` : 'Updating'}</> : undefined,
               onRescan: installHandle ? applyMods : undefined,
-              rescanTitle: assetSource === 'local' ? 'Rescan from disk after editing mods' : 'Scan game and enabled mods',
+              rescanTitle: assetSource === 'local' ? 'Rescan from disk after editing mods' : 'Scan the game and enabled mods',
             };
             return <ModsPanel tabs={[tab]} busy={busy} divided={false} />;
           })()}
@@ -713,7 +713,7 @@ export function App() {
       {phase === 'unsupported' && (
         <div className="card" style={{ marginTop: 40, maxWidth: 480, marginInline: 'auto', textAlign: 'center', borderColor: 'var(--danger)' }}>
           <div style={{ display: 'grid', placeItems: 'center', color: 'var(--danger)', marginBottom: 8 }}><IcoAlert size={28} /></div>
-          <strong style={{ fontSize: 16 }}>Needs a Chromium browser</strong>
+          <strong style={{ fontSize: 16 }}>This app needs a Chromium browser</strong>
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>Use Chrome, Edge, Brave or Opera.</p>
         </div>
       )}
@@ -745,7 +745,7 @@ export function App() {
                 style={{ height: 36, padding: '0 14px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoFolderOpen />Use my game files</button>
             )}
             {canUseLocal && (
-              <span className="infoi">i<span className="tip" style={{ textAlign: 'left' }}>Pick the folder that contains <code>media/</code>. Your installed mods load too.{isDesktop ? '' : ' Needs a Chromium browser.'}</span></span>
+              <span className="infoi">i<span className="tip" style={{ textAlign: 'left' }}>Pick the folder that contains <code>media/</code>. Your installed mods load too.{isDesktop ? '' : ' This needs a Chromium browser.'}</span></span>
             )}
             {hostedAvailable && !fsaSupported && (
               <span className="infoi">i<span className="tip" style={{ textAlign: 'left' }}>Your own game files and mods need Chrome, Edge, Brave or Opera on a computer.</span></span>
@@ -947,7 +947,7 @@ function HelpButton({ extra, onShortcuts, onReplayTour }: { extra?: ReactNode; o
   const size = useIsMobile() ? 17 : 15;
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <NavBtn title="Help and support" active={open} onClick={() => setOpen((v) => !v)}><IcoHelp size={size} /></NavBtn>
+      <NavBtn title="Help and feedback" active={open} onClick={() => setOpen((v) => !v)}><IcoHelp size={size} /></NavBtn>
       {open && (
         <div style={{ ...POPOVER, width: 280, padding: 12 }}>
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Help and feedback</div>
@@ -1079,7 +1079,7 @@ function ProgramFilesHelp() {
       </summary>
       <div style={DETAILS_BODY}>
         <p>Browsers block web pages from reading <code style={code}>C:\Program Files</code>, where Steam installs games by default. This tool can't get around that.</p>
-        <p style={{ margin: '10px 0 0' }}>The fix is the free <b style={{ color: 'var(--text)' }}>desktop app</b>. It's the same tool, but it can open your game <b>anywhere, including <code style={code}>C:\Program Files</code></b>.</p>
+        <p style={{ margin: '10px 0 0' }}>The fix is the free <b style={{ color: 'var(--text)' }}>desktop app</b>. It's the same tool, but it can open your game from <b>any folder, including <code style={code}>C:\Program Files</code></b>.</p>
         <a href={DESKTOP_APP_URL} target="_blank" rel="noopener noreferrer"
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 12, height: 28, padding: '0 12px', borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 600, fontSize: 12, textDecoration: 'none' }}><IcoDownload size={14} />Get the desktop app</a>
         <p style={{ margin: '12px 0 0', fontSize: 12 }}>It only <b>reads</b> your game files, runs on your PC, and uploads nothing unless you share a render. Windows may warn about an unknown publisher on first launch because the app isn't code-signed. Click <b>More info → Run anyway</b>.</p>
@@ -1114,7 +1114,7 @@ function SafetyInfo() {
             ) : (
               <p><b>Nothing is uploaded.</b> Everything runs on your PC. No game file, save or mod is ever sent anywhere.</p>
             )}
-            <p><b>You stay in control.</b> Close the app and it stops reading your files. It only keeps a local cache of thumbnails and converted meshes, which is never sent anywhere. Wipe it any time with <b>Clear</b>.</p>
+            <p><b>You stay in control.</b> Close the app and it stops reading your files. It only keeps a local cache of thumbnails and converted meshes, which is never sent anywhere. Wipe it any time with the trash button next to <b>Thumbnail cache</b>.</p>
           </>
         ) : (
           <>
@@ -1130,7 +1130,7 @@ function SafetyInfo() {
             ) : (
               <p><b>Nothing is uploaded, and the browser enforces it.</b> This is a static page with no server. A strict Content-Security-Policy makes your browser block <i>every</i> request except loading the page's own code, so no game file, save or mod can leave your PC, even through a bug.</p>
             )}
-            <p><b>You stay in control.</b> Close the tab and all access ends. It only keeps a cache of thumbnails and converted meshes in your browser's storage, which is never sent anywhere. Wipe it any time with <b>Clear</b>.</p>
+            <p><b>You stay in control.</b> Close the tab and all access ends. It only keeps a cache of thumbnails and converted meshes in your browser's storage, which is never sent anywhere. Wipe it any time with the trash button next to <b>Thumbnail cache</b>.</p>
           </>
         )}
       </div>

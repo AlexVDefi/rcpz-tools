@@ -31,7 +31,7 @@ export function DeleteAccountModal({ auth, uploads, onClose, onDeleted }: {
       await auth.signOut();
       onDeleted();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(`Couldn't delete your account. ${e instanceof Error ? e.message : String(e)}`);
       setBusy(false);
     }
   };

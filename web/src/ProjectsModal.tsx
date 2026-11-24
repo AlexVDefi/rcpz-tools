@@ -36,7 +36,7 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
 
   const refresh = useCallback(async () => {
     try { setRecords(await projectLibrary.list()); }
-    catch (e) { setRecords([]); toast('could not read the project library: ' + (e instanceof Error ? e.message : String(e))); }
+    catch (e) { setRecords([]); toast("Couldn't load your projects: " + (e instanceof Error ? e.message : String(e))); }
   }, [toast]);
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -82,7 +82,7 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
     await projectLibrary.remove(r.id);
     if (current?.id === r.id) onCurrentDeleted();
     await refresh();
-    toast(`deleted project "${r.name}"`);
+    toast(`Deleted project "${r.name}"`);
   };
   const exportFile = async (r: ProjectRecord) => {
     const bytes = new TextEncoder().encode(JSON.stringify(r.data));
@@ -90,8 +90,8 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
     const b = nativeBridge();
     if (b?.writeFile) {
       const dir = await b.pickDirectory('project-export'); if (!dir) return;
-      try { toast(`exported to ${await b.writeFile(dir.replace(/[\\/]$/, '') + '/' + fileName, bytes)}`); }
-      catch (e) { toast('export failed: ' + (e instanceof Error ? e.message : String(e))); }
+      try { toast(`Exported to ${await b.writeFile(dir.replace(/[\\/]$/, '') + '/' + fileName, bytes)}`); }
+      catch (e) { toast("Couldn't export the project: " + (e instanceof Error ? e.message : String(e))); }
       return;
     }
     const a = document.createElement('a');
@@ -112,7 +112,7 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
         await projectLibrary.put(rec);
         await refresh();
         guarded(`opening "${name}"`, () => onOpen(rec));
-      } catch (e) { toast('could not import: ' + (e instanceof Error ? e.message : String(e))); }
+      } catch (e) { toast("Couldn't import that file: " + (e instanceof Error ? e.message : String(e))); }
     };
     inp.click();
   };
@@ -128,7 +128,7 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
         <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--line)', background: 'var(--well)', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {current ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 600, fontSize: 13, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`Open project: ${current.name}`}>{current.name}</span>
+              <span style={{ fontWeight: 600, fontSize: 13, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`Current project: ${current.name}`}>{current.name}</span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--muted)' }}>
                 <span style={{ width: 7, height: 7, borderRadius: 999, background: dirty ? 'var(--sel)' : 'var(--ok)' }} />{dirty ? 'Unsaved changes' : 'Saved'}
               </span>
@@ -139,7 +139,7 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <input value={saveAs ?? ''} onChange={(e) => setSaveAs(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && saveAs?.trim()) void doSave(saveAs.trim()); }}
-                placeholder="Project name" title="Not saved as a project yet" style={{ ...input, flex: '1 1 200px' }} />
+                placeholder="Project name" title="Your work isn't saved as a project yet" style={{ ...input, flex: '1 1 200px' }} />
               <button disabled={locked || !saveAs?.trim()} onClick={() => void doSave(saveAs!.trim())} style={{ ...btn, fontWeight: 600 }}><IcoSave size={14} />Save project</button>
             </div>
           )}
@@ -163,7 +163,7 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
         <div style={{ flex: 1, minHeight: 120, overflow: 'auto', padding: '0 16px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
           {records == null ? <div style={{ color: 'var(--muted)', padding: 24, textAlign: 'center' }}><span className="spinner" /></div>
             : !records.length ? (
-              <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '36px 12px' }}>No projects yet.</div>
+              <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '36px 12px' }}>No projects yet. Save your work above to make one.</div>
             ) : records.map((r) => {
               const isCurrent = current?.id === r.id;
               return (
@@ -180,7 +180,7 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
                     ) : (
                       <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', minWidth: 0 }}>
                         <span style={{ fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.name}>{r.name}</span>
-                        {isCurrent && <span style={{ fontSize: 11, color: 'var(--accent-text)', whiteSpace: 'nowrap' }}>Open{dirty ? ' · unsaved' : ''}</span>}
+                        {isCurrent && <span style={{ fontSize: 11, color: 'var(--accent-text)', whiteSpace: 'nowrap' }}>Current{dirty ? ' · unsaved' : ''}</span>}
                       </div>
                     )}
                     <span style={{ fontSize: 11, color: 'var(--muted)', lineHeight: 1.45 }}>Saved {whenLabel(r.savedAt)} · {statsLine(r.stats)}</span>
@@ -211,9 +211,9 @@ export function ProjectsModal({ current, dirty, onClose, onSave, onOpen, onNew, 
               <div style={{ fontSize: 13, color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 8 }}><span className="spinner" />{busy.charAt(0).toUpperCase() + busy.slice(1).replace(/…$/, '')}</div>
             ) : ask && (
               <div role="alertdialog" aria-labelledby="projects-ask-title" style={{ width: 440, maxWidth: '100%', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
-                <div id="projects-ask-title" style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{current ? 'Unsaved changes' : 'Keep the current workspace?'}</div>
+                <div id="projects-ask-title" style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{current ? 'Unsaved changes' : 'Keep your current work?'}</div>
                 <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 12 }}>
-                  {current ? <>Save the changes to <b style={{ color: 'var(--text)' }}>{current.name}</b> before {ask.label}?</> : <>It isn't saved as a project. Save it before {ask.label}, or it is replaced.</>}
+                  {current ? <>Save the changes to <b style={{ color: 'var(--text)' }}>{current.name}</b> before {ask.label}?</> : <>It isn't saved as a project. Save it before {ask.label}, or it'll be replaced.</>}
                 </div>
                 {!current && (
                   <input autoFocus value={askName} onChange={(e) => setAskName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void saveThen(); }}

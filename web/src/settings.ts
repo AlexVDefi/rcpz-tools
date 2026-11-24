@@ -43,7 +43,7 @@ export const KEY_ACTIONS: { id: string; label: string; def: Bind }[] = [
   { id: 'orbitUp', label: 'Orbit up 15°', def: { key: 'Numpad8' } },
   { id: 'orbitDown', label: 'Orbit down 15°', def: { key: 'Numpad2' } },
   { id: 'viewIso', label: 'PZ iso camera', def: { key: 'Numpad0' } },
-  { id: 'viewFrame', label: 'Frame the body', def: { key: 'NumpadDecimal' } },
+  { id: 'viewFrame', label: 'Frame the survivor', def: { key: 'NumpadDecimal' } },
 ];
 
 export const NODE_ROLES: { id: NodeRole; label: string; def: string }[] = [
@@ -107,7 +107,7 @@ const keyLabel = (k: string): string => k === ' ' ? 'Space' : k.startsWith('Arro
 
 /** Human-readable label for a bind, e.g. "Ctrl + D", "Delete", "Shift + Left". */
 export function bindLabel(b: Bind | undefined): string {
-  if (!b) return '(unset)';
+  if (!b) return 'Not set';
   const parts: string[] = [];
   if (b.ctrl) parts.push('Ctrl');
   if (b.shift) parts.push('Shift');
