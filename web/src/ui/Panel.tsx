@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useWheelStep } from './wheel';
 
 export type PanelId = 'scene' | 'camera' | 'pose' | 'physics' | 'model' | 'prop';
 export type FloatPos = { x: number; y: number };
@@ -316,14 +317,15 @@ export function IconSegmented<T extends string>({ value, options, onChange }: { 
   );
 }
 
-/** A number field whose axis letter drags to scrub (Shift faster, Ctrl finer). */
-export function ScrubField({ axis, value, step, digits = 0, unit, min, max, onChange, onScrub }: { axis: string; value: number; step: number; digits?: number; unit?: string; min?: number; max?: number; onChange: (v: number) => void; onScrub?: (on: boolean) => void }) {
+/** A number field whose axis letter drags to scrub and that steps on scroll (Shift faster, Ctrl finer). */
+export function ScrubField({ axis, value, step, wheelStep = step * 2, digits = 0, unit, min, max, onChange, onScrub }: { axis: string; value: number; step: number; wheelStep?: number; digits?: number; unit?: string; min?: number; max?: number; onChange: (v: number) => void; onScrub?: (on: boolean) => void }) {
   const m = useMobileUI();
   const drag = useRef<{ x: number; v: number } | null>(null);
   const clamp = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
   const [text, setText] = useState<string | null>(null);
+  const wheel = useWheelStep<HTMLLabelElement>((s) => onChange(clamp(+(value + s.dir * wheelStep * (s.shift ? 10 : s.ctrl ? 0.1 : 1)).toFixed(Math.max(digits, 0) + 2))), onScrub);
   return (
-    <label className={`pz-field${m ? ' pz-mobile' : ''}`}>
+    <label ref={wheel} data-wheel className={`pz-field${m ? ' pz-mobile' : ''}`}>
       <span title={`Drag to change ${axis}`}
         onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, v: value }; onScrub?.(true); }}
         onPointerMove={(e) => { const d = drag.current; if (!d) return; const k = e.shiftKey ? 10 : e.ctrlKey ? 0.1 : 1; onChange(clamp(+(d.v + (e.clientX - d.x) * step * k).toFixed(Math.max(digits, 0) + 2))); }}

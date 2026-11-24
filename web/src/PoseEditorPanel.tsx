@@ -4,6 +4,7 @@ import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
 import { IconBtn, IconMenu, IconSegmented, Panel, ScrubField, Segmented, Switch, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
 import { Dialog } from './ui/Dialog';
+import { useWheelStep } from './ui/wheel';
 import { IcoAutoPose, IcoRotate, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHelp, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoPlay, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSnow, IcoSpread, IcoSword, IcoTarget, IcoTrash, IcoTree, IcoUsers, IcoX } from './ui/icons';
 
 const AUTO_POSE_KEY = 'pz-auto-pose';
@@ -82,6 +83,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   return (
     <Panel id="pose" title="Pose" sub={sub} width={312} onClose={() => eng?.exitEditMode()} closeTitle="Stop editing" footer={footer}
       actions={<IconBtn small onClick={() => setHelpOpen(true)} title="Pose editor help"><IcoHelp size={13} /></IconBtn>}>
+      <div className="pz-quiet">
       {eng && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
           <IconSegmented value={auto.on ? 'auto' : 'limb'} onChange={(v) => { const on = v === 'auto'; rememberAutoPose(on); void eng.setAutoPose(on).then(bump); bump(); }} options={[
@@ -97,7 +99,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
         </div>
       )}
       {primary && cur && eng ? (<>
-        <div style={{ borderRadius: 8, background: 'var(--well)', border: '1px solid var(--line)', overflow: 'hidden' }}>
+        <div className="pz-card" style={{ borderRadius: 8, background: 'var(--well)', overflow: 'hidden' }}>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, padding: '9px 11px 7px' }}>
             <span style={{ width: 7, height: 7, borderRadius: 999, flex: 'none', background: edited.has(primary) ? 'var(--sel)' : 'transparent', border: edited.has(primary) ? 'none' : '1px solid var(--muted)' }} title={edited.has(primary) ? 'Edited' : 'Not edited'} />
             {selectedBones.length > 1 && <span title={selectedBones.map(boneLabel).join(', ')} style={{ flex: 'none', fontSize: mobile ? 14 : 13, fontWeight: 600, color: 'var(--text)' }}>{selectedBones.length} handles</span>}
@@ -165,6 +167,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
         </ModalShell>
       )}
       {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
+      </div>
       {newOpen && eng && <NewAnimationModal clip={editState.clip} frame={eng.frameOfTick(eng.currentTick())} idleName={idleName} unsaved={dirty && savable} onClose={() => setNewOpen(false)} onCreate={(from, frames, name) => { setNewOpen(false); onNewAnimation(from, frames, name); }} />}
     </Panel>
   );
@@ -215,7 +218,7 @@ function LinkRow({ id, icon, name, nameTitle, state, stateTitle, on, action, war
   const [o, toggle] = useSection(id, false);
   const m = useMobileUI(), more = Children.toArray(children).length > 0, open = o && more;
   return (
-    <div style={{ borderTop: '1px solid var(--line)', margin: m ? '0 -14px' : '0 -12px', padding: m ? '0 14px' : '0 12px' }}>
+    <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: m ? 48 : 40 }}>
         <button type="button" onClick={more ? toggle : undefined} aria-expanded={more ? open : undefined} disabled={!more} title={nameTitle}
           style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', background: 'none', border: 'none', cursor: more ? 'pointer' : 'default', color: 'var(--text)', textAlign: 'left', opacity: 1 }}>
@@ -233,13 +236,13 @@ function LinkRow({ id, icon, name, nameTitle, state, stateTitle, on, action, war
 }
 
 const RowAction = ({ on, label, onClick, title, disabled }: { on: boolean; label: string; onClick: () => void; title: string; disabled?: boolean }) => (
-  <span className="pz-rowact"><ToolGroup><Tool disabled={disabled} onClick={onClick} title={title}>{on ? <IcoHandOpen size={14} /> : <IcoHandGrab size={14} />}{on ? 'Release' : label}</Tool></ToolGroup></span>
+  <span className="pz-rowact"><Tool disabled={disabled} onClick={onClick} title={title}>{on ? <IcoHandOpen size={14} /> : <IcoHandGrab size={14} />}{on ? 'Release' : label}</Tool></span>
 );
 
 const Line = ({ children }: { children: ReactNode }) => <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{children}</div>;
 const Gap = () => <span style={{ flex: 1 }} />;
 const BlendField = ({ value, onChange }: { value: number; onChange: (v: number) => void }) => (
-  <div style={{ width: 104 }} title="Frames to ease over"><ScrubField axis="Blend" value={value} step={0.2} unit="fr" min={0} max={30} onChange={(v) => onChange(Math.round(v))} /></div>
+  <div style={{ width: 104 }} title="Frames to ease over"><ScrubField axis="Blend" value={value} step={0.2} wheelStep={1} unit="fr" min={0} max={30} onChange={(v) => onChange(Math.round(v))} /></div>
 );
 const Warn = ({ children }: { children: ReactNode }) => <div style={{ fontSize: 11, color: 'var(--warn)', lineHeight: 1.45, margin: '-4px 0 8px' }}>{children}</div>;
 const ease = (w: number) => `Easing ${Math.round(w * 100)}%`;
@@ -346,11 +349,12 @@ function GripSection({ eng, hand, bump, holdAll }: { eng: CharacterEngine; hand:
 /** A value control with no value: click the arrows to step, or drag the label sideways to scrub (one undo step per drag). */
 function GripScrub({ label, title, disabled, onStep, onDrag, onBatch }: { label: string; title: string; disabled: boolean; onStep: (n: number) => void; onDrag: (px: number) => void; onBatch: (on: boolean) => void }) {
   const [drag, setDrag] = useState<number | null>(null);
+  const wheel = useWheelStep<HTMLDivElement>((s) => onStep(s.dir * (s.shift ? 4 : s.ctrl ? 0.25 : 1)), onBatch);
   const arrow = (dir: number, glyph: ReactNode) => (
     <button type="button" className="pz-tool" disabled={disabled} onClick={(e) => onStep(dir * (e.shiftKey ? 4 : e.ctrlKey ? 0.25 : 1))} title={`${title} (Shift bigger, Ctrl finer)`} style={{ height: 24, minWidth: 22, padding: 0 }}>{glyph}</button>
   );
   return (
-    <div className="pz-field" style={{ opacity: disabled ? 0.45 : 1, borderColor: drag != null ? 'var(--accent)' : undefined }}>
+    <div ref={wheel} data-wheel aria-disabled={disabled} className="pz-field" style={{ opacity: disabled ? 0.45 : 1, borderColor: drag != null ? 'var(--accent)' : undefined }}>
       {arrow(-1, <IcoChevron size={11} rot={90} />)}
       <div title={title} style={{ flex: 1, textAlign: 'center', fontSize: 12, color: 'var(--text)', cursor: disabled ? 'default' : 'ew-resize', userSelect: 'none', touchAction: 'none' }}
         onPointerDown={(e) => { if (disabled || e.button !== 0) return; (e.currentTarget as Element).setPointerCapture(e.pointerId); onBatch(true); setDrag(e.clientX); }}
