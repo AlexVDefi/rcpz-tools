@@ -5234,12 +5234,12 @@ export class CharacterEngine {
         const k = g.keys[i], p = i ? g.keys[i - 1] : null;
         const letGo = k.w < 0.5 && (!p || p.w >= 0.5), pickUp = k.w >= 0.5 && !!p && p.w < 0.5 && !!k.st;
         if ((letGo || (pickUp && lg)) && only.has(k.tick)) {
-          this.poseAtTick(letGo && p ? p.tick : k.tick);
+          this.poseAtTick(k.tick); // a let-go records the spot on its own frame, so the item stays where it was when released
           this.rigs.bodyRig()?.root.updateMatrixWorld(true);
           const off = this.propClipRel.get(d.prop), base = this.boneBase.get(d.prop);
           if (off && base && pb.parent) {
             const follow = hb.matrixWorld.clone().multiply(off), parentInv = pb.parent.matrixWorld.clone().invert();
-            const seat = this.sampleFollow(d.prop, (letGo && p ? p.tick : k.tick) - 1).att;
+            const seat = this.sampleFollow(d.prop, k.tick - 1).att;
             if (letGo) {
               if (seat) follow.multiply(new THREE.Matrix4().compose(seat.pos, seat.rot, ONE));
               parentInv.clone().multiply(follow).multiply(new THREE.Matrix4().compose(base.pos, base.quat, ONE).invert()).decompose(k.pos, k.rot, sc);
