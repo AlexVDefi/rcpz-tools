@@ -524,6 +524,7 @@ export function App() {
   // reused in the header nav (desktop / mobile row 2) and, in the mobile character view, pulled up next
   // to Help in the top row (where Sign in + Modders are hidden to keep the 3D view clean).
   const ico = isMobile ? 17 : 15;
+  const replayTour = () => window.dispatchEvent(new Event('pz-replay-tour'));
   const homeButton = <NavBtn title="Overview" onClick={() => setView('overview')}><IcoHome size={ico} /></NavBtn>;
   const mobileCharView = isMobile && view === 'character';
   const pro = proMode && wide && !isMobile && !!ctx;
@@ -671,7 +672,7 @@ export function App() {
               {view === 'character' && <ProjectsButton info={projectInfo} onClick={() => setProjectsOpen(true)} />}
               {view === 'character' && <NavBtn title="Search everything (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('pz-search'))}><IcoSearch size={ico} /></NavBtn>}
               {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen('camera')}><IcoGear size={ico} /></NavBtn>}
-              <HelpButton extra={creditLinks} onShortcuts={view === 'character' ? () => setKeysOpen(true) : undefined} />
+              <HelpButton extra={creditLinks} onShortcuts={view === 'character' ? () => setKeysOpen(true) : undefined} onReplayTour={view === 'character' ? replayTour : undefined} />
             </div>
           )}
         </div>
@@ -693,7 +694,7 @@ export function App() {
             {auth.configured && <AccountChip auth={auth} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />}
             {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen('camera')}><IcoGear size={ico} /></NavBtn>}
             {wide && <NavBtn title="Pro mode: hide the header" onClick={() => setProMode(true)}><IcoExpand size={ico} /></NavBtn>}
-            <HelpButton onShortcuts={view === 'character' ? () => setKeysOpen(true) : undefined} />
+            <HelpButton onShortcuts={view === 'character' ? () => setKeysOpen(true) : undefined} onReplayTour={view === 'character' ? replayTour : undefined} />
           </div>
         )}
       </header>}
@@ -938,7 +939,7 @@ function ProjectsButton({ info, onClick }: { info: ProjectInfo; onClick: () => v
   );
 }
 
-function HelpButton({ extra, onShortcuts }: { extra?: ReactNode; onShortcuts?: () => void }) {
+function HelpButton({ extra, onShortcuts, onReplayTour }: { extra?: ReactNode; onShortcuts?: () => void; onReplayTour?: () => void }) {
   const [open, setOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -972,6 +973,10 @@ function HelpButton({ extra, onShortcuts }: { extra?: ReactNode; onShortcuts?: (
               <GithubIcon size={15} />
             </a>
           </div>
+          {onReplayTour && (
+            <button className="secondary" onClick={() => { setOpen(false); onReplayTour(); }} title="Dress, pose, key and export, step by step"
+              style={{ ...SM_BTN, width: '100%', marginTop: 6, justifyContent: 'center', borderRadius: 6 }}>Replay tour</button>
+          )}
           {extra && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>{extra}</div>}
         </div>
       )}

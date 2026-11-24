@@ -73,7 +73,7 @@ import { notify, toast, toastError, toastSuccess } from './ui/Toasts';
 const SAVES_KEY = 'pz-saves-folder'; // remembered Zomboid folder for the import dialog (session-scoped, like the game/mods handles)
 const TOUR_KEY = 'pz-viewer-tour-done'; // set once the first-time guided tour has been seen
 
-type TourStep = { target: string; title: string; body: string; interactive?: boolean };
+type TourStep = { target: string; title: string; body: string; interactive?: boolean; tab?: Tab };
 
 const rgb01 = (rgb: number[]) => [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255];
 const rgbHex = (rgb: number[]) => '#' + rgb.map((c) => Math.max(0, Math.min(255, c)).toString(16).padStart(2, '0')).join('');
@@ -1369,53 +1369,51 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   // ---- first-time guided tour ----
   const [tourStep, setTourStep] = useState<number | null>(null);
   const tourStartedRef = useRef(false);
-  const tourEquippedRef = useRef(false);
-  // a recognisable weapon to equip for the demo step, falling back to the first held item
-  const tourItem = useMemo(() => held.length
-    ? held.find((h) => /baseball ?bat|\bbat\b|\baxe\b|hammer|pistol|revolver|rifle|shotgun|knife|crowbar|\bpan\b|machete/i.test(h.name)) || held[0]
-    : null, [held]);
+  const tourFoundRef = useRef<{ tab: Tab; sideCollapsed: boolean; drawerOpen: boolean } | null>(null);
   const tourSteps = useMemo<TourStep[]>(() => [
-    { target: '[data-tour="tabs"]', title: 'Build your character here',
-      body: 'Body, clothing, held items and animations each have a tab. Export holds the render options.' },
-    { target: '[data-tour="camera"]', title: 'Orbit or PZ isometric', interactive: true,
-      body: 'Drag to orbit and scroll to zoom, or switch to the fixed PZ iso camera. Try both.' },
-    { target: '[data-tour="idle"]', title: 'Back to idle',
-      body: 'Puts the character back in the idle pose.' },
-    { target: '[data-tour="equipmenu"]', title: tourItem ? `Equipped ${tourItem.label}` : 'What you have equipped',
-      body: 'We equipped an item for you. It is listed at the top of the Held tab. Switch hands, add attachments, hide or unequip anything there.' },
-    { target: '[data-tour="scenemenu"]', title: 'Scene and lighting',
-      body: 'Lighting, floor, grid and shadow.' },
-  ], [tourItem]);
+    { target: '[data-tour="side"]', tab: 'clothing', interactive: true, title: 'Dress your survivor',
+      body: 'Click anything in Clothing to wear it, and click it again to take it off. Ctrl+Z undoes it.' },
+    { target: '[data-tour="stage"]', interactive: true, title: 'Pose one limb',
+      body: isMobile
+        ? 'Open Animate and tap Edit pose, then drag a hand or foot handle. Pick the limb icon in the editor and only that limb moves.'
+        : 'Open the pose editor with the figure button at the top right, then drag a hand or foot handle. Pick the limb icon in the editor and only that limb moves.' },
+    { target: '[data-tour="stage"]', interactive: true, title: 'Key it',
+      body: 'While auto-key (the red dot) is on, posing sets a key at the playhead. Drag the playhead along the timeline, pose again for a second key, then press Play.' },
+    { target: '[data-tour="side"]', tab: 'export', interactive: true, title: 'Export it',
+      body: 'Save the scene as a PNG, GIF or MP4, or your animation as a .x for the game.' },
+  ], [isMobile]);
 
-  // start the tour once, for first-time visitors, after the scene is ready. The started latch is
-  // set inside the timer (not before it) so StrictMode's mount cleanup can't cancel the only
-  // scheduled start - the second mount simply reschedules.
+  const startTour = useCallback(() => {
+    tourFoundRef.current = { tab, sideCollapsed, drawerOpen };
+    tourStartedRef.current = true;
+    setTourStep(0);
+  }, [tab, sideCollapsed, drawerOpen]);
+  const startTourRef = useRef(startTour);
+  startTourRef.current = startTour;
+  useEffect(() => { const h = () => startTourRef.current(); window.addEventListener('pz-replay-tour', h); return () => window.removeEventListener('pz-replay-tour', h); }, []);
+
+  // The started latch is set inside the timer so StrictMode's mount cleanup can't cancel the only scheduled start.
   useEffect(() => {
     if (tourStartedRef.current || localStorage.getItem(TOUR_KEY)) return;
-    if (status !== '' || !idleClip || !held.length) return;
-    const t = window.setTimeout(() => { if (!tourStartedRef.current) { tourStartedRef.current = true; setTourStep(0); } }, 700);
+    if (status !== '' || !idleClip) return;
+    const t = window.setTimeout(() => { if (!tourStartedRef.current) startTourRef.current(); }, 700);
     return () => clearTimeout(t);
-  }, [status, idleClip, held.length]);
+  }, [status, idleClip]);
 
-  // when the equip step is reached, actually equip the demo item and open the Equipped panel
   useEffect(() => {
-    if (tourStep === null || tourSteps[tourStep]?.target !== '[data-tour="equipmenu"]') return;
-    if (!tourEquippedRef.current && tourItem && !engineRef.current?.isHeld(tourItem.name)) {
-      tourEquippedRef.current = true;
-      toggleHeld(tourItem);
-    }
-    setTab('held'); setSideCollapsed(false); setDrawerOpen(true);
+    const st = tourStep === null ? null : tourSteps[tourStep];
+    if (!st) return;
+    if (st.tab) { setTab(st.tab); setSideCollapsed(false); }
+    if (isMobile) setDrawerOpen(!!st.tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tourStep, tourSteps, tourItem]);
-
-  // when the scene step is reached, open the Scene menu (and close the Equipped panel) so it's shown
-  useEffect(() => {
-    if (tourStep === null || tourSteps[tourStep]?.target !== '[data-tour="scenemenu"]') return;
-    openPanel('scene');
   }, [tourStep, tourSteps]);
 
-  // remember the tour was seen once it closes (finished or skipped)
-  useEffect(() => { if (tourStep === null && tourStartedRef.current) localStorage.setItem(TOUR_KEY, '1'); }, [tourStep]);
+  useEffect(() => {
+    if (tourStep !== null || !tourStartedRef.current) return;
+    localStorage.setItem(TOUR_KEY, '1');
+    const found = tourFoundRef.current; tourFoundRef.current = null;
+    if (found) { setTab(found.tab); setSideCollapsed(found.sideCollapsed); setDrawerOpen(found.drawerOpen); }
+  }, [tourStep]);
 
   const advanceTour = useCallback(() => setTourStep((s) => (s === null || s + 1 >= tourSteps.length ? null : s + 1)), [tourSteps.length]);
   const skipTour = useCallback(() => setTourStep(null), []);
@@ -3012,7 +3010,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         onDragOver={(e) => { if (!dragHasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!dropHover) setDropHover(true); }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropHover(false); }}
         onDrop={(e) => { if (!dragHasFiles(e)) return; e.preventDefault(); setDropHover(false); void openDropped(Array.from(e.dataTransfer.files)); }}
-        style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', display: 'flex', flexDirection: 'column', background: 'var(--well)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
+        data-tour="stage" style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', display: 'flex', flexDirection: 'column', background: 'var(--well)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
       <div ref={viewportRef} style={{ flex: 1, minWidth: 0, position: 'relative' }}>
         {dropHover && (
@@ -3397,7 +3395,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           ))}
         </div>
       ) : (
-        <div style={{ width: panelW, flexShrink: 0, minWidth: 300, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--panel)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8 }}>
+        <div data-tour="side" style={{ width: panelW, flexShrink: 0, minWidth: 300, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--panel)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8 }}>
           <TabStrip tabs={tabs} active={tab} onSelect={setTab} onCollapse={() => setSideCollapsed(true)} collapseTitle={`Hide the side panel (${bindLabel(settingsRef.current.keys.toggleSidebar)})`} />
           {panelBody}
         </div>
@@ -3415,7 +3413,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <IcoEye size={18} />
         </button>
         <div onClick={() => setDrawerOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'var(--scrim)', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', opacity: peeking ? 0 : 1, pointerEvents: peeking ? 'none' : 'auto', transition: 'opacity .12s ease' }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ height: 'min(80vh, 680px)', display: 'flex', flexDirection: 'column', background: 'var(--panel)', borderTop: '1px solid var(--line)', borderRadius: '12px 12px 0 0', overflow: 'hidden', boxShadow: '0 -14px 44px var(--scrim)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+          <div data-tour="side" onClick={(e) => e.stopPropagation()} style={{ height: 'min(80vh, 680px)', display: 'flex', flexDirection: 'column', background: 'var(--panel)', borderTop: '1px solid var(--line)', borderRadius: '12px 12px 0 0', overflow: 'hidden', boxShadow: '0 -14px 44px var(--scrim)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 8, borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
               <div className="tabstrip" style={{ flex: 1, minWidth: 0, overflowX: 'auto' }}>
                 <div role="radiogroup" className="pz-group">
