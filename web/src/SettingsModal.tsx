@@ -12,7 +12,7 @@ const CAM_BUTTONS: { id: CamButton; label: string }[] = [
 
 const TAB_NOTE: Record<'camera' | 'keys' | 'nodes', string | null> = {
   camera: 'Zoom is always the scroll wheel. Selecting, posing and placing props always use left mouse.',
-  keys: 'Shortcuts only work in the character viewer, not while typing.',
+  keys: 'Shortcuts only work in the editor, not while typing.',
   nodes: null,
 };
 

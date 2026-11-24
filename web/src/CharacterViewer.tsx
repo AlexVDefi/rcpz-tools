@@ -2925,7 +2925,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               onDownloadX={pose.downloadEditedX} onSaveToFolder={() => void pose.saveToFolder()} toast={notify} />
           </>); })()}
           {exportKind === 'pair' && engineRef.current && <PairExportPanel engine={engineRef.current} toast={notify}
-            missing={<>No pair yet. Pick a survivor, open its Model panel and use <b>Pair</b> to link it with another survivor.</>} />}
+            missing={<>No pair yet. Pick a survivor, open the Survivors panel and use <b>Pair</b> to link it with another survivor.</>} />}
           {exportKind === 'project' && <ProjectFileSection name={currentProject?.name ?? null} dirty={projectDirty || !currentProject} onDownload={downloadProjectFile} onOpenProjects={onOpenProjects} />}
         </div>
       )}</div>
@@ -2935,7 +2935,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const sheetTabs: { id: PanelId; label: string }[] = [
     ...(editState.active ? [{ id: 'pose' as const, label: 'Pose' }] : []),
     { id: 'physics', label: 'Physics' },
-    { id: 'model', label: actors.length > 1 ? `Models ${actors.length}` : 'Model' },
+    { id: 'model', label: actors.length > 1 ? `Survivors ${actors.length}` : 'Survivors' },
     { id: 'scene', label: 'Scene' },
   ];
   const sheetShown = sceneOpen || (editState.active && editOpen) || physPanelOpen || modelOpen;
@@ -3410,7 +3410,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         <button
           onPointerDown={(e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not supported */ } setPeeking(true); }}
           onPointerUp={() => setPeeking(false)} onPointerCancel={() => setPeeking(false)} onLostPointerCapture={() => setPeeking(false)}
-          aria-label="Hold to peek at your character" title="Hold to peek"
+          aria-label="Hold to peek at your survivor" title="Hold to peek"
           style={{ position: 'fixed', right: 14, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)', zIndex: 72, width: 42, height: 42, padding: 0, borderRadius: 999, display: 'grid', placeItems: 'center', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', opacity: peeking ? 1 : 0.55, background: peeking ? 'var(--accent)' : 'var(--float)', color: peeking ? 'var(--on-accent)' : 'var(--text)', border: '1px solid var(--line)', boxShadow: '0 6px 20px var(--scrim)', transition: 'opacity .12s ease, background .12s ease' }}>
           <IcoEye size={18} />
         </button>
@@ -4315,7 +4315,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
         <label style={lbl}>Body scale</label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 6px' }}>
           <input type="range" aria-label="Body scale" min={SCALE_MIN} max={SCALE_MAX} step={0.005} value={charScale}
-            onChange={(e) => onCharScale(Number(e.target.value))} title="Character size"
+            onChange={(e) => onCharScale(Number(e.target.value))} title="Survivor size"
             style={{ flex: 1, accentColor: 'var(--accent)' }} />
           <ScaleInput value={charScale} onCommit={onCharScale} />
         </div>
@@ -4324,7 +4324,7 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
             options={SCALE_PRESETS.map(([name, v]) => ({ id: name, label: name, title: v.toFixed(2) }))} />
         </div>
         <div style={{ margin: '0 0 12px' }}>
-          <Switch on={heldWorldSize} onChange={onHeldWorldSize} label="Real-size held items" title="Off makes held items scale with the character" />
+          <Switch on={heldWorldSize} onChange={onHeldWorldSize} label="Real-size held items" title="Off makes held items scale with the survivor" />
         </div>
         {bodyType}
         {bodyOptions.length > 1 && (

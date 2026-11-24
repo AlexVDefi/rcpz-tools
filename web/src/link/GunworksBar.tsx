@@ -87,7 +87,7 @@ function GunMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div style={{ position: 'relative' }}>
-      <button className="iconbtn" onClick={() => setOpen((v) => !v)} title="Gun setup: open model, shells and props" aria-label="Gun setup" aria-pressed={open}
+      <button className="iconbtn" onClick={() => setOpen((v) => !v)} title="Gun setup: open-action model, shells and props" aria-label="Gun setup" aria-pressed={open}
         style={ib(open)}><IcoGun size={15} /></button>
       {open && <div style={{ ...pop, width: 300 }}>{children}</div>}
     </div>

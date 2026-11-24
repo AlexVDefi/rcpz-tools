@@ -97,11 +97,11 @@ export function GunSetup({ setup, openLabel, fixedProps, models, onOpen, onAddPr
   const row = { display: 'flex', alignItems: 'center', gap: 6 } as const;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <span style={muted}>Open action model</span>
+      <span style={muted}>Open-action model</span>
       <div style={row}>
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }}>{open ?? 'None'}</span>
-        <button className="iconbtn" style={ib} onClick={() => setPicking({ title: 'Open action model', take: (m) => onOpen(m) })} title="Choose the open action model" aria-label="Choose the open action model"><IcoSearch size={14} /></button>
-        {open && <button className="iconbtn" style={ib} onClick={() => onOpen(null)} title="No open model (removes the open events too)" aria-label="No open model"><IcoX /></button>}
+        <button className="iconbtn" style={ib} onClick={() => setPicking({ title: 'Open-action model', take: (m) => onOpen(m) })} title="Choose the open-action model" aria-label="Choose the open-action model"><IcoSearch size={14} /></button>
+        {open && <button className="iconbtn" style={ib} onClick={() => onOpen(null)} title="No open-action model (removes the open events too)" aria-label="No open-action model"><IcoX /></button>}
       </div>
       <span style={muted}>Shells and props</span>
       {setup.props.map((p) => (

@@ -222,11 +222,11 @@ export function CastStrip({ actors, activeId, selActors, engine, renaming, setRe
   return (
     <div style={{ position: 'relative' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-        <div style={{ ...secLabel, marginBottom: 0, flex: 1 }}>Cast</div>
+        <div style={{ ...secLabel, marginBottom: 0, flex: 1 }}>Survivors</div>
         <Tool onClick={() => { setAddOpen(!addOpen); setPicking(false); }} disabled={full} active={addOpen && !full}
           title={full ? `Limit is ${MAX_ACTORS}` : 'Add a survivor or animal'}><IcoPlus /></Tool>
       </div>
-      <div role="list" aria-label="Cast" style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
+      <div role="list" aria-label="Survivors in the scene" style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 6, overflow: 'hidden' }}>
         {actors.map((x) => {
           const sel = selActors.includes(x.id), active = x.id === activeId;
           const select = () => { const act = engine?.actorById(x.id); if (act) engine?.selectActor(act); bump(); };

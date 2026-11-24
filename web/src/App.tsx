@@ -660,9 +660,9 @@ export function App() {
               ) : (
                 <>
                   {index != null && view !== 'character' && (
-                    <button onClick={() => setView('character')} title="Open the character viewer"
+                    <button onClick={() => setView('character')} title="Back to the editor"
                       style={{ height: NAV_H_MOBILE, padding: '0 16px', fontSize: 13, fontWeight: 600 }}>
-                      Start
+                      Editor
                     </button>
                   )}
                   <MobileMenu auth={auth} steam={steam} view={view} setView={setView} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />
@@ -678,7 +678,7 @@ export function App() {
         {!isMobile && (index != null || auth.configured || steam.configured) && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             {index != null && view !== 'character' && (
-              <button onClick={() => setView('character')} style={{ height: NAV_H_DESKTOP, padding: '0 12px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, marginRight: 6 }}><IcoUser size={14} />Character viewer</button>
+              <button onClick={() => setView('character')} title="Back to the editor" style={{ height: NAV_H_DESKTOP, padding: '0 12px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, marginRight: 6 }}><IcoUser size={14} />Editor</button>
             )}
             {index != null && view === 'character' && (
               <button className="secondary" onClick={() => setSourcesOpen(true)} title="Game files, mods and item names" aria-expanded={sourcesOpen}
@@ -724,7 +724,7 @@ export function App() {
             <h2 style={{ fontSize: 16, margin: '0 0 6px', lineHeight: 1.3 }}>Bring your survivors to life</h2>
             <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: 0 }}>Dress, pose and export PNG, GIF or MP4.</p>
           </div>
-          <button onClick={() => useHosted()} style={{ height: 40, padding: '0 28px', fontSize: 13, fontWeight: 600 }}>Enter app</button>
+          <button onClick={() => useHosted()} style={{ height: 40, padding: '0 28px', fontSize: 13, fontWeight: 600 }}>Open the editor</button>
           {error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, margin: 0 }}>Error: {error}</p>}
         </section>
       )}
@@ -737,7 +737,7 @@ export function App() {
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', marginTop: 18 }}>
             {hostedAvailable && (
               <button onClick={() => useHosted()} title="Vanilla assets hosted online. Nothing to install, works on any device."
-                style={{ height: 36, padding: '0 22px', fontSize: 13, fontWeight: 600 }}>Start now</button>
+                style={{ height: 36, padding: '0 22px', fontSize: 13, fontWeight: 600 }}>Use built-in assets</button>
             )}
             {canUseLocal && (
               <button className={hostedAvailable ? 'secondary' : ''} onClick={pickInstall} title="Load your own Project Zomboid install and its mods"
@@ -1098,9 +1098,9 @@ function SafetyInfo() {
         {isDesktop ? (
           <>
             <h4>Why it needs your files</h4>
-            <p>Characters are made of 3D models, textures and scripts in the game folder and in mods. The app reads those to show them like the game does. Importing a character reads that save's <code>players.db</code>.</p>
+            <p>Survivors are made of 3D models, textures and scripts in the game folder and in mods. The app reads those to show them like the game does. Importing a character reads that save's <code>players.db</code>.</p>
             <h4>What it does with them</h4>
-            <p>It <b>reads</b> them into memory to make thumbnails and render the character. Everything, exports included, happens on your computer.</p>
+            <p>It <b>reads</b> them into memory to make thumbnails and render the survivor. Everything, exports included, happens on your computer.</p>
             <h4>Why it can't harm your game</h4>
             <p><b>Read-only.</b> It never changes, moves or deletes your game files or saves. The only files it writes are exports and projects you save to a folder you pick.</p>
             <p><b>Only what you pick.</b> It reads only the folders you choose: your game, your mods or a save. Unlike the browser version it can open any folder, including <code>C:\Program Files</code>, and it remembers your folder for next time.</p>
@@ -1114,9 +1114,9 @@ function SafetyInfo() {
         ) : (
           <>
             <h4>Why it needs your files</h4>
-            <p>Characters are made of 3D models, textures and scripts in the game folder and in Workshop mods. The tool reads those to show them like the game does. Importing a character reads that save's <code>players.db</code>.</p>
+            <p>Survivors are made of 3D models, textures and scripts in the game folder and in Workshop mods. The tool reads those to show them like the game does. Importing a character reads that save's <code>players.db</code>.</p>
             <h4>What it does with them</h4>
-            <p>It <b>reads</b> them into your browser's memory to make thumbnails and render the character. Everything, exports included, happens on your computer.</p>
+            <p>It <b>reads</b> them into your browser's memory to make thumbnails and render the survivor. Everything, exports included, happens on your computer.</p>
             <h4>Why it can't harm your game</h4>
             <p><b>Read-only.</b> The browser only gives this page <i>read</i> access, and there's no code here that changes files. It can't create, write, move, rename or delete anything, so it can't break your game or saves.</p>
             <p><b>Only the folder you pick.</b> The browser lets the page see just that folder, nothing else on your PC, and only in this tab. Access isn't remembered, so you grant it again each session.</p>
