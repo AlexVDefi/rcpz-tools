@@ -50,7 +50,7 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     if (!d) { toast('Nothing to save yet. Make an edit first.'); return; }
     setPosePresets((p) => ({ ...p, [n]: { ...d, thumb: capture(), saved: Date.now() } }));
     remember({ savedName: n, dirty: false }); setSavedName(n); setDirty(false);
-    toast(asNew ? `Saved as "${n}". You're now editing the new animation` : `Saved animation "${n}" in the project`);
+    toast(asNew ? `Saved as "${n}". You're now editing the new animation` : `Saved animation "${n}"`);
     if (asNew) onSavedAs?.(n);
   };
   // Save as: copy the current animation (edited or not) under a new name and carry on editing the copy; the original stays as last saved.

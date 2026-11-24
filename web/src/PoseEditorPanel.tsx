@@ -441,7 +441,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         <div style={helpHead}>Project</div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           <li>All your edits autosave to this browser as one project.</li>
-          <li>Save it as <b>.json</b> from the animations browser to back it up or move it.</li>
+          <li>Save it as <b>.json</b> under Export, Project file, to back it up or move it.</li>
           <li>A project holds edits, not .x files. Export those separately.</li>
         </ul>
         <div style={helpHead}>Hotkeys</div>
