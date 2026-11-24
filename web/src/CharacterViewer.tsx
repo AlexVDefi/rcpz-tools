@@ -7,6 +7,7 @@ import { SEQ_STORE, sigOf, type SeqEntry } from './sequence';
 import { parseCrowdFile, layoutCrowd, pickPoses, pickPosesFor, pickOutfit, rng, seedOf, DEFAULT_LAYOUT, type CrowdLayout, type CrowdEntry, type CrowdSlot, type PoseChoice, type Garment } from './crowd/crowd';
 import { PosePickerModal } from './crowd/PosePicker';
 import { Dopesheet, keyId, splitKeySel } from './Dopesheet';
+import { plainClipName } from './TimelineClip';
 import { usePoseEditor, type PoseData } from './usePoseEditor';
 import { PoseEditorPanel, type HoldAll } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
@@ -2981,6 +2982,8 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     return () => ro.disconnect();
   }, [headerSlot]);
   const dock = headerSlot && slotW >= 470 ? headerSlot : null; // a cramped header gives the session a stage row instead
+  const clipLabel = (name: string) => gwJob?.clips.find((c) => c.animName.toLowerCase() === name.toLowerCase())?.label ?? plainClipName(name);
+  const nowShown = nowPlaying ? nowPlaying.replace(/^\S+/, (n) => clipLabel(n)) : '';
   const gwBar = gwJob && gunworks ? (
           <GunworksBar variant={dock ? 'header' : 'strip'} job={gwJob} link={gwLink} lost={gunworks.status === 'closed'} unsent={gwUnsent} clips={gwClips()} busy={gwBusy} loaded={gwLoaded === gwJob.id}
             current={clips.find((c) => c.id === currentClipId)?.rel ?? null}
@@ -3114,7 +3117,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
         )}
         <div style={{ position: 'absolute', left: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', gap: isMobile ? 6 : 8, alignItems: 'center', flexWrap: isMobile ? 'wrap' : 'nowrap', maxWidth: isMobile ? 'calc(100% - 140px)' : `calc(100% - ${toolbarW + 36}px)`, minWidth: 0 }}>
           {status && !isMobile && <span title={status} style={{ color: 'var(--muted)', background: 'var(--scrim)', padding: '4px 8px', borderRadius: 6, fontSize: 12, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{status}</span>}
-          <span title={nowPlaying || undefined} style={{ color: 'var(--muted)', background: 'var(--scrim)', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, minWidth: 0, maxWidth: isMobile ? '100%' : 340, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nowPlaying || 'Pick an animation'}</span>
+          <span title={nowPlaying || undefined} style={{ color: 'var(--muted)', background: 'var(--scrim)', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, minWidth: 0, maxWidth: isMobile ? '100%' : 340, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nowShown || 'Pick an animation'}</span>
           {animProject.restorable && !restoreDismissed && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--sel)', background: 'var(--scrim)', padding: '4px 6px 4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
               <button type="button" className="pz-mini" onClick={() => animProject.restore()} title="Restore last session's edits" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -3341,7 +3344,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
             idleName={idleClip?.name ?? null}
             onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }}
             bump={() => setBoneTick((t) => t + 1)}
-            holdAll={holdAll}
+            holdAll={holdAll} clipLabel={clipLabel}
           />
         )}
         {physPanelOpen && engineRef.current && (
@@ -3354,7 +3357,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
           <PanelLayoutContext.Provider value={{ ...panelLayout, inFlow: true }}>
             <PoseEditorPanel pose={pose} engine={engineRef.current} editState={editState} selectedBones={selectedBones} boneTick={boneTick}
               onBrowseAnims={() => showLibrary('edited')} onSavedPoses={() => showLibrary('saved')} onExport={openEditorExport} idleName={idleClip?.name ?? null}
-              onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }} bump={() => setBoneTick((t) => t + 1)} holdAll={holdAll} />
+              onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }} bump={() => setBoneTick((t) => t + 1)} holdAll={holdAll} clipLabel={clipLabel} />
           </PanelLayoutContext.Provider>
         </aside>
       )}
@@ -3364,7 +3367,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
             void boneTick; const eng = engineRef.current; if (!eng) return null;
             return (
               <Dopesheet
-                engine={eng}
+                engine={eng} posing={editState.active} clipLabel={clipLabel}
                 seq={{ catalog: crowdPoseItems, currentId: currentClipId, building: seqBuilding, build: (id) => { void buildSequence(id); } }}
                 physics={physicsOn ? physics : null}
                 events={gwJob && gwCurrent && gwMarkers.length ? {

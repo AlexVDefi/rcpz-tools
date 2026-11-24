@@ -23,9 +23,10 @@ type PoseEditorPanelProps = {
   idleName: string | null;
   bump: () => void;
   holdAll?: HoldAll | null;  // carry the left-hand grip onto every pose of a Gunworks grip session
+  clipLabel?: (name: string) => string;
 };
 
-export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, onSavedPoses, onNewAnimation, idleName, bump, holdAll }: PoseEditorPanelProps) {
+export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, onSavedPoses, onNewAnimation, idleName, bump, holdAll, clipLabel }: PoseEditorPanelProps) {
   const [newOpen, setNewOpen] = useState(false);
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
@@ -56,7 +57,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   const k = getSettings().keys;
   const sub = (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{editState.clip}</span>
+      <span title={editState.clip ?? undefined} style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{editState.clip && clipLabel ? clipLabel(editState.clip) : editState.clip}</span>
       {edited.size > 0 && <span title={`${plural(edited.size, 'handle')} edited`} style={{ flex: 'none', fontSize: 10, fontWeight: 700, color: 'var(--sel)', padding: '1px 6px', borderRadius: 999, background: 'var(--raised)' }}>{edited.size}</span>}
     </span>
   );

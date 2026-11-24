@@ -3,7 +3,7 @@ import type { CharacterEngine, LaneKind, SceneKeyRef, PhysicsSummary } from './r
 import { KIND_TONE } from './render/physics-overlay';
 import type { Interp } from './anim-edit/fcurve';
 import { GraphEditor } from './GraphEditor';
-import { ClipBar, ClipMenu } from './TimelineClip';
+import { ClipBar, ClipMenu, plainClipName } from './TimelineClip';
 import type { SeqCatalogItem } from './sequence';
 import { bindLabel, getSettings, matchBind } from './settings';
 import { IconMenu, ToolGroup } from './ui/Panel';
@@ -126,10 +126,12 @@ type DopesheetProps = {
   onClose?: () => void;                                         // present when the sheet is open outside pose editing
   events?: EventLane | null;
   physics?: PhysicsSummary | null;                              // support intervals drawn under the ruler while the physics view is on
+  posing?: boolean;                                             // the pose editor is open: other survivors fold away unless the viewer chose otherwise
+  clipLabel?: (name: string) => string;                         // the readable name a clip goes by on its bar
 };
 const PHYS_LABEL = { air: 'airborne', weak: 'weak support', strong: 'support' } as const;
 
-export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbingRef, playheadRef, trackGeomRef, onToast, playing, onTogglePlay, onReplay, loop, onToggleLoop, speed, onSpeed, isMobile, onClose, events = null, physics = null, seq = null }: DopesheetProps) {
+export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbingRef, playheadRef, trackGeomRef, onToast, playing, onTogglePlay, onReplay, loop, onToggleLoop, speed, onSpeed, isMobile, onClose, events = null, physics = null, seq = null, posing = false, clipLabel = plainClipName }: DopesheetProps) {
   const [clipMenu, setClipMenu] = useState<{ id: string; left: number; bottom: number } | null>(null);
   const [evOpen, setEvOpen] = useState(true);
   const [evSel, setEvSel] = useState<number | null>(null);
@@ -278,8 +280,14 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const tracks: Lane[] = [...freezeLanes, ...keyTracks];
   const partner = eng.pairPartnerLane();
   const objLanes = st.lanes.filter((L) => L.kind !== 'camera').length;
-  const solo = soloPref ?? objLanes > 12, activeLane = eng.activeActorId();
+  const solo = soloPref ?? (posing || objLanes > 12), activeLane = eng.activeActorId();
   const sceneLanes = solo ? st.lanes.filter((L) => L.kind === 'camera' || (L.kind === 'actor' && L.id === activeLane)) : st.lanes;
+  const folded = solo ? objLanes - sceneLanes.filter((L) => L.kind !== 'camera').length : 0; // survivors and props tucked into the "others" row
+  const actorCount = st.lanes.filter((L) => L.kind === 'actor').length;
+  const activeName = st.lanes.find((L) => L.kind === 'actor' && L.id === activeLane)?.label ?? 'Survivor';
+  const activeClip = st.lanes.find((L) => L.kind === 'actor' && L.id === activeLane)?.clip;
+  const activeClipName = activeClip && activeClip.len > 0 && !activeClip.segments ? clipLabel(activeClip.name) : null;
+  const makeActive = (id: string) => { if (id !== activeLane) { eng.setActiveActorId(id); bump(); } };
   const toggleSolo = () => { const next = !solo; setSoloPref(next); try { localStorage.setItem('pz-ds-solo', next ? '1' : '0'); } catch { /* per-viewer convenience only */ } };
   const selRefs = parseKeySel(keySel).map(({ bone, tick }) => ({ owner: bone, t: tick }));
   const interpNow = selRefs.length ? eng.keyCurveState(selRefs).interp : null;
@@ -292,17 +300,17 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const gridStep = Math.max(1, Math.ceil(6 / Math.max(0.01, pxPerFrame)));           // keep >= ~6px between drawn lines
   const labelStep = gridStep * Math.max(1, Math.round(48 / (pxPerFrame * gridStep))); // a frame number roughly every 48px
   const HEAD = 19, LANE = 15, SUM = 15, SECH = 16;  // ruler header, lane, summary and section-header heights (px)
-  const CLIPH = 18;                                  // a survivor lane's clip row, under its position keys
-  const laneH = (L: (typeof sceneLanes)[number]) => (L.kind === 'actor' ? LANE + CLIPH : LANE);
+  const ACT = 22, OTH = 16;                          // a survivor's row (its clip, with position keys on the bar's top edge) and the folded "others" row
+  const laneH = (L: (typeof sceneLanes)[number]) => (L.kind === 'actor' ? ACT : LANE);
   const sceneTops = sceneLanes.reduce<number[]>((acc, _L, i) => { acc.push(i ? acc[i - 1] + laneH(sceneLanes[i - 1]) : 0); return acc; }, []);
   const sceneLanesH = sceneLanes.reduce((sum, L) => sum + laneH(L), 0);
-  const sceneBlockH = SECH + (sections.scene ? 0 : sceneLanesH + (partner ? LANE : 0)); // the SCENE section, pinned above the scrolling bone lanes
+  const sceneBlockH = SECH + (sections.scene ? 0 : sceneLanesH + (folded ? OTH : 0) + (partner ? LANE : 0)); // the SCENE section, pinned above the scrolling bone lanes
   const EVL = 28, evBlockH = events ? SECH + (evOpen ? EVL : 0) : 0;
   const bonesTop = sceneBlockH + evBlockH + SECH;
   const sceneLaneTop = (i: number) => HEAD + SECH + (sceneTops[i] ?? 0);
   const laneTop = (ti: number) => HEAD + bonesTop + SUM + ti * LANE; // y of bone lane `ti` inside the ruler
   const summaryTicks = [...new Set(tl.tracks.flatMap((t) => t.keys))].sort((a, b) => a - b);
-  const gutterW = isMobile ? 0 : 66;
+  const gutterW = isMobile ? 0 : 92;
   const frameIds = (tick: number) => tl.tracks.filter((t) => t.keys.includes(tick) || t.autoKeys.includes(tick)).map((t) => kid(t.bone, tick));
   allKeyIdsRef.current = () => {
     const ids = summaryTicks.flatMap(frameIds);
@@ -531,7 +539,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <SheetTool m on={autoEnds} title="First edit also keys both ends" onClick={toggleAutoEnds}><IcoEnds />Auto-ends</SheetTool>
                 <SheetTool m on={selOnly} title="Show selected handle only" onClick={() => setSelOnly((v) => !v)}><IcoFilter />Selected only</SheetTool>
-                {objLanes > 1 && <SheetTool m on={solo} title="Show selected survivor only" onClick={toggleSolo}><IcoUser />Selected survivor</SheetTool>}
+                {objLanes > 1 && <SheetTool m on={solo} title={solo ? 'Show everyone' : `Show only ${activeName}`} onClick={toggleSolo}><IcoUser />Focus on {activeName}</SheetTool>}
                 <SheetTool m on={loop} title="Loop playback" onClick={onToggleLoop}><IcoLoop />Loop</SheetTool>
               </div>
             </div>
@@ -596,11 +604,21 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         <div style={{ width: gutterW, flexShrink: 0 }}>
           <div style={{ height: HEAD }} />
           <SecHead h={SECH} label="Scene" open={!sections.scene} onClick={() => setSections((v) => ({ ...v, scene: !v.scene }))}
-            extra={objLanes > 1 && <button type="button" className="pz-mini" aria-pressed={solo} onClick={(e) => { e.stopPropagation(); toggleSolo(); }} title={solo ? `Show all ${objLanes}` : 'Show selected survivor only'} style={{ marginLeft: 6, padding: '1px 5px', borderRadius: 999, fontSize: 10, border: `1px solid ${solo ? 'transparent' : 'var(--line)'}`, color: solo ? 'var(--accent-text)' : 'var(--muted)', background: solo ? 'var(--accent-soft)' : 'transparent' }}>{solo ? `1/${objLanes}` : 'All'}</button>} />
-          {!sections.scene && sceneLanes.map((L) => (
+            extra={objLanes > 1 && <button type="button" className="pz-mini" aria-pressed={solo} onClick={(e) => { e.stopPropagation(); toggleSolo(); }} title={solo ? 'Show everyone' : `Show only ${activeName}`} style={{ marginLeft: 4, padding: '1px 5px', borderRadius: 999, fontSize: 10, border: `1px solid ${solo ? 'transparent' : 'var(--line)'}`, color: solo ? 'var(--accent-text)' : 'var(--muted)', background: solo ? 'var(--accent-soft)' : 'transparent' }}>Focus</button>} />
+          {!sections.scene && sceneLanes.map((L) => L.kind === 'actor' ? (
+            <button key={L.kind + L.id} type="button" className="pz-rowbtn" onClick={() => makeActive(L.id)} aria-current={L.id === activeLane ? true : undefined}
+              title={L.id === activeLane ? `${L.label}, posing now` : `Pose ${L.label}`}
+              style={{ width: '100%', height: laneH(L), fontSize: 11, fontWeight: L.id === activeLane ? 600 : 400, color: L.id === activeLane ? 'var(--text)' : 'var(--muted)', opacity: L.hidden ? 0.45 : 1, overflow: 'hidden', whiteSpace: 'nowrap', borderLeft: `2px solid ${L.id === activeLane ? 'var(--accent)' : 'transparent'}`, paddingLeft: 4, borderRadius: 0 }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{L.label}</span>
+            </button>
+          ) : (
             <div key={L.kind + L.id} title={`${L.label}${L.follow ? ' (follows another object)' : ''}`}
-              style={{ height: laneH(L), fontSize: 11, color: 'var(--muted)', opacity: L.hidden ? 0.45 : 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${LANE}px` }}>{L.label}</div>
+              style={{ height: laneH(L), fontSize: 11, color: 'var(--muted)', opacity: L.hidden ? 0.45 : 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: `${laneH(L)}px`, paddingLeft: 6 }}>{L.label}</div>
           ))}
+          {!sections.scene && folded > 0 && (
+            <button type="button" className="pz-rowbtn" onClick={toggleSolo} title="Show everyone"
+              style={{ width: '100%', height: OTH, fontSize: 10.5, color: 'var(--muted)', fontStyle: 'italic', paddingLeft: 6, whiteSpace: 'nowrap', overflow: 'hidden' }}>+{folded} more</button>
+          )}
           {!sections.scene && partner && (
             <button type="button" className="pz-rowbtn" onClick={() => { eng.setActiveActorId(partner.id); bump(); }} title={`Pose ${partner.label}`}
               style={{ width: '100%', height: LANE, gap: 4, fontSize: 11, color: 'var(--text)', overflow: 'hidden', whiteSpace: 'nowrap' }}><span style={{ display: 'grid', flexShrink: 0, color: 'var(--muted)' }}><IcoSwap /></span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{partner.label}</span></button>
@@ -611,7 +629,9 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                 style={{ marginLeft: 6, width: 14, height: 14, borderRadius: 999, border: '1px solid var(--line)', color: 'var(--text)' }}><IcoPlus size={10} /></button>} />
             {evOpen && <div style={{ height: EVL }} />}
           </>)}
-          <SecHead h={SECH} label="Handles" open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
+          <div title={`Keys for ${activeName}${activeClipName ? `, ${activeClipName}` : ''}`}>
+            <SecHead h={SECH} label={actorCount > 1 ? activeName : 'Handles'} open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
+          </div>
           {summaryTicks.length > 0 && <div title="Every keyed frame" style={{ height: SUM, fontSize: 11, color: 'var(--muted)', lineHeight: `${SUM}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isMobile ? 'All' : 'Summary'}</div>}
           <div ref={gutterVpRef} style={{ height: sections.bones ? 0 : lanesShown, overflowY: 'hidden', paddingBottom: sections.bones ? 0 : 2 }}>
             {tracks.map((t) => t.freeze ? (
@@ -649,7 +669,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                   if (!sections.bones && summaryTicks.length && sumTop + SUM >= minY && sumTop <= maxY) for (const tick of summaryTicks) { const x = xOfTick(tick); if (x >= minX && x <= maxX) frameIds(tick).forEach((id) => picked.add(id)); } // summary diamonds stand for every key on their frame
                   const vScroll = lanesVpRef.current?.scrollTop ?? 0; // lanes scroll independently of the pinned header, so shift each lane's y by the scroll
                   tracks.forEach((t, ti) => { const top = laneTop(ti) - vScroll, bot = top + LANE; if (bot < minY || top > maxY) return; for (const tick of t.keys) { const x = xOfTick(tick); if (x >= minX && x <= maxX) picked.add(kid(t.bone, tick)); } });
-                  if (!sections.scene) sceneLanes.forEach((L, i) => { const top = sceneLaneTop(i), bot = top + LANE; if (bot < minY || top > maxY) return; for (const k of L.keys) { const x = xOfF(k.frame); if (x >= minX && x <= maxX) picked.add(sceneKeyId(L.kind, L.id, k.frame)); } }); // scene lanes are pinned, so no scroll correction
+                  if (!sections.scene) sceneLanes.forEach((L, i) => { const top = sceneLaneTop(i), bot = top + laneH(L); if (bot < minY || top > maxY) return; for (const k of L.keys) { const x = xOfF(k.frame); if (x >= minX && x <= maxX) picked.add(sceneKeyId(L.kind, L.id, k.frame)); } }); // scene lanes are pinned, so no scroll correction
                   setKeySel((prev) => e.shiftKey ? new Set([...prev, ...picked]) : picked); // shift adds to the selection, otherwise replace
                 }
                 boxRef.current = null; setKeyBox(null);
@@ -701,14 +721,14 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               return (<>
               <div style={{ height: SECH }} />
               {!sections.scene && sceneLanes.map((L, li) => (
-                <div key={L.kind + L.id} style={{ height: laneH(L), position: 'relative', background: li % 2 ? 'rgba(255,255,255,.018)' : 'transparent' }}>
+                <div key={L.kind + L.id} style={{ height: laneH(L), position: 'relative', background: L.kind === 'actor' && L.id === activeLane && actorCount > 1 ? 'color-mix(in srgb, var(--accent) 8%, transparent)' : li % 2 ? 'rgba(255,255,255,.018)' : 'transparent' }}>
                   {L.kind === 'actor' && L.clip && (
                     <ClipBar engine={eng} actorId={L.id} clip={L.clip} fps={st.fps} xOfF={xOfF} pxPerFrame={pxPerFrame} lastX={lastX}
-                      top={LANE} height={CLIPH - 3} active={L.id === activeLane} bump={bump}
-                      onOpen={(el) => { const r = el.getBoundingClientRect(); setClipMenu({ id: L.id, left: r.left, bottom: Math.max(8, window.innerHeight - r.top + 6) }); }} />
+                      top={3} height={ACT - 6} active={L.id === activeLane} bump={bump} label={clipLabel(L.clip.name)} owner={gutterW ? undefined : L.label}
+                      onOpen={(el) => { makeActive(L.id); const r = el.getBoundingClientRect(); setClipMenu({ id: L.id, left: r.left, bottom: Math.max(8, window.innerHeight - r.top + 6) }); }} />
                   )}
                   {L.kind === 'actor' && !L.clip && (
-                    <div style={{ position: 'absolute', left: PAD, top: LANE, height: CLIPH - 3, display: 'flex', alignItems: 'center', fontSize: 10, color: 'var(--muted)', pointerEvents: 'none' }}>No clip</div>
+                    <button type="button" className="pz-rowbtn" onClick={() => makeActive(L.id)} style={{ position: 'absolute', left: PAD, top: 3, height: ACT - 6, fontSize: 10, color: 'var(--muted)' }}>{gutterW ? '' : `${L.label}: `}No clip</button>
                   )}
                   {L.keys.map((k) => {
                     const id = sceneKeyId(L.kind, L.id, k.frame), selected = keySel.has(id);
@@ -721,11 +741,14 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                         onPointerUp={(e) => { e.stopPropagation(); if (primary) commitKeyDrag(keyDrag!); }}
                         onPointerCancel={() => setKeyDrag(null)} onLostPointerCapture={() => { if (primary) setKeyDrag(null); }}
                         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); eng.deleteSceneKeys([{ kind: L.kind, id: L.id, frame: k.frame }]); setKeySel((prev) => { const n = new Set(prev); n.delete(id); return n; }); bump(); }}
-                        style={{ position: 'absolute', left: `${PAD + shown * usable}px`, top: 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: selected ? 'var(--sel)' : k.interp === 'bezier' ? '#cc66ff' : 'var(--accent)', border: '1px solid rgba(0,0,0,.55)', boxShadow: selected ? '0 0 0 1.5px var(--sel), 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.07)', zIndex: selected ? 2 : 1, cursor: 'grab' }} />
+                        style={{ position: 'absolute', left: `${PAD + shown * usable}px`, top: L.kind === 'actor' ? -1 : 3, width: 9, height: 9, marginLeft: -5, transform: 'rotate(45deg)', background: selected ? 'var(--sel)' : k.interp === 'bezier' ? '#cc66ff' : 'var(--accent)', border: '1px solid rgba(0,0,0,.55)', boxShadow: selected ? '0 0 0 1.5px var(--sel), 0 0 0 3px rgba(255,210,63,.25)' : '0 0 0 1px rgba(255,255,255,.07)', zIndex: selected ? 4 : 3, cursor: 'grab' }} />
                     );
                   })}
                 </div>
               ))}
+              {!sections.scene && folded > 0 && (
+                <div title={`${folded} more folded away. Click Focus to show everyone`} style={{ height: OTH, position: 'relative', background: 'repeating-linear-gradient(135deg, transparent 0 6px, rgba(255,255,255,.025) 6px 12px)' }} />
+              )}
               {!sections.scene && partner && (
                 <div style={{ height: LANE, position: 'relative', background: 'rgba(170,179,197,.05)' }}>
                   <div title={`${partner.label}'s clip`} style={{ position: 'absolute', left: xOfF(partner.start), width: Math.max(2, xOfF(partner.start + partner.len) - xOfF(partner.start)), top: 6, height: 3, borderRadius: 4, background: 'rgba(170,179,197,.22)', pointerEvents: 'none' }} />
@@ -782,6 +805,11 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
                 </div>
               )}
               <div ref={lanesVpRef} className="ds-lanes" onScroll={syncGutterScroll} style={{ height: sections.bones ? 0 : lanesShown, overflowX: 'hidden', overflowY: 'auto', touchAction: 'pan-y', paddingBottom: sections.bones ? 0 : 2 }}>{/* the rotated key diamonds overhang their row by ~1px: without this a lone lane grows a scrollbar */}
+              {!sections.bones && !tracks.length && (
+                <div style={{ height: Math.min(lanesShown, 48), display: 'grid', placeItems: 'center', fontSize: 11.5, color: 'var(--muted)', pointerEvents: 'none' }}>
+                  {selOnly && !eng.selectedBoneNames().length ? 'Pick a handle to see its keys' : `No keys on ${actorCount > 1 ? activeName : 'this animation'} yet`}
+                </div>
+              )}
               {(sections.bones ? [] : tracks).map((t, ti) => (
                 <div key={t.bone} style={{ height: LANE, position: 'relative', background: ti % 2 ? 'rgba(255,255,255,.018)' : 'transparent' }}>
                   {t.freeze && (() => {

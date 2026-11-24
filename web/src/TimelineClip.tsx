@@ -6,11 +6,18 @@ import { IcoChevron, IcoPlay, IcoPlus, IcoTrash, IcoX } from './ui/icons';
 
 type Timing = { start: number; speed: number; loop: boolean };
 
+/** A clip's file name without the rig prefix every game clip carries. */
+export const plainClipName = (name: string): string => name.replace(/^(Child_)?Bob_/, '');
+
 /** A survivor's clip on its timeline lane: drag to move it in time, drag its end to change its speed, click for its settings. */
-export function ClipBar({ engine, actorId, clip, fps, xOfF, pxPerFrame, lastX, top, height, active, onOpen, bump }: {
+export function ClipBar({ engine, actorId, clip, fps, xOfF, pxPerFrame, lastX, top, height, active, onOpen, bump, label: shown, owner }: {
   engine: CharacterEngine; actorId: string; clip: LaneClip; fps: number;
   xOfF: (f: number) => number; pxPerFrame: number; lastX: number; top: number; height: number; active: boolean;
   onOpen: (el: HTMLElement) => void; bump: () => void;
+  /** The readable name; the file name stays in the tooltip. */
+  label?: string;
+  /** Whose clip this is, written on the bar where the timeline has no name column. */
+  owner?: string;
 }) {
   const drag = useRef<{ mode: 'move' | 'stretch'; x0: number; start0: number; len0: number; before: Timing; moved: boolean } | null>(null);
   const [live, setLive] = useState(false);
@@ -54,21 +61,22 @@ export function ClipBar({ engine, actorId, clip, fps, xOfF, pxPerFrame, lastX, t
   };
   const tone = active ? 'var(--accent)' : 'var(--muted)';
   const label = clip.segments ? clip.segments.map((s) => s.label).join(' > ') : clip.name;
+  const text = `${owner ? `${owner} · ` : ''}${shown ?? clip.name}`;
   return (<>
     {ghosts.map((f) => (
       <div key={f} title="Loops" style={{ position: 'absolute', left: xOfF(f), width: Math.max(2, xOfF(f + clip.len) - xOfF(f)), top: top + 2, height: height - 4, borderRadius: 4, border: `1px dashed color-mix(in srgb, ${tone} 45%, transparent)`, pointerEvents: 'none', zIndex: 1 }} />
     ))}
-    <div title={`${label} (${clip.speed.toFixed(2)}x). Drag to move, drag the end for speed, click for settings`}
+    <div title={`${owner ? `${owner}: ` : ''}${label} (${clip.speed.toFixed(2)}x). Drag to move, drag the end for speed, click for settings`}
       onPointerDown={(e) => down(e, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setLive(false); }}
       style={{ position: 'absolute', left: x0, width: w, top, height, borderRadius: 4, overflow: 'hidden', cursor: live ? 'grabbing' : 'grab', zIndex: 2, touchAction: 'none', fontSize: 10, lineHeight: `${height - 2}px`,
         background: `color-mix(in srgb, ${tone} ${active ? 26 : 16}%, var(--well))`, border: `1px solid color-mix(in srgb, ${tone} 70%, transparent)` }}>
       {clip.segments ? clip.segments.map((s, i) => (
         <div key={i} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(s.start / Math.max(1e-6, clip.len)) * 100}%`, width: `${(s.dur / Math.max(1e-6, clip.len)) * 100}%`, borderLeft: i ? '1px solid color-mix(in srgb, var(--text) 35%, transparent)' : undefined, overflow: 'hidden', pointerEvents: 'none' }}>
           {s.blend > 0 && <div style={{ position: 'absolute', inset: 0, right: 'auto', width: `${(s.blend / Math.max(1e-6, s.dur)) * 100}%`, background: 'linear-gradient(90deg, color-mix(in srgb, var(--warn) 40%, transparent), transparent)' }} />}
-          <span style={{ position: 'relative', fontSize: 10, lineHeight: `${height - 2}px`, padding: '0 4px', whiteSpace: 'nowrap', color: 'var(--text)' }}>{s.label}</span>
+          <span style={{ position: 'relative', display: 'block', fontSize: 10, lineHeight: `${height - 2}px`, padding: '0 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)' }}>{plainClipName(s.label)}</span>
         </div>
       )) : (
-        <span style={{ fontSize: 10, lineHeight: `${height - 2}px`, padding: '0 5px', whiteSpace: 'nowrap', color: 'var(--text)', pointerEvents: 'none' }}>{clip.name}</span>
+        <span style={{ display: 'block', fontSize: 10.5, fontWeight: active ? 600 : 400, lineHeight: `${height - 2}px`, padding: '0 10px 0 5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: active ? 'var(--text)' : 'color-mix(in srgb, var(--text) 75%, transparent)', pointerEvents: 'none' }}>{text}</span>
       )}
       <div title="Drag to change speed" onPointerDown={(e) => down(e, 'stretch')} onPointerMove={move} onPointerUp={up}
         style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 6, cursor: 'ew-resize', background: `color-mix(in srgb, ${tone} 55%, transparent)` }} />
