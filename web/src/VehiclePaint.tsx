@@ -22,7 +22,7 @@ export function VehiclePaint({ paint, onPaint, onRandom, big = false }: { paint:
             style={{ width: '100%', height: big ? 22 : 14, borderRadius: 999, appearance: 'none', WebkitAppearance: 'none', background: r.bg, cursor: 'pointer' }} />
         </label>
       ))}
-      <button className="secondary" onClick={onRandom} title="Random factory paint, like a new spawn"
+      <button className="secondary" onClick={onRandom} title="Random factory paint"
         style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, height: big ? 40 : 28, padding: '0 10px', fontSize: big ? 13 : 12, borderRadius: 6 }}>
         <IcoDice size={big ? 16 : 14} />Randomize
       </button>

@@ -104,7 +104,7 @@ export function Panel({ id, title, sub, width = 320, actions, footer, onClose, c
         </div>
         {actions}
         {!L.isMobile && (
-          <IconBtn small title={fl ? 'Dock' : 'Detach into a window'} onClick={() => (fl ? L.dock(id) : L.detach(id, w))}>
+          <IconBtn small title={fl ? 'Dock' : 'Pop out'} onClick={() => (fl ? L.dock(id) : L.detach(id, w))}>
             {fl ? <IcoDock /> : <IcoDetach />}
           </IconBtn>
         )}
@@ -124,7 +124,7 @@ function PanelHeader({ L, id, title, sub, actions, onClose, closeTitle, w }: { L
         {sub && <span style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</span>}
       </div>
       {actions}
-      <IconBtn small title="Detach into a window" onClick={() => L.detach(id, w)}><IcoDetach /></IconBtn>
+      <IconBtn small title="Pop out" onClick={() => L.detach(id, w)}><IcoDetach /></IconBtn>
       <IconBtn small title={closeTitle ?? 'Close'} onClick={onClose}><IcoClose /></IconBtn>
     </header>
   );
@@ -140,7 +140,7 @@ function Sheet({ L, id, title, sub, actions, footer, onClose, children, tour, cl
   return (
     <section data-tour={tour} aria-label={typeof title === 'string' ? title : undefined}
       style={{ position: 'absolute', ...place, zIndex: 25, display: 'flex', flexDirection: 'column', background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 12, boxShadow: '0 -10px 30px -12px rgba(0,0,0,.8)', overflow: 'hidden' }}>
-      <button type="button" onClick={() => L.setSheetOpen(!open)} aria-label={open ? 'Fold the panel down' : 'Open the panel'} aria-expanded={open}
+      <button type="button" onClick={() => L.setSheetOpen(!open)} aria-label={open ? 'Fold panel' : 'Open panel'} aria-expanded={open}
         style={{ flexShrink: 0, height: 20, padding: 0, background: 'none', border: 'none', display: 'grid', placeItems: 'center', cursor: 'pointer', touchAction: 'none' }}>
         <span style={{ width: 40, height: 4, borderRadius: 999, background: 'var(--line)' }} />
       </button>

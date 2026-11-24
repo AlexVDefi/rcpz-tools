@@ -633,8 +633,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     try {
       const a = await resolveIconAssets(ctx, rec) as { meshGlb: Uint8Array | null; texture: Uint8Array | null; scale: number; subMesh: string | null };
       if (a.meshGlb) { await engineRef.current?.beginPropPlacement(a.meshGlb, a.texture, a.scale, rec.item, a.subMesh, rec.wornBone); if (isMobile) setDrawerOpen(false); } // prop rides the cursor; click to drop
-      else notify(`Can't place ${rec.item}, its model isn't in the loaded game files`);
-    } catch (e) { console.warn('prop place failed', e); notify(`Couldn't load the model for ${rec.item}`); }
+      else notify(`Couldn't place ${rec.item}: model not found`);
+    } catch (e) { console.warn('prop place failed', e); notify(`Couldn't load ${rec.item}`); }
   };
   const vehicles = useMemo<VehicleDef[]>(() => { try { return listVehicles(index) as VehicleDef[]; } catch { return []; } }, [index]);
   const vehicleByKey = useMemo(() => new Map(vehicles.map((v) => [v.key, v])), [vehicles]);
@@ -1061,7 +1061,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         eng.cancelBodyLoad(); setStatus(''); return;
       }
       if (loadedSig.current.get(activeId) === sig && eng.activeHasBody() && !pending) { eng.cancelBodyLoad(); setStatus(''); return; } // a load cancelled by this switch left its status behind
-      setStatus('Loading the body…');
+      setStatus('Loading body…');
       try {
         // a picked body-model source (a body mod that replaced the default) - discover it fresh for the
         // current gender so gender + body stay in sync; undefined falls back to the mod-over-vanilla default.
@@ -1099,7 +1099,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         // Frame the POSED character on mobile: wait two frames so the idle clip's pose is actually
         // applied (the silhouette fit measures the rendered body, not the un-posed bind geometry).
         if (isMobileRef.current) requestAnimationFrame(() => requestAnimationFrame(() => { if (!cancelled) engineRef.current?.frameToBody(); }));
-      } catch (e) { bodyWaiters.current.splice(0).forEach((f) => f()); if (!cancelled) setStatus("Couldn't load the body: " + (e instanceof Error ? e.message : String(e))); }
+      } catch (e) { bodyWaiters.current.splice(0).forEach((f) => f()); if (!cancelled) setStatus("Couldn't load body: " + (e instanceof Error ? e.message : String(e))); }
     })();
     return () => { cancelled = true; };
   }, [gender, idleClip, bodySourceId, activeId]);
@@ -1198,9 +1198,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const items: SeqItem[] = [];
     for (const e of entries) {
       const base = clips.find((c) => c.rel === e.rel) ?? clips.find((c) => c.id === e.id);
-      if (!base) { notify(`${e.name} isn't in the loaded animations. Is its mod turned on?`); return; }
+      if (!base) { notify(`Couldn't find ${e.name}. Is its mod on?`); return; }
       const data = e.savedName ? pose.posePresets[e.savedName] : null;
-      if (e.savedName && !data) { notify(`${e.name} no longer exists in your saved animations`); return; }
+      if (e.savedName && !data) { notify(`${e.name} no longer exists`); return; }
       items.push({ clip: base, edit: data, label: e.name, loops: e.loops, blend: e.blend });
     }
     setSeqBuilding(actorId);
@@ -1208,7 +1208,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       await eng.playSequence(items, actorId, sigOf(entries));
       if (actorId === eng.activeActorId()) { setCurrentClipId(null); setEditState({ active: false, clip: 'Sequence', editable: false, bones: [] }); }
       setPlaying(true); setBoneTick((t) => t + 1);
-    } catch (err) { notify(`Couldn't play the sequence: ${String((err as Error)?.message ?? err)}`); } finally { setSeqBuilding(null); }
+    } catch (err) { notify(`Couldn't play sequence: ${String((err as Error)?.message ?? err)}`); } finally { setSeqBuilding(null); }
   };
   const buildSequenceRef = useRef(buildSequence); buildSequenceRef.current = buildSequence;
   useEffect(() => {
@@ -1358,7 +1358,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     applyView: (v) => { if (engineRef.current?.camMode === 'iso') leaveIso(); engineRef.current?.applyShot(v.shot); },
     deleteView: (name) => setCamViews((list) => list.filter((v) => v.name !== name)),
     keys: {
-      add: () => { const e = engineRef.current; if (!e) return; const f = e.keyCameraAtPlayhead(); setBoneTick((t) => t + 1); notify(`Keyed the camera at frame ${f}`); },
+      add: () => { const e = engineRef.current; if (!e) return; const f = e.keyCameraAtPlayhead(); setBoneTick((t) => t + 1); notify(`Keyed camera at frame ${f}`); },
       remove: () => { if (engineRef.current?.deleteCameraKeyAtPlayhead()) setBoneTick((t) => t + 1); },
       clear: () => { engineRef.current?.clearCameraKeys(); setBoneTick((t) => t + 1); },
       step: (dir) => { engineRef.current?.stepCameraKey(dir); },
@@ -1372,15 +1372,15 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const tourFoundRef = useRef<{ tab: Tab; sideCollapsed: boolean; drawerOpen: boolean } | null>(null);
   const tourSteps = useMemo<TourStep[]>(() => [
     { target: '[data-tour="side"]', tab: 'clothing', interactive: true, title: 'Dress your survivor',
-      body: 'Click anything in Clothing to wear it, and click it again to take it off. Ctrl+Z undoes it.' },
-    { target: '[data-tour="stage"]', interactive: true, title: 'Pose one limb',
+      body: 'Click an item to wear or remove it.' },
+    { target: '[data-tour="stage"]', interactive: true, title: 'Pose a limb',
       body: isMobile
-        ? 'Open Animate and tap Edit pose, then drag a hand or foot handle. Pick the limb icon in the editor and only that limb moves.'
-        : 'Open the pose editor with the figure button at the top right, then drag a hand or foot handle. Pick the limb icon in the editor and only that limb moves.' },
+        ? 'In Animate, tap Edit pose, then drag a hand or foot handle.'
+        : 'Click the figure button (top right), then drag a hand or foot handle.' },
     { target: '[data-tour="stage"]', interactive: true, title: 'Key it',
-      body: 'While auto-key (the red dot) is on, posing sets a key at the playhead. Drag the playhead along the timeline, pose again for a second key, then press Play.' },
+      body: 'With auto-key (red dot) on, posing sets a key at the playhead.' },
     { target: '[data-tour="side"]', tab: 'export', interactive: true, title: 'Export it',
-      body: 'Save the scene as a PNG, GIF or MP4, or your animation as a .x for the game.' },
+      body: 'Save a PNG, GIF, MP4 or game .x animation.' },
   ], [isMobile]);
 
   const startTour = useCallback(() => {
@@ -1441,8 +1441,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       download(blob, name);
       toastSuccess(`Downloaded ${name}`);
     } catch (e) {
-      if (ctl.signal.aborted) toast(`Cancelled the ${label} export`);
-      else toastError(`Couldn't export the ${label}: ${e instanceof Error ? e.message : String(e)}`, { label: 'Try again', run: () => void runExportRef.current(kind) });
+      if (ctl.signal.aborted) toast(`Cancelled ${label} export`);
+      else toastError(`Couldn't export ${label}: ${e instanceof Error ? e.message : String(e)}`, { label: 'Try again', run: () => void runExportRef.current(kind) });
     } finally { setExporting(null); exportAbort.current = null; }
   };
   const runExportRef = useRef(runExport); runExportRef.current = runExport;
@@ -1494,7 +1494,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       download(new Blob([json], { type: 'application/json' }), `pz-character-data-${stamp}.json`);
       toastSuccess(`Downloaded pz-character-data-${stamp}.json`);
-    } catch (e) { notify("Couldn't export the character data: " + (e instanceof Error ? e.message : String(e))); }
+    } catch (e) { notify("Couldn't export character data: " + (e instanceof Error ? e.message : String(e))); }
   };
 
   // ---- online sharing (optional; only when signed in) ----
@@ -1582,7 +1582,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (p.held || p.attached) {
       const missing: string[] = [], { hands, onBody } = gearFromParsed(p, missing);
       await applyGear(eng, hands, onBody, g);
-      gearNote = `, ${hands.length + onBody.length} of ${(p.held?.length ?? 0) + (p.attached?.length ?? 0)} gear items`;
+      gearNote = `, ${hands.length + onBody.length}/${(p.held?.length ?? 0) + (p.attached?.length ?? 0)} gear`;
     }
     setEquipTick((t) => t + 1);
     // an imported save auto-becomes a named saved character, using the survivor's name
@@ -1600,7 +1600,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       setPresets((pr) => ({ ...pr, [nm]: preset }));
       emitCharName(nm);
     } else emitCharName(null);
-    notify(`Imported${nm ? ' and saved ' + nm : ''}: ${worn} of ${p.clothing?.length || 0} clothing items` + gearNote + (eng.bodyShapeCode() ? ', ProjectLifeZoid body type' : '') + (p.warnings.length ? '. ' + p.warnings.join('; ') : ''));
+    notify(`Imported${nm ? ' and saved ' + nm : ''}: ${worn}/${p.clothing?.length || 0} clothing` + gearNote + (eng.bodyShapeCode() ? ', ProjectLifeZoid body type' : '') + (p.warnings.length ? '. ' + p.warnings.join('; ') : ''));
   };
   applyLookRef.current = applyLook;
 
@@ -1840,7 +1840,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       setCurrentProject(rec ? { id: rec.id, name: rec.name, sig: projectSigRef.current() } : null);
       setProjectDirty(false);
       if (rec && !rec.thumb) { const thumb = capturePreview(); if (thumb) await projectLibrary.put({ ...rec, thumb }).catch(() => {}); } // an imported file carries no thumbnail
-      notify((rec ? `Opened "${rec.name}"` : 'Started a new project') + (missing.length ? `. Not found in your game or mods: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? ` +${missing.length - 4} more` : ''}` : ''));
+      notify((rec ? `Opened "${rec.name}"` : 'New project') + (missing.length ? `. Not found in your game or mods: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? ` +${missing.length - 4} more` : ''}` : ''));
       return true;
     } catch (e) {
       notify("Couldn't open the project: " + (e instanceof Error ? e.message : String(e)));
@@ -1889,7 +1889,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const text = await f.text();
     if (text.includes('PZSS1;')) { setGroupText(text); setGroupOpen(true); return; }
     let raw: unknown;
-    try { raw = JSON.parse(text); } catch { notify(`Can't open ${f.name}. Drop an .x, .fbx or .glb animation, a project or a crowd file.`); return; }
+    try { raw = JSON.parse(text); } catch { notify(`Can't open ${f.name}: unsupported file`); return; }
     if ((raw as { kind?: string })?.kind === PROJECT_KIND) {
       try {
         const data = parseProjectFile(raw);
@@ -1903,7 +1903,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       return;
     }
     if (Array.isArray((raw as { clips?: unknown })?.clips)) { await animProject.loadFile(f); setTab('animate'); return; }
-    notify(`Can't open ${f.name}, it isn't a Survivor Studio project or animation project`);
+    notify(`Can't open ${f.name}: not a project file`);
   };
   const paletteItems = (): PaletteItem[] => {
     const eng = engineRef.current;
@@ -1981,7 +1981,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     for (let i = 0; i < 400 && !sceneRestoredRef.current; i++) await settle(); // the boot restore of the autosaved scene would land on top of the session
     await sceneLoadRef.current;
     const first = clipByRel(job.clips[0].base);
-    if (!first || !heldByName.has(job.gun.held)) { notify("Couldn't load the gun or its animations from Gunworks. Send it again from Gunworks Studio."); return; }
+    if (!first || !heldByName.has(job.gun.held)) { notify("Couldn't load the gun or its animations. Resend from Gunworks Studio."); return; }
     if (projectDirty) await saveProject(currentProject ? undefined : `Before Gunworks ${new Date().toLocaleString()}`);
     const now = Date.now(), id = `gw:${job.id}`;
     const prev = await projectLibrary.get(id).catch(() => undefined);
@@ -2011,7 +2011,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       setTab('animate'); setDrawerOpen(true);
       if (job.task === 'grip') setAnimScope('worklist');
       if (eng?.canEditClip()) { eng.enterEditMode(); openPanel('pose'); }
-      notify(`Opened ${job.title} from Gunworks, ${job.clips.length} step${job.clips.length === 1 ? '' : 's'} to animate`);
+      notify(`Opened ${job.title}, ${job.clips.length} step${job.clips.length === 1 ? '' : 's'} to animate`);
       setGwLoaded(job.id);
     }
     setGwTick((t) => t + 1);
@@ -2027,7 +2027,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const eng = engineRef.current, list = eng.worklist();
     const added = addedSteps((list?.items ?? []).map((i) => i.name), gwJob.clips);
     if (list && added.length) eng.loadWorklist({ ...list, items: [...list.items, ...added.map((c) => ({ name: c.animName, group: c.group, status: 'todo' as const }))] });
-    notify(added.length ? `Gunworks added ${added.length} step${added.length === 1 ? '' : 's'}` : 'This Gunworks session is already open');
+    notify(added.length ? `Gunworks added ${added.length} step${added.length === 1 ? '' : 's'}` : 'Gunworks session already open');
     setGwTick((t) => t + 1);
   }, [gwJob, gunworksReady, clips, held]); // eslint-disable-line react-hooks/exhaustive-deps
   const gwClips = (): BarClip[] => {
@@ -2099,8 +2099,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   }, [gwAck]); // eslint-disable-line react-hooks/exhaustive-deps
   const gwLink = ((): { state: LinkState; reason?: string } => {
     if (!gunworks || !gwJob) return { state: 'out' };
-    if (gunworks.status === 'closed') return { state: 'attention', reason: 'Gunworks Studio is not open. Your work stays here.' };
-    if (gunworks.takenBack) return { state: 'attention', reason: 'Gunworks Studio took this job back' };
+    if (gunworks.status === 'closed') return { state: 'attention', reason: 'Gunworks Studio closed. Work kept here.' };
+    if (gunworks.takenBack) return { state: 'attention', reason: 'Taken back by Gunworks' };
     if (gunworks.pending) return { state: 'sent' };
     if (gwAck?.problem) return { state: 'attention', reason: gwAck.problem };
     if (gwUnsent) return { state: 'unsent' };
@@ -2111,9 +2111,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const gwPrevStatus = useRef(gunworks?.status);
   useEffect(() => {
     const was = gwPrevStatus.current; gwPrevStatus.current = gunworks?.status;
-    if (gwJob && was === 'connected' && gunworks?.status === 'closed') toastError('Gunworks Studio closed. Your work stays here as a draft.');
+    if (gwJob && was === 'connected' && gunworks?.status === 'closed') toastError('Gunworks Studio closed. Work kept as a draft.');
   }, [gunworks?.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (gunworks?.takenBack) toast('Gunworks Studio took this job back. If you send from here, Gunworks Studio will ask you first.'); }, [gunworks?.takenBack]);
+  useEffect(() => { if (gunworks?.takenBack) toast('Gunworks took this job back. Sending will ask there first.'); }, [gunworks?.takenBack]);
   /** One undo step on the open clip for every change to its events. */
   const gwSetClipEvents = (name: string, prev: LinkEvent[], next: LinkEvent[]) => {
     const set = (v: LinkEvent[]) => { setGwEvents((all) => ({ ...all, [name]: v })); setGwTick((t) => t + 1); };
@@ -2124,7 +2124,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const resetGwStep = () => {
     const eng = engineRef.current, label = gwCurrent?.label ?? 'this step';
     if (!eng) return;
-    notify(eng.resetCurrentClip() ? `Reset ${label}. Ctrl+Z brings it back.` : `${label} has no edits`);
+    notify(eng.resetCurrentClip() ? `Reset ${label}. Ctrl+Z undoes.` : `${label} has no edits`);
     setBoneTick((t) => t + 1); setGwTick((t) => t + 1);
   };
   /** Key this step's first frame to where another step ends, so the two play on from each other. */
@@ -2132,7 +2132,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const eng = engineRef.current, dest = clips.find((c) => c.id === currentClipId), src = clipByRel(fromRel);
     if (!eng || !dest || !src || src.id === dest.id) return;
     const srcLabel = gwJob?.clips.find((c) => c.base.toLowerCase() === fromRel.toLowerCase())?.label ?? src.name;
-    setBusy(`Reading the end of ${srcLabel}…`);
+    setBusy(`Reading ${srcLabel}…`);
     await playClip(src);
     const pose = eng.captureEndPose();
     await playClip(dest);
@@ -2140,7 +2140,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     const n = eng.matchStartPose(pose, blend);
     eng.seekClipEdge(false);
     setBoneTick((t) => t + 1); setGwTick((t) => t + 1);
-    notify(n ? `This step now starts where ${srcLabel} ends (${n} handles keyed). Ctrl+Z undoes it.` : `This step already starts where ${srcLabel} ends`);
+    notify(n ? `Starts where ${srcLabel} ends, ${n} handles keyed` : `Already starts where ${srcLabel} ends`);
   });
   const gwCurrent = gwJob?.clips.find((c) => c.animName.toLowerCase() === (clips.find((x) => x.id === currentClipId)?.name ?? '').toLowerCase()) ?? null;
   const gwCurrentEvents = gwCurrent ? gwEvents[gwCurrent.animName] ?? gwCurrent.events : [];
@@ -2344,7 +2344,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (!bootedRef.current || status) return;
     const id = setTimeout(() => {
       if (projectBusyRef.current) return; // a half-opened project is neither the old workspace nor the new one
-      if (!writeScene(buildScene())) notify('This scene is too large to autosave. Save it as a project to keep it.'); // once, not per keystroke
+      if (!writeScene(buildScene())) notify('Scene too large to autosave. Save as a project.'); // once, not per keystroke
       setProjectDirty(!!currentProject && projectSig() !== currentProject.sig);
     }, 500);
     return () => clearTimeout(id);
@@ -2363,7 +2363,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     applyBodyShape(null); applyCharScale(1);
     const tone0 = (SKIN_TONES as Record<string, string[]>)[gender][0];
     setSkin(tone0); await eng.setSkin(tone0).catch(() => {});
-    setEquipTick((t) => t + 1); emitCharName(null); notify('Started a new character');
+    setEquipTick((t) => t + 1); emitCharName(null); notify('New character');
   };
   const applyPresetLook = async (preset: CharPreset) => {
     const eng = engineRef.current; if (!eng) return;
@@ -2404,7 +2404,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   };
 
   const applyImport = async (p: ParsedChar) => {
-    if (!p.ok && !(p.gender || p.hair || p.clothing?.length)) { notify("Couldn't import the character: " + (p.warnings.join('; ') || 'no look found in it')); return; }
+    if (!p.ok && !(p.gender || p.hair || p.clothing?.length)) { notify("Couldn't import character: " + (p.warnings.join('; ') || 'no look found')); return; }
     if (p.gender && p.gender !== gender) { pendingImportRef.current = p; setGender(p.gender); } // effect reloads body, then applies
     else await applyLook(p);
   };
@@ -2454,9 +2454,9 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   /** Deal the picked poses to the survivors already in the scene, without rebuilding anyone. Roll 0 repeats the build's deal. */
   const reposeCrowd = async (opt: { seed: string; poses: PoseChoice[]; roll: number }): Promise<string> => {
     const eng = engineRef.current;
-    if (!eng || projectBusyRef.current) return 'The studio is busy. Try again in a moment.';
+    if (!eng || projectBusyRef.current) return 'Studio busy, try again';
     const people = eng.listActors().filter((a) => !a.animal);
-    if (!people.length) return 'There are no survivors in the scene yet';
+    if (!people.length) return 'No survivors in the scene';
     const rand = rng(seedOf(opt.roll ? `${opt.seed}|poses|${opt.roll}` : `${opt.seed}|poses`));
     const picks = pickPosesFor(people.map((a) => (eng.lookStateOf(a.id)?.held.length ?? 0) > 0), opt.poses, rand);
     const wasPlaying = eng.playing;
@@ -2495,8 +2495,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   };
   const buildGroupPhoto = async (opt: GroupPhotoOptions): Promise<string> => {
     const eng = engineRef.current;
-    if (sceneLoadRef.current) { restoreAbortRef.current = true; notify('Stopping the scene that was still loading…'); await sceneLoadRef.current; restoreAbortRef.current = false; sceneLoadRef.current = null; }
-    if (!eng || projectBusyRef.current) return 'The studio is busy. Try again in a moment.';
+    if (sceneLoadRef.current) { restoreAbortRef.current = true; notify('Stopping the scene load…'); await sceneLoadRef.current; restoreAbortRef.current = false; sceneLoadRef.current = null; }
+    if (!eng || projectBusyRef.current) return 'Studio busy, try again';
     const entries = parseCrowdFile(opt.text).entries.slice(0, Math.max(1, opt.max));
     if (!entries.length) return 'No look codes found in that file';
     const rand = rng(seedOf(opt.seed + '|poses'));
@@ -2532,7 +2532,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   /** Add the crowd-file people who are not in the scene yet, without rebuilding anyone. They join the cast last, so they stand at the back. */
   const extendGroupPhoto = async (opt: GroupPhotoOptions & { scatter: number; reframe: boolean }): Promise<string> => {
     const eng = engineRef.current;
-    if (!eng || projectBusyRef.current) return 'The studio is busy. Try again in a moment.';
+    if (!eng || projectBusyRef.current) return 'Studio busy, try again';
     if (sceneLoadRef.current) { notify('Waiting for the scene to finish loading…'); await sceneLoadRef.current; sceneLoadRef.current = null; }
     const have = new Set(eng.listActors().map((a) => a.name));
     const entries = parseCrowdFile(opt.text).entries.slice(0, Math.max(1, opt.max)).filter((e) => !have.has(e.account));
@@ -2563,7 +2563,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     eng.applyShot(shot);
     arrangeCrowd({ seed: opt.seed, scatter: opt.scatter, layout: opt.layout, fill: opt.fill, reframe: opt.reframe });
     const absent = [...missing.keys()];
-    const msg = `Added ${entries.map((e) => e.account).slice(0, 6).join(', ')}${entries.length > 6 ? ` +${entries.length - 6} more` : ''} in ${Math.round((performance.now() - started) / 1000)}s, at the back of the crowd`
+    const msg = `Added ${entries.map((e) => e.account).slice(0, 6).join(', ')}${entries.length > 6 ? ` +${entries.length - 6} more` : ''} in ${Math.round((performance.now() - started) / 1000)}s, at the back`
       + (absent.length ? `. Not found in your game or mods: ${absent.slice(0, 6).join(', ')}${absent.length > 6 ? ` +${absent.length - 6} more` : ''}` : '')
       + (failed.length ? `. Couldn't load: ${failed.slice(0, 6).join('; ')}` : '')
       + (dressed.length ? `. Gave spare clothes to ${dressed.join(', ')}` : '');
@@ -2672,7 +2672,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                     <span style={{ flex: 1, minWidth: 0, fontSize: isMobile ? 13 : 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={b.itemName}>{nameToLabel.get(b.itemName) ?? b.itemName}</span>
                     <span title={slotName} style={{ fontSize: 10, color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 4, padding: '0 4px', flexShrink: 0, maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{slotName}</span>
                     {it && optsByItem.has(b.itemName) && (
-                      <Tool active={open} title="Move to hand or body" onClick={() => setAttachOpen(open ? null : 'body:' + b.slotType)}><IcoGear size={15} /></Tool>
+                      <Tool active={open} title="Hand or body" onClick={() => setAttachOpen(open ? null : 'body:' + b.slotType)}><IcoGear size={15} /></Tool>
                     )}
                     <Tool title="Remove" onClick={() => detachBody(b.slotType)}><IcoX size={14} /></Tool>
                   </div>
@@ -2773,7 +2773,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               <IconSegmented value={clothOnBody ? 'body' : 'item'} onChange={(v) => setClothOnBody(v === 'body')}
                 options={[{ id: 'body', icon: <IcoUser size={15} />, title: 'Thumbnails on the body' }, { id: 'item', icon: <IcoShirt size={15} />, title: 'Thumbnails as items' }]} />
               {uvIncompatible && (
-                <Tool active={hidePainted} onClick={() => setHidePainted((v) => !v)} title="Hide painted-on clothing (won't line up on this body)"><IcoEyeOff size={15} /></Tool>
+                <Tool active={hidePainted} onClick={() => setHidePainted((v) => !v)} title="Hide painted-on clothing that won't fit"><IcoEyeOff size={15} /></Tool>
               )}
             </>
           )}
@@ -2805,7 +2805,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             return (
               <>
                 {hasLoc && (
-                  <button type="button" className="pz-mini" title="Attach to a body location" aria-label={`Attach ${it.label} to a body location`}
+                  <button type="button" className="pz-mini" title="Attach to body" aria-label={`Attach ${it.label} to body`}
                     onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setCardLoc({ item: it, x: r.left, y: r.bottom + 4 }); }}
                     style={{ position: 'absolute', bottom: 4, left: 4, display: 'grid', placeItems: 'center', width: 24, height: 24, borderRadius: 6, cursor: 'pointer', background: onBody ? 'var(--accent)' : 'var(--float)', color: onBody ? 'var(--on-accent)' : 'var(--text)', border: '1px solid ' + (onBody ? 'var(--accent)' : 'var(--line)'), boxShadow: '0 1px 2px var(--scrim)' }}>
                     <IcoBody size={15} />
@@ -2860,7 +2860,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             </div>
             <div style={helpRow}>
               <span style={{ flex: 1 }}>{selectedTileInfo ? 'Click or drag to place' : 'Pick a tile'}</span>
-              <span className="infoi">i<span className="tip" style={upTip}>{selectedTileInfo ? <><b>Shift+drag</b> fills a rectangle, right-click erases the red item. <b>E</b> erases, <b>R</b> picks the next piece, <b>1-9</b> pick a piece.</> : 'Pick a tile, then click the ground in PZ iso view.'}</span></span>
+              <span className="infoi">i<span className="tip" style={upTip}>{selectedTileInfo ? <><b>Shift+drag</b> fills a rectangle, right-click erases the red item. <b>E</b> erase, <b>R</b> next piece, <b>1-9</b> pick piece.</> : 'Pick a tile, then click the ground in PZ iso view.'}</span></span>
             </div>
           </div>
         )
@@ -2880,7 +2880,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             <Chip on={stickyDefault} onChange={toggleStickyDefault} label="Sticky" title="New props stick to what they're dropped on" />
             <Chip on={alignDefault} onChange={toggleAlignDefault} label="Align" title="New props turn to match the surface" />
             <span style={{ flex: 1 }} />
-            <span className="infoi">i<span className="tip" style={upTip}>Pick an item, then <b>click</b> to drop it. Esc cancels. Select a prop, then press <b>G</b> to move, <b>R</b> to rotate or <b>S</b> to scale.</span></span>
+            <span className="infoi">i<span className="tip" style={upTip}>Pick an item, then <b>click</b> to drop it. Esc cancels. Selected prop: <b>G</b> move, <b>R</b> rotate, <b>S</b> scale.</span></span>
           </div>
         </div>
         <div style={{ display: buildTab === 'vehicles' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
@@ -2896,7 +2896,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           )}
           <div style={helpRow}>
             <span style={{ flex: 1 }}>Click the floor to park</span>
-            <span className="infoi">i<span className="tip" style={upTip}>Pick a vehicle, then <b>click</b> the floor to park it. Scroll turns it, Esc cancels. Select one to repaint it, or press <b>G</b> to move and <b>R</b> to rotate.</span></span>
+            <span className="infoi">i<span className="tip" style={upTip}>Pick a vehicle, then <b>click</b> the floor to park it. Scroll turns it, Esc cancels. Select one to repaint, <b>G</b> move or <b>R</b> rotate.</span></span>
           </div>
         </div>
       </div>
@@ -2917,13 +2917,13 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           {exportKind === 'media' && <ExportSection cloud={cloud}
             studio={{ camPreset, setCamPreset, openCamera: isMobile ? undefined : () => openPanel('camera'), studioAspect, setStudioAspect, bg, setBg, turntable, setTurntable, gifMode, setGifMode, mp4Seconds, setMp4Seconds, exp, setExp, devMode, onExportCharacterData: runCharacterDataExport, exporting, runExport }} />}
           {exportKind === 'anim' && engineRef.current && (() => { void boneTick; const rows = exportRows ?? editedRows(); return (<>
-            {exportRows && <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>Exporting your selection from the Animate tab<button type="button" className="secondary" onClick={() => setExportRows(null)} style={{ height: 24, padding: '0 8px', fontSize: 12 }}>Use every edited animation</button></div>}
+            {exportRows && <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>Exporting your Animate selection<button type="button" className="secondary" onClick={() => setExportRows(null)} style={{ height: 24, padding: '0 8px', fontSize: 12 }}>Use all edited animations</button></div>}
             <AnimExportPanel<AnimClipItem> engine={engineRef.current} rows={rows} clips={clipItems as AnimClipItem[]} currentClip={editState.clip}
               saveAsName={saveAsName} setSaveAsName={setSaveAsName} savable={!!engineRef.current.hasCurrentEdits()}
               onDownloadX={pose.downloadEditedX} onSaveToFolder={() => void pose.saveToFolder()} toast={notify} />
           </>); })()}
           {exportKind === 'pair' && engineRef.current && <PairExportPanel engine={engineRef.current} toast={notify}
-            missing={<>No pair yet. Pick a survivor, open the Survivors panel and use <b>Pair</b> to link it with another survivor.</>} />}
+            missing={<>No pair yet. Use <b>Pair</b> in the Survivors panel.</>} />}
           {exportKind === 'project' && <ProjectFileSection name={currentProject?.name ?? null} dirty={projectDirty || !currentProject} onDownload={downloadProjectFile} onOpenProjects={onOpenProjects} />}
         </div>
       )}</div>
@@ -2946,7 +2946,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       {resetConfirm && idleClip && (
         <Dialog onClose={() => setResetConfirm(null)} labelledBy="resetconfirm-title" scrimCloses={false} style={{ width: 430, maxWidth: '92vw', padding: 18 }}>
             <div id="resetconfirm-title" style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
-            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>Save your edits as an animation before going back to idle?</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>Save your edits before going back to idle?</div>
             <input value={resetConfirm.name} onChange={(e) => setResetConfirm({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && resetConfirm.name.trim()) { resetToIdle(resetConfirm.name.trim()); setResetConfirm(null); } }} placeholder="Animation name" style={{ width: '100%', boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button className="secondary" onClick={() => setResetConfirm(null)} style={{ padding: '8px 14px' }}>Cancel</button>
@@ -2958,7 +2958,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       {loadConfirm && (
         <Dialog onClose={() => setLoadConfirm(null)} labelledBy="loadconfirm-title" scrimCloses={false} style={{ width: 440, maxWidth: '92vw', padding: 18 }}>
             <div id="loadconfirm-title" style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
-            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>You have unsaved edits to <b>{editState.clip}</b>. Save them as an animation before {loadConfirm.clip.id === currentClipId ? 'reloading it' : <>loading <b>{loadConfirm.clip.name}</b></>}?</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>Save your edits to <b>{editState.clip}</b> before {loadConfirm.clip.id === currentClipId ? 'reloading it' : <>loading <b>{loadConfirm.clip.name}</b></>}?</div>
             <input value={loadConfirm.name} onChange={(e) => setLoadConfirm((c) => c && { ...c, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && loadConfirm.name.trim()) { saveAndLoad(loadConfirm.name.trim(), loadConfirm.clip); setLoadConfirm(null); } }} placeholder="Animation name" style={{ width: '100%', boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button className="secondary" onClick={() => setLoadConfirm(null)} style={{ padding: '8px 14px' }}>Cancel</button>
@@ -3033,8 +3033,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         {!gwJob && gunworks?.status === 'mismatch' && (
           <div role="status" style={{ position: 'absolute', top: 52, left: '50%', transform: 'translateX(-50%)', zIndex: 30, display: 'flex', alignItems: 'center', gap: 10, maxWidth: 'calc(100% - 24px)', background: 'var(--panel)', border: '1px solid var(--warn)', borderRadius: 8, padding: '7px 8px 7px 12px', fontSize: 12.5 }}>
             <span>{(gunworks.peerVersion ?? 0) > GUNWORKS_LINK_VERSION
-              ? 'Gunworks Studio is newer than this Survivor Studio. Update Survivor Studio, then open the session again.'
-              : 'This Survivor Studio is newer than Gunworks Studio. Update Gunworks Studio, then open the session again.'}</span>
+              ? 'Gunworks Studio is newer. Update Survivor Studio and reopen.'
+              : 'Gunworks Studio is outdated. Update it and reopen.'}</span>
             <button className="secondary" onClick={() => gunworks.end()} style={{ height: 26, padding: '0 10px', fontSize: 12 }}>Dismiss</button>
           </div>
         )}
@@ -3072,7 +3072,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <span title={nowPlaying || undefined} style={{ color: 'var(--muted)', background: 'var(--scrim)', padding: '4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, minWidth: 0, maxWidth: isMobile ? '100%' : 340, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nowPlaying || 'Pick an animation'}</span>
           {animProject.restorable && !restoreDismissed && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--sel)', background: 'var(--scrim)', padding: '4px 6px 4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              <button type="button" className="pz-mini" onClick={() => animProject.restore()} title={`Restore last session's ${animProject.restorable.clips} edited animation${animProject.restorable.clips === 1 ? '' : 's'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <button type="button" className="pz-mini" onClick={() => animProject.restore()} title="Restore last session's edits" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <IcoHistory size={13} />Restore {animProject.restorable.clips}
               </button>
               <button type="button" className="pz-mini" aria-label="Not now" onClick={() => setRestoreDismissed(true)} title="Not now" style={{ color: 'var(--muted)', padding: '0 2px' }}><IcoX size={11} /></button>
@@ -3090,7 +3090,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               </button>
             )}
             {!isMobile && (
-              <Badged count={actors.length > 1 ? actors.length : undefined}><Tool active={modelOpen} onClick={() => openPanel('model', !modelOpen)} title="Survivors in the scene"><IcoUsers size={16} /></Tool></Badged>
+              <Badged count={actors.length > 1 ? actors.length : undefined}><Tool active={modelOpen} onClick={() => openPanel('model', !modelOpen)} title="Survivors"><IcoUsers size={16} /></Tool></Badged>
             )}
             {selectedProp && !isMobile && (
               <Badged count={selectedProp.count > 1 ? selectedProp.count : undefined}><Tool active={inspectorOpen} onClick={() => openPanel('prop', !inspectorOpen)} title={selectedProp.count > 1 ? 'Selected props' : 'Selected prop'}><IcoBox size={16} /></Tool></Badged>
@@ -3101,7 +3101,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               ><IcoPose size={16} /></Tool></Badged>
             )}
             {!isMobile && (
-              <Badged dot={physicsOn && !physPanelOpen ? 'var(--ok)' : undefined}><Tool active={physPanelOpen} title={physicsOn && !physPanelOpen ? 'Physics (shown on the body)' : 'Physics: center of mass, spin and supports'}
+              <Badged dot={physicsOn && !physPanelOpen ? 'var(--ok)' : undefined}><Tool active={physPanelOpen} title={physicsOn && !physPanelOpen ? 'Physics (on)' : 'Physics'}
                 onClick={() => { if (physPanelOpen) { openPanel('physics', false); return; } openPanel('physics'); if (!physicsOn) { setPhysicsOn(true); engineRef.current?.setPhysicsView(true); } }}><IcoPhysics size={16} /></Tool></Badged>
             )}
             {!isMobile && <span style={{ width: 1, height: 18, background: 'var(--line)', margin: '0 2px' }} />}
@@ -3109,7 +3109,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             <Badged tour="scenebtn">
               <Tool active={sceneOpen} onClick={() => openPanel('scene', !sceneOpen)} title="Scene and lighting"><IcoSun size={16} /></Tool>
             </Badged>
-            <Tool active={camOpen} onClick={() => openPanel('camera', !camOpen)} title="Camera settings"><IcoCamera size={16} /></Tool>
+            <Tool active={camOpen} onClick={() => openPanel('camera', !camOpen)} title="Camera"><IcoCamera size={16} /></Tool>
             </>)}
             {!isMobile && <span style={{ width: 1, height: 18, background: 'var(--line)', margin: '0 2px' }} />}
             {!isMobile ? (<>
@@ -3133,7 +3133,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               collapses/expands the compass. Tapping the chevron itself toggles it too. */}
           {isMobile && camMode === 'iso' && (
             <button className="secondary" onClick={() => setIsoMenuOpen((v) => !v)}
-              aria-label={isoMenuOpen ? 'Collapse facing compass' : 'Expand facing compass'} title={isoMenuOpen ? 'Collapse facing compass' : 'Expand facing compass'}
+              aria-label={isoMenuOpen ? 'Hide compass' : 'Show compass'} title={isoMenuOpen ? 'Hide compass' : 'Show compass'}
               style={{ width: 36, height: 20, padding: 0, display: 'grid', placeItems: 'center', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--float)', color: 'var(--muted)' }}>
               <IcoChevron size={14} rot={isoMenuOpen ? 180 : 0} />
             </button>
@@ -3195,14 +3195,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           return (
             <Panel id="prop" title={multi ? 'Props' : 'Prop'} sub={multi ? `${sp.count} selected` : veh ? vehicleLabel(veh) : sp.name} width={290} onClose={() => setInspectorOpen(false)}>
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
-                {!multi && <Tool active={showGizmo} onClick={() => toggleGizmo(!showGizmo)} title="Show drag handles (or press G, R, S)"><IcoMove size={15} /></Tool>}
-                <Tool onClick={() => engineRef.current?.duplicateSelectedProp()} title={multi ? 'Duplicate all selected props (Ctrl+D)' : 'Duplicate (Ctrl+D)'}><IcoCopy size={15} /></Tool>
+                {!multi && <Tool active={showGizmo} onClick={() => toggleGizmo(!showGizmo)} title="Move, rotate, scale (G, R, S)"><IcoMove size={15} /></Tool>}
+                <Tool onClick={() => engineRef.current?.duplicateSelectedProp()} title={multi ? 'Duplicate all (Ctrl+D)' : 'Duplicate (Ctrl+D)'}><IcoCopy size={15} /></Tool>
                 <Tool onClick={() => engineRef.current?.resetSelectedProp()} title="Reset rotation and scale"><IcoReset size={15} /></Tool>
                 <Tool onClick={() => engineRef.current?.selectProp(null)} title="Deselect"><IcoX size={14} /></Tool>
                 <span style={{ flex: 1 }} />
-                <Tool danger onClick={() => engineRef.current?.deleteSelectedProp()} title={multi ? 'Delete all selected props (Del)' : 'Delete (Del)'}><IcoTrash size={15} /></Tool>
+                <Tool danger onClick={() => engineRef.current?.deleteSelectedProp()} title={multi ? 'Delete all (Del)' : 'Delete (Del)'}><IcoTrash size={15} /></Tool>
               </div>
-              {multi && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>{isMobile ? 'Changes apply to every selected prop.' : 'G, R and S move, rotate and scale every selected prop.'}</div>}
+              {multi && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>{isMobile ? 'Changes apply to all selected' : 'G, R and S act on all selected'}</div>}
               {showGizmo && !multi && (
                 <div style={{ marginTop: 6 }}>
                   <Segmented value={gizmoMode} onChange={applyGizmoMode}
@@ -3215,10 +3215,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   <Chip on={sp.sticky} onChange={setPropSticky} label="Sticky" title="Stick to what it's dropped on" />
                   <span style={{ opacity: sp.sticky ? 1 : 0.4, pointerEvents: sp.sticky ? undefined : 'none' }}><Chip on={sp.align} onChange={setPropAlign} label="Align" title="Turn to match the surface" /></span>
                   {multi
-                    ? <button className="secondary" onClick={detachProp} title="Unstick them" style={btn()}>Unstick all</button>
+                    ? <button className="secondary" onClick={detachProp} style={btn()}>Unstick all</button>
                     : sp.attached
-                    ? <button className="secondary" onClick={detachProp} title="Unstick it" style={btn()}>Unstick</button>
-                    : <span style={{ opacity: 0.6 }} title={sp.sticky ? 'Drag it onto something to stick it there' : undefined}>{sp.sticky ? 'Free' : 'Grounded'}</span>}
+                    ? <button className="secondary" onClick={detachProp} style={btn()}>Unstick</button>
+                    : <span style={{ opacity: 0.6 }} title={sp.sticky ? 'Drag onto something to stick' : undefined}>{sp.sticky ? 'Free' : 'Grounded'}</span>}
                 </div>
                 {!multi && sp.attached && (
                   <div style={{ marginTop: 6, fontSize: 11, color: 'var(--accent-text)', wordBreak: 'break-all', lineHeight: 1.35 }}>On {sp.attached}</div>
@@ -3323,7 +3323,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 physics={physicsOn ? physics : null}
                 events={gwJob && gwCurrent && gwMarkers.length ? {
                   label: 'Events',
-                  items: gwCurrentEvents.map((e) => ({ label: eventLabel(e, gwMarkers, gwItems), title: `${eventLabel(e, gwMarkers, gwItems)} at ${Math.round(e.timePc * 100)}% of the clip`, timePc: e.timePc })),
+                  items: gwCurrentEvents.map((e) => ({ label: eventLabel(e, gwMarkers, gwItems), title: `${eventLabel(e, gwMarkers, gwItems)} at ${Math.round(e.timePc * 100)}%`, timePc: e.timePc })),
                   palette: gwMarkers.map((m) => ({ group: m.group, label: m.label })),
                   onAdd: (i, t) => { const m = gwMarkers[i], tp = Math.round(t * 10000) / 10000, cur = gwCurrentEvents; const same = cur.findIndex((e) => e.event === m.event && Math.abs(e.timePc - tp) < 1e-3); const next = { event: m.event, timePc: tp, value: m.value }; gwSetClipEvents(gwCurrent.animName, cur, same >= 0 ? cur.map((e, j) => (j === same ? next : e)) : [...cur, next]); },
                   onMove: (i, t) => gwSetClipEvents(gwCurrent.animName, gwCurrentEvents, gwCurrentEvents.map((e, j) => (j === i ? { ...e, timePc: t } : e))),
@@ -3348,8 +3348,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           {!editState.active && !timelineOpen && ( // the dopesheet toolbar carries the transport while it is open; this standalone bar is for plain playback
           <div style={{ display: 'flex', gap: isMobile ? 4 : 6, alignItems: 'center', padding: isMobile ? '4px 6px' : '4px 8px' }}>
           <Tool onClick={togglePlay} title={playing ? 'Pause' : 'Play'}>{playing ? <IcoPause size={16} /> : <IcoPlay size={16} />}</Tool>
-          <Tool onClick={() => { engineRef.current?.replay(); setPlaying(true); }} title="Replay from start"><IcoRestart size={15} /></Tool>
-          <Tool active={timelineOpen} onClick={() => setTimelineOpen((v) => !v)} title="Timeline for the whole scene"><IcoTimeline size={16} /></Tool>
+          <Tool onClick={() => { engineRef.current?.replay(); setPlaying(true); }} title="Replay"><IcoRestart size={15} /></Tool>
+          <Tool active={timelineOpen} onClick={() => setTimelineOpen((v) => !v)} title="Timeline"><IcoTimeline size={16} /></Tool>
           {editState.active && !isMobile
             ? <span style={{ flex: 1 }} /> // in edit mode the dopesheet strip above is the scrubber
             : <input ref={scrubRef} type="range" min={0} max={1000} defaultValue={0} aria-label="Playback position"
@@ -3388,7 +3388,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         </div>
       ) : sideCollapsed ? (
         <div data-tour="tabs" style={{ width: 44, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '6px 0', background: 'var(--panel)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8 }}>
-          <Tool onClick={() => setSideCollapsed(false)} title={`Show the side panel (${bindLabel(settingsRef.current.keys.toggleSidebar)})`}><IcoSideExpand size={16} /></Tool>
+          <Tool onClick={() => setSideCollapsed(false)} title={`Show side panel (${bindLabel(settingsRef.current.keys.toggleSidebar)})`}><IcoSideExpand size={16} /></Tool>
           <span style={{ width: 22, height: 1, background: 'var(--line)', margin: '4px 0' }} />
           {tabs.map(([t, label]) => (
             <Tool key={t} active={tab === t} onClick={() => { setTab(t); setSideCollapsed(false); }} title={label}>{TAB_ICON[t]}</Tool>
@@ -3396,7 +3396,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         </div>
       ) : (
         <div data-tour="side" style={{ width: panelW, flexShrink: 0, minWidth: 300, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--panel)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8 }}>
-          <TabStrip tabs={tabs} active={tab} onSelect={setTab} onCollapse={() => setSideCollapsed(true)} collapseTitle={`Hide the side panel (${bindLabel(settingsRef.current.keys.toggleSidebar)})`} />
+          <TabStrip tabs={tabs} active={tab} onSelect={setTab} onCollapse={() => setSideCollapsed(true)} collapseTitle={`Hide side panel (${bindLabel(settingsRef.current.keys.toggleSidebar)})`} />
           {panelBody}
         </div>
       )}
@@ -3408,7 +3408,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         <button
           onPointerDown={(e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not supported */ } setPeeking(true); }}
           onPointerUp={() => setPeeking(false)} onPointerCancel={() => setPeeking(false)} onLostPointerCapture={() => setPeeking(false)}
-          aria-label="Hold to peek at your survivor" title="Hold to peek"
+          aria-label="Hold to peek" title="Hold to peek"
           style={{ position: 'fixed', right: 14, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)', zIndex: 72, width: 42, height: 42, padding: 0, borderRadius: 999, display: 'grid', placeItems: 'center', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', opacity: peeking ? 1 : 0.55, background: peeking ? 'var(--accent)' : 'var(--float)', color: peeking ? 'var(--on-accent)' : 'var(--text)', border: '1px solid var(--line)', boxShadow: '0 6px 20px var(--scrim)', transition: 'opacity .12s ease, background .12s ease' }}>
           <IcoEye size={18} />
         </button>
@@ -3447,7 +3447,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       {modalLabel && (
         <div style={{ position: 'fixed', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)', left: '50%', transform: 'translateX(-50%)', zIndex: 67, pointerEvents: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '7px 14px', fontSize: 12, background: 'var(--panel)', border: '1px solid var(--accent)', borderRadius: 999, boxShadow: '0 8px 28px var(--scrim)' }}>
           <span style={{ color: 'var(--accent-text)', fontWeight: 700 }}>{modalLabel}</span>
-          <span style={{ color: 'var(--muted)' }}>X, Y or Z to lock an axis · Click or Enter to confirm · Esc to cancel</span>
+          <span style={{ color: 'var(--muted)' }}>X, Y or Z locks an axis · Click or Enter confirms · Esc cancels</span>
         </div>
       )}
 
@@ -3519,7 +3519,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   {(multi || sp.attached) && <button className="secondary" onClick={detachProp} style={{ ...act(), minHeight: 40, padding: '0 16px' }}>{multi ? 'Unstick all' : 'Unstick'}</button>}
                 </div>
                 {!multi && sp.attached && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--accent-text)', wordBreak: 'break-all', lineHeight: 1.35 }}>On {sp.attached}</div>}
-                {!multi && !sp.attached && <div style={{ marginTop: 6, fontSize: 11, color: 'var(--muted)' }}>{sp.sticky ? 'Drag it onto something to stick it' : 'Grounded'}</div>}
+                {!multi && !sp.attached && <div style={{ marginTop: 6, fontSize: 11, color: 'var(--muted)' }}>{sp.sticky ? 'Drag onto something to stick' : 'Grounded'}</div>}
               </div>
               {!multi && sp.vehicle && veh && (
                 <div>
@@ -3563,11 +3563,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
               </>)}
               <div style={{ fontSize: 11, color: 'var(--muted)', borderTop: '1px solid var(--line)', paddingTop: 8 }}>Drag to move, twist to rotate, pinch to scale</div>
             </>) : (
-              <div style={{ fontSize: 13, color: 'var(--text)', textAlign: 'center', padding: '4px 0 2px' }}>{selectMode ? 'Tap props or drag a box around them' : 'Tap a prop to select it'}</div>
+              <div style={{ fontSize: 13, color: 'var(--text)', textAlign: 'center', padding: '4px 0 2px' }}>{selectMode ? 'Tap props or drag a box' : 'Tap a prop to select it'}</div>
             )}
             <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
               <button className="secondary" aria-pressed={selectMode} onClick={() => toggleSelectMode(!selectMode)} title="Select several props" style={{ ...act({ on: selectMode }), flex: 1, minHeight: 42 }}><IcoCheck size={15} />Select</button>
-              <button className="secondary" aria-pressed={camLock} onClick={() => toggleCamLock(!camLock)} title="Two fingers move the camera, not the prop" style={{ ...act({ on: camLock }), flex: 1, minHeight: 42 }}><IcoLock size={15} />Cam lock</button>
+              <button className="secondary" aria-pressed={camLock} onClick={() => toggleCamLock(!camLock)} title="Two fingers move the camera" style={{ ...act({ on: camLock }), flex: 1, minHeight: 42 }}><IcoLock size={15} />Cam lock</button>
               <button className="secondary" onClick={() => { setTab('build'); setBuildTab('3d'); setDrawerOpen(true); }} title="Browse props" style={{ ...act({ accent: true }), flex: 1.2, minHeight: 42 }}><IcoBox size={15} />Browse</button>
             </div>
           </div>
@@ -3762,7 +3762,7 @@ function HistoryButtons({ canUndo, canRedo, onUndo, onRedo, big }: {
 function EraseDepthStepper({ depth, onChange }: { depth: number; onChange: (d: number) => void }) {
   const btn = { display: 'grid', placeItems: 'center', padding: '6px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)', cursor: 'pointer', lineHeight: 1 } as const;
   return (
-    <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }} title="Which layer to erase">
+    <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }} title="Layer to erase">
       <span style={{ fontSize: 11, color: 'var(--muted)' }}>Layer</span>
       <button className="secondary" onClick={() => onChange(depth - 1)} title="Layer up" aria-label="Layer up" style={btn}><IcoMinus size={14} /></button>
       <span style={{ fontSize: 12, minWidth: 38, textAlign: 'center', whiteSpace: 'nowrap' }}>{depth === 0 ? 'Top' : `Top-${depth}`}</span>
@@ -3927,7 +3927,7 @@ const EXPORT_KINDS: { id: ExportKind; label: string }[] = [{ id: 'media', label:
 function ProjectFileSection({ name, dirty, onDownload, onOpenProjects }: { name: string | null; dirty: boolean; onDownload: () => void; onOpenProjects?: () => void }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
-      <div style={{ color: 'var(--muted)', lineHeight: 1.5 }}>A single .json file with every survivor, the scene and the saved animations. Open it again by dropping it on the editor.</div>
+      <div style={{ color: 'var(--muted)', lineHeight: 1.5 }}>One .json file with every survivor, the scene and saved animations. Drop it on the editor to reopen.</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <b style={{ fontSize: 13, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name ?? 'Untitled'}</b>
         <span style={{ color: dirty ? 'var(--sel)' : 'var(--muted)' }}>{dirty ? 'Unsaved' : 'Saved'}</span>
@@ -3986,7 +3986,7 @@ function SceneControls({ floorSel, onPreset, onClear, scene, shot }: {
       </div>
 
       <div style={{ marginTop: 12 }}>
-        <Switch on={shot.turntable} onChange={shot.setTurntable} label="Turntable" title="Spin 360° over the clip length" />
+        <Switch on={shot.turntable} onChange={shot.setTurntable} label="Turntable" title="Spin 360° over the clip" />
       </div>
 
       <label style={label}>Lighting</label>
@@ -4007,7 +4007,7 @@ function SceneControls({ floorSel, onPreset, onClear, scene, shot }: {
         <Switch on={names} onChange={setNames} label="Names" title="Names over heads (in exports too)" />
       </div>
 
-      <button className="secondary" onClick={scene.onReset} title="Reset all scene settings"
+      <button className="secondary" onClick={scene.onReset}
         style={{ width: '100%', height: 28, padding: '0 8px', marginTop: 12, fontSize: 12, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IcoReset size={13} />Reset scene</button>
     </div>
   );
@@ -4032,17 +4032,17 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
         return (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={grp}>
-              <button className="secondary" disabled={busy} onClick={() => s.runExport('png')} title="Export a PNG still" style={fmt}><IcoImage size={14} />PNG</button>
+              <button className="secondary" disabled={busy} onClick={() => s.runExport('png')} title="Export PNG" style={fmt}><IcoImage size={14} />PNG</button>
             </div>
             <div style={grp}>
-              <button className="secondary" disabled={busy} onClick={() => s.runExport('gif')} title="Export a GIF" style={fmt}><IcoFilm size={14} />GIF</button>
+              <button className="secondary" disabled={busy} onClick={() => s.runExport('gif')} title="Export GIF" style={fmt}><IcoFilm size={14} />GIF</button>
               <select value={s.gifMode} onChange={(e) => s.setGifMode(e.target.value as 'clip' | 'fixed')} title="GIF length" aria-label="GIF length" style={selStyle}>
                 <option value="clip">Full</option>
                 <option value="fixed">5s</option>
               </select>
             </div>
             <div style={grp}>
-              <button className="secondary" disabled={busy} onClick={() => s.runExport('mp4')} title="Export an MP4 video" style={fmt}><IcoVideo size={14} />MP4</button>
+              <button className="secondary" disabled={busy} onClick={() => s.runExport('mp4')} title="Export MP4" style={fmt}><IcoVideo size={14} />MP4</button>
               <select value={s.mp4Seconds} onChange={(e) => s.setMp4Seconds(Number(e.target.value))} title="Video length" aria-label="Video length" style={selStyle}>
                 {[5, 10, 15, 20, 30].map((n) => <option key={n} value={n}>{n}s</option>)}
               </select>
@@ -4072,10 +4072,10 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
             <div style={hdr}>MP4 / video</div>
             <div style={row}><span style={lab}>Resolution</span><select value={e.mp4Res} onChange={(ev) => setE({ mp4Res: Number(ev.target.value) })} style={sel}>{resOpts([480, 720, 1080, 1440, 2160])}</select></div>
             <div style={row}><span style={lab}>Frame rate</span><select value={e.mp4Fps} onChange={(ev) => setE({ mp4Fps: Number(ev.target.value) })} style={sel}>{[24, 30, 60].map((v) => <option key={v} value={v}>{v} fps</option>)}</select></div>
-            <div style={row}><span style={lab}>Codec</span><select title="Unsupported codecs fall back automatically" value={e.mp4Codec} onChange={(ev) => setE({ mp4Codec: ev.target.value as VideoCodec })} style={sel}>
+            <div style={row}><span style={lab}>Codec</span><select title="Falls back if unsupported" value={e.mp4Codec} onChange={(ev) => setE({ mp4Codec: ev.target.value as VideoCodec })} style={sel}>
               {(['auto', 'h264', 'h265', 'vp9'] as VideoCodec[]).map((c) => { const ok = codecSupported(c); const nm = { auto: 'Auto (best available)', h264: 'H.264 / AVC', h265: 'H.265 / HEVC', vp9: 'VP9 (WebM)' }[c]; return <option key={c} value={c} disabled={!ok}>{nm}{ok ? '' : ' (unsupported)'}</option>; })}
             </select></div>
-            <div style={row}><span style={lab}>Quality</span><select title="Higher means bigger files and slower exports" value={e.mp4Quality} onChange={(ev) => setE({ mp4Quality: ev.target.value as VideoQuality })} style={sel}>{(['low', 'medium', 'high'] as VideoQuality[]).map((q) => <option key={q} value={q}>{q[0].toUpperCase() + q.slice(1)}</option>)}</select></div>
+            <div style={row}><span style={lab}>Quality</span><select title="Higher means bigger and slower" value={e.mp4Quality} onChange={(ev) => setE({ mp4Quality: ev.target.value as VideoQuality })} style={sel}>{(['low', 'medium', 'high'] as VideoQuality[]).map((q) => <option key={q} value={q}>{q[0].toUpperCase() + q.slice(1)}</option>)}</select></div>
           </div>
         );
       })()}
@@ -4085,7 +4085,7 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
       {s.devMode && (
         <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px dashed var(--line)' }}>
           <label style={{ ...label, marginTop: 0, color: 'var(--sel)' }}>Developer</label>
-          <button className="secondary" onClick={s.onExportCharacterData} title="Download the survivor and scene as JSON"
+          <button className="secondary" onClick={s.onExportCharacterData} title="Survivor and scene as JSON"
             style={{ height: 28, padding: '0 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoDownload size={14} />Character JSON</button>
         </div>
       )}
@@ -4116,17 +4116,17 @@ function ShareSection({ cloud, busy, label }: { cloud: CloudCtl; busy: boolean; 
 
       {!cloud.ready ? null : !cloud.signedIn ? (
         <div style={{ marginTop: 8 }}>
-          <button onClick={cloud.onSignIn} title="Share renders as a link. Everything else works offline."
+          <button onClick={cloud.onSignIn} title="Share renders as a link. The rest works offline."
             style={{ height: 28, padding: '0 14px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoShare size={14} />Sign in to share</button>
         </div>
       ) : (
         <>
-          <div title="100 MB per account. It's a free app and I can't afford much storage."><UsageBar used={cloud.used} limit={cloud.limit} /></div>
+          <div title="100 MB per account"><UsageBar used={cloud.used} limit={cloud.limit} /></div>
 
           <label style={label} title="Uses the current export settings">Upload and share</label>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             {([['png', <IcoImage size={14} />], ['gif', <IcoFilm size={14} />], ['mp4', <IcoVideo size={14} />]] as const).map(([k, icon]) => (
-              <button key={k} className="secondary" disabled={busy || over} onClick={() => cloud.share(k)} title={`Upload a ${k.toUpperCase()} and get a link`}
+              <button key={k} className="secondary" disabled={busy || over} onClick={() => cloud.share(k)} title={`Upload ${k.toUpperCase()} for a link`}
                 style={{ height: 28, padding: '0 10px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>{icon}{k.toUpperCase()}</button>
             ))}
             {cloud.sharing && (
@@ -4135,7 +4135,7 @@ function ShareSection({ cloud, busy, label }: { cloud: CloudCtl; busy: boolean; 
               </span>
             )}
           </div>
-          {over && <div style={{ color: 'var(--warn)', fontSize: 11, marginTop: 6 }}>Your storage is full. Delete a share to free up space.</div>}
+          {over && <div style={{ color: 'var(--warn)', fontSize: 11, marginTop: 6 }}>Storage full. Delete a share to free space.</div>}
           {cloud.shareErr && <div style={{ color: 'var(--danger-soft)', fontSize: 12, marginTop: 6 }}>{cloud.shareErr}</div>}
           {latest && <ShareResult url={latest.url} playerUrl={latest.player} onDelete={async () => { if (latest.key) await cloud.removeUpload(latest.key); cloud.clearResult(); }} />}
 
@@ -4170,7 +4170,7 @@ function ShareResult({ url, playerUrl, onDelete }: { url: string; playerUrl: str
   const [copied, setCopied] = useState<'' | 'file' | 'player'>('');
   const [deleting, setDeleting] = useState(false);
   const copy = async (which: 'file' | 'player', value: string) => { try { await navigator.clipboard.writeText(value); setCopied(which); setTimeout(() => setCopied(''), 1500); } catch { /* clipboard blocked */ } };
-  const del = async () => { if (!window.confirm('Delete this share? Its links will stop working.')) return; setDeleting(true); try { await onDelete(); } catch { setDeleting(false); } };
+  const del = async () => { if (!window.confirm('Delete this share? Its links stop working.')) return; setDeleting(true); try { await onDelete(); } catch { setDeleting(false); } };
   const openBtn = { textDecoration: 'none', color: 'var(--text)' } as const;
   const inputStyle = { flex: 1, minWidth: 0, height: 26, boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '0 8px', fontSize: 12 } as const;
   const linkLabel = { width: 36, flexShrink: 0, whiteSpace: 'nowrap', fontSize: 11, color: 'var(--muted)' } as const;
@@ -4303,7 +4303,7 @@ function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, held
         <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginBottom: 12 }}>
           <Tool onClick={onOpenSaved} title={`Library${savedCount ? ` (${savedCount})` : ''}`}><IcoBookmark size={15} />{savedCount ? <span style={{ fontSize: 11 }}>{savedCount}</span> : null}</Tool>
           <Tool onClick={onNew} title="New character"><IcoPlus size={15} /></Tool>
-          {!isMobile && <Tool onClick={onImport} title="Import from a PZ save file"><IcoFolderDown size={15} /></Tool>}
+          {!isMobile && <Tool onClick={onImport} title="Import from PZ save"><IcoFolderDown size={15} /></Tool>}
         </div>
         <label style={lbl}>Gender</label>
         <div style={{ width: 'fit-content', margin: '4px 0 12px' }}>
@@ -4311,7 +4311,7 @@ function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, held
         </div>
         <div style={{ margin: '0 0 12px' }}>
           <Switch on={dressShown} disabled={dressWorn} onChange={onToggleDress} label="Dress handles"
-            title={dressWorn ? 'Always on while a dress is worn' : 'Show the dress and skirt handles and mesh. Off by default so props fit between the legs.'} />
+            title={dressWorn ? 'On while a dress is worn' : 'Dress and skirt handles and mesh. Off lets props fit between the legs.'} />
         </div>
         {/* Character size, applied the way the game applies it: one uniform factor over the whole
             model. The floor, tiles and placed props stay world-size, so a scaled character can be
@@ -4328,7 +4328,7 @@ function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, held
             options={SCALE_PRESETS.map(([name, v]) => ({ id: name, label: name, title: v.toFixed(2) }))} />
         </div>
         <div style={{ margin: '0 0 12px' }}>
-          <Switch on={heldWorldSize} onChange={onHeldWorldSize} label="Real-size held items" title="When off, held items scale with the survivor" />
+          <Switch on={heldWorldSize} onChange={onHeldWorldSize} label="Real-size held items" title="Off scales held items with the survivor" />
         </div>
         {bodyType}
         {bodyOptions.length > 1 && (
@@ -4345,7 +4345,7 @@ function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, held
                   Fits standard clothing
                 </div>
               ) : (
-                <div title={`UV overlap with vanilla: ${Math.round(uvVerdict.score * 100)}%. Painted-on clothing and stock skins may not line up. Use this mod's own skins and clothing.`} style={{ fontSize: 11, color: 'var(--warn)', margin: '0 0 12px' }}>
+                <div title={`UV overlap with vanilla: ${Math.round(uvVerdict.score * 100)}%. Use this mod's own skins and clothing.`} style={{ fontSize: 11, color: 'var(--warn)', margin: '0 0 12px' }}>
                   Stock skins may not fit
                 </div>
               )
@@ -4462,11 +4462,11 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
         </div>
         <div style={{ padding: '12px 14px', display: 'flex', gap: 8, borderBottom: '1px solid var(--line)' }}>
           <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') doSave(); }} placeholder="Character name" aria-label="Character name" style={{ ...input, flex: 1 }} />
-          <button disabled={!name.trim() || saving} onClick={doSave} title="Save the current character" style={{ height: 28, padding: '0 14px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoSave size={14} />{saving ? 'Saving' : 'Save'}</button>
+          <button disabled={!name.trim() || saving} onClick={doSave} style={{ height: 28, padding: '0 14px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoSave size={14} />{saving ? 'Saving' : 'Save'}</button>
         </div>
         <div style={{ padding: 14, overflow: 'auto' }}>
           {!saved.length
-            ? <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '44px 12px' }}>No saved characters yet. Name the current look above and click Save.</div>
+            ? <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: '44px 12px' }}>No saved characters yet</div>
             : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))', gap: 12 }}>
                 {saved.map((p) => (
@@ -4479,7 +4479,7 @@ function PresetsModal({ presets, onClose, onSave, onLoad, onDelete, onDuplicate 
                     <div className="preset-foot">
                       <span className="preset-name" title={p.name}>{p.name}</span>
                       <button className="preset-del" title="Duplicate" aria-label="Duplicate" onClick={() => onDuplicate(p)} style={{ display: 'inline-grid', placeItems: 'center' }}><IcoCopy size={13} /></button>
-                      <button className="preset-del" title="Delete" aria-label="Delete" onClick={() => { if (window.confirm(`Delete "${p.name}" from the library? This can't be undone.`)) onDelete(p.name); }} style={{ display: 'inline-grid', placeItems: 'center' }}><IcoTrash size={13} /></button>
+                      <button className="preset-del" title="Delete" aria-label="Delete" onClick={() => { if (window.confirm(`Delete "${p.name}"? This can't be undone.`)) onDelete(p.name); }} style={{ display: 'inline-grid', placeItems: 'center' }}><IcoTrash size={13} /></button>
                     </div>
                   </div>
                 ))}
@@ -4559,20 +4559,20 @@ function GroupPhotoModal({ initialText, poses, clips, poseItems, renderPoseThumb
   const chosen = poseItems.map(poseKey).filter((k) => pickedSet.has(k));
   const loadFile = async (f: File | undefined) => { if (f) setText(await f.text()); };
   const build = async () => {
-    setBusy(true); setMsg('Building the crowd. Survivors load one at a time.');
+    setBusy(true); setMsg('Building, one survivor at a time');
     try { setMsg(await onBuild({ text, max: prefs.max, seed: prefs.seed, scatter: prefs.scatter, layout: prefs.layout, downDeg: prefs.downDeg, fill: prefs.fill, aspect: prefs.aspect, poses: chosen.map((n) => ({ name: n, armed: armedOf(n) })) })); }
     catch (e) { setMsg("Couldn't build the crowd: " + (e as Error).message); }
     finally { setBusy(false); }
   };
   const absent = useMemo(() => { const have = new Set(sceneNames); return parsed.entries.slice(0, Math.max(1, prefs.max)).filter((e) => !have.has(e.account)); }, [parsed, sceneNames.join('\n'), prefs.max]); // eslint-disable-line react-hooks/exhaustive-deps
   const addAbsent = async () => {
-    setBusy(true); setMsg(`Adding ${absent.length} survivors. Nobody else is rebuilt.`);
+    setBusy(true); setMsg(`Adding ${absent.length} survivors`);
     try { setMsg(await onAdd({ text, max: prefs.max, seed: prefs.seed, scatter: prefs.scatter, layout: prefs.layout, downDeg: prefs.downDeg, fill: prefs.fill, aspect: prefs.aspect, reframe: prefs.keepFramed, poses: chosen.map((n) => ({ name: n, armed: armedOf(n) })) })); }
-    catch (e) { setMsg("Couldn't add the missing survivors: " + (e as Error).message); }
+    catch (e) { setMsg("Couldn't add survivors: " + (e as Error).message); }
     finally { setBusy(false); }
   };
   const repose = async (nextRoll: number) => {
-    setRoll(nextRoll); setBusy(true); setMsg('Reposing the crowd. Every survivor reloads its animation.');
+    setRoll(nextRoll); setBusy(true); setMsg('Reposing the crowd');
     try { setMsg(await onRepose({ seed: prefs.seed, roll: nextRoll, poses: chosen.map((n) => ({ name: n, armed: armedOf(n) })) })); }
     catch (e) { setMsg("Couldn't repose the crowd: " + (e as Error).message); }
     finally { setBusy(false); }
@@ -4639,45 +4639,45 @@ function GroupPhotoModal({ initialText, poses, clips, poseItems, renderPoseThumb
         <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={'One look code per line, best first\naccount<TAB>score<TAB>PZSS1;…'} spellCheck={false} rows={2} style={{ ...input, fontFamily: 'ui-monospace, monospace', resize: 'vertical' }} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
           {num('People', prefs.max, (v) => setPrefs((p) => ({ ...p, max: Math.max(1, Math.round(v)) })), 1, 'How many from the top of the file')}
-          {num('Aspect (w/h)', prefs.aspect, (v) => setPrefs((p) => ({ ...p, aspect: Math.max(0, v) })), 0.1, 'Width over height, 0 keeps the current shape')}
-          <label title="The same file and seed give the same photo" style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--muted)' }}>Seed
+          {num('Aspect (w/h)', prefs.aspect, (v) => setPrefs((p) => ({ ...p, aspect: Math.max(0, v) })), 0.1, '0 keeps the current shape')}
+          <label title="Same file and seed, same photo" style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--muted)' }}>Seed
             <input value={prefs.seed} onChange={(e) => setPrefs((p) => ({ ...p, seed: e.target.value }))} style={input} />
           </label>
         </div>
         <div>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }} title={'Each person gets a random ticked animation. People holding items get the ones marked "holding" when there are any.'}>Animations ({chosen.length} picked)</div>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }} title={'Each survivor gets a random pick. Those holding items get "holding" ones if any.'}>Animations ({chosen.length} picked)</div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button className="secondary" disabled={busy} onClick={() => setPosesOpen(true)} style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Choose animations</button>
-            <span style={{ flex: 1, fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={chosen.map(labelOf).join(', ')}>{chosen.length ? chosen.slice(0, 4).map(labelOf).join(', ') + (chosen.length > 4 ? ` +${chosen.length - 4} more` : '') : 'None picked, so everyone idles'}</span>
+            <span style={{ flex: 1, fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={chosen.map(labelOf).join(', ')}>{chosen.length ? chosen.slice(0, 4).map(labelOf).join(', ') + (chosen.length > 4 ? ` +${chosen.length - 4} more` : '') : 'None picked, everyone idles'}</span>
           </div>
           {posesOpen && <PosePickerModal<AnimClipItem> items={poseItems} keyOf={poseKey} picked={pickedSet} armed={armedOf} onPick={setPosesPicked} onArm={setPosesArmed} renderThumb={renderPoseThumb} onClose={() => setPosesOpen(false)} />}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
-            <button className="secondary" disabled={busy || !people} onClick={() => void repose(roll)} title="Repose the current crowd" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Apply to crowd</button>
-            <button className="secondary" disabled={busy || !people || !chosen.length} onClick={() => void repose(roll + 1)} title="Reshuffle the animations, nobody moves" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Shuffle</button>
+            <button className="secondary" disabled={busy || !people} onClick={() => void repose(roll)} style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Apply to crowd</button>
+            <button className="secondary" disabled={busy || !people || !chosen.length} onClick={() => void repose(roll + 1)} title="Same spots, new animations" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Shuffle</button>
             <span style={{ fontSize: 11, color: 'var(--muted)' }}>{people ? `${people} in the scene` : ''}</span>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
           {people > 1 && absent.length > 0 && absent.length < parsed.entries.length && <button className="secondary" onClick={() => void addAbsent()} disabled={busy} title={`Add at the back: ${absent.map((e) => e.account).join(', ')}`} style={{ height: 28, padding: '0 10px', fontSize: 12, whiteSpace: 'nowrap' }}>Add {absent.length} missing</button>}
-          <button onClick={() => void build()} disabled={busy || !parsed.entries.length} title="Replaces the current scene. Save your project first." style={{ height: 28, padding: '0 14px', fontSize: 12 }}>{busy ? 'Building' : `Build ${Math.min(prefs.max, parsed.entries.length) || ''} survivors`}</button>
+          <button onClick={() => void build()} disabled={busy || !parsed.entries.length} title="Replaces the current scene. Save first." style={{ height: 28, padding: '0 14px', fontSize: 12 }}>{busy ? 'Building' : `Build ${Math.min(prefs.max, parsed.entries.length) || ''} survivors`}</button>
         </div>
         {msg && <div style={{ fontSize: 12, color: msg.startsWith("Couldn't") ? 'var(--danger-soft)' : 'var(--muted)', lineHeight: 1.45 }}>{msg}</div>}
 
         <div style={section}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }} title="Any change here moves survivors you placed by hand">Arrange</span>
+            <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }} title="Changes here move hand-placed survivors">Arrange</span>
             <Switch on={prefs.keepFramed} onChange={(v) => setPrefs((p) => ({ ...p, keepFramed: v }))} label="Keep framed"
-              title={prefs.keepFramed ? 'Refits the camera to the crowd after every change' : 'Camera is fully manual'} />
+              title={prefs.keepFramed ? 'Refits the camera after each change' : 'Manual camera'} />
           </div>
           {!canArrange && <div style={{ fontSize: 11, color: 'var(--muted)' }}>Build a crowd first</div>}
-          {slider('Rows', lay.rows, 1, 20, 1, (v) => setLayout('rows', v), 'Higher ranked people stand in front')}
-          {slider('Spacing', lay.spacing, 0.2, 1.5, 0.01, (v) => setLayout('spacing', v), 'Side gap, people overlap under 0.5', ' m')}
+          {slider('Rows', lay.rows, 1, 20, 1, (v) => setLayout('rows', v), 'Best ranked stand in front')}
+          {slider('Spacing', lay.spacing, 0.2, 1.5, 0.01, (v) => setLayout('spacing', v), 'Side gap, overlaps under 0.5', ' m')}
           {slider('Row depth', lay.rowDepth, 0.2, 1.5, 0.01, (v) => setLayout('rowDepth', v), 'Gap between rows', ' m')}
           {slider('Stagger', lay.stagger!, 0, 1, 0.01, (v) => setLayout('stagger', v), 'Shift every other row sideways')}
           {slider('Curve', lay.curve!, 0, 1.5, 0.01, (v) => setLayout('curve', v), 'Bend rows into an arc')}
           {slider('Riser', lay.rise, 0, 0.5, 0.01, (v) => setLayout('rise', v), 'Height step per row', ' m')}
           {slider('Scatter', lay.jitter, 0, 0.6, 0.01, (v) => setLayout('jitter', v), 'Random offset from the grid')}
-          {slider('Turn', lay.turnDeg, 0, 60, 1, (v) => setLayout('turnDeg', v), 'Random turn per person', '°')}
+          {slider('Turn', lay.turnDeg, 0, 60, 1, (v) => setLayout('turnDeg', v), 'Random turn per survivor', '°')}
           {slider('Face camera', lay.faceCamera!, 0, 1, 0.01, (v) => setLayout('faceCamera', v), '0 faces ahead, 1 faces the camera')}
           {slider('Rotation', lay.yawDeg!, -180, 180, 1, (v) => setLayout('yawDeg', v), 'Turn the whole crowd', '°')}
           {slider('Move X', lay.offsetX!, -10, 10, 0.05, (v) => setLayout('offsetX', v), 'Slide the crowd sideways', ' m')}
@@ -4692,7 +4692,7 @@ function GroupPhotoModal({ initialText, poses, clips, poseItems, renderPoseThumb
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>Camera</span>
             <button className="secondary" disabled={!canArrange || busy} onClick={() => { cam.set({ yaw: 0, pitch: GROUP_PREFS_BASE.downDeg, roll: 0 }); setPrefs((p) => ({ ...p, downDeg: GROUP_PREFS_BASE.downDeg, fill: GROUP_PREFS_BASE.fill })); onFrame({ fill: GROUP_PREFS_BASE.fill }); }} title="Front, 18° down, fitted to the crowd" style={{ height: 24, padding: '0 8px', fontSize: 12 }}>Front view</button>
-            <Tool disabled={!canArrange || busy} onClick={() => onFrame({ fill: prefs.fill })} title="Refit the camera to the crowd"><IcoFrame size={14} /></Tool>
+            <Tool disabled={!canArrange || busy} onClick={() => onFrame({ fill: prefs.fill })} title="Fit to crowd"><IcoFrame size={14} /></Tool>
           </div>
           {slider('Frame fill', prefs.fill, 0.5, 1, 0.01, (v) => setPrefs((p) => ({ ...p, fill: v })), 'How much of the frame the crowd fills')}
           <CameraPanel cam={crowdCam} picking={picking} solved={prefs.keepFramed && canArrange} />
@@ -4716,7 +4716,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
     try {
       const d = await discoverSaves(dir);
       setSaves(d.entries); setJoinedServers(d.joinedServers);
-      setBusy(d.entries.length ? '' : "Couldn't find any saves with a character in that folder. Try your Zomboid folder or its Saves folder.");
+      setBusy(d.entries.length ? '' : "No saves with a character here. Try the Zomboid or Saves folder.");
     } catch (e) { setBusy("Couldn't read that folder: " + (e as Error).message); }
   };
   const importCode = async () => {
@@ -4737,7 +4737,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
   const reconnect = async () => {
     if (!needReconnect) return;
     if (await requestPermission(needReconnect)) { setNeedReconnect(null); scan(needReconnect); }
-    else setBusy('Access to the folder was denied. Click Reconnect to try again.');
+    else setBusy('Access denied. Click Reconnect to retry.');
   };
   const pick = async () => {
     setBusy('Opening folder…');
@@ -4774,7 +4774,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
               <button onClick={reconnect} style={{ height: 28, padding: '0 14px', fontSize: 12 }}>Reconnect “{needReconnect.name}”</button>
             )}
             <button className={saves || needReconnect ? 'secondary' : undefined} onClick={pick}
-              title="Pick your Zomboid folder (usually in Documents) or its Saves folder. Nothing is uploaded."
+              title="Zomboid folder (usually in Documents) or its Saves folder. Nothing is uploaded."
               style={{ height: 28, padding: '0 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoFolderOpen size={14} />{saves || needReconnect ? 'Change folder' : 'Choose Zomboid folder'}</button>
             {saves && saves.length > 0 && (
               <>
@@ -4802,13 +4802,13 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
             {saves && saves.length > 0 && !shown.length && <div style={{ color: 'var(--muted)', fontSize: 12, padding: 12, textAlign: 'center' }}>No saves match “{q}”</div>}
             {saves && joinedServers.length > 0 && !q && (
               <div style={{ color: 'var(--muted)', fontSize: 11, padding: '8px 2px' }} title={joinedServers.join(', ')}>
-                Characters on servers you joined need a look code ({joinedServers.length})
+                Servers you joined need a look code ({joinedServers.length})
               </div>
             )}
           </div>
           <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Look code
-              <span title="For characters on someone else's server. The server needs the Survivor Studio Export mod. In game, open Info (C), press Copy look for Survivor Studio and paste the code here."
+              <span title="For someone else's server. It needs the Survivor Studio Export mod. In game, open Info (C) and press Copy look for Survivor Studio."
                 style={{ display: 'inline-grid', color: 'var(--muted)', cursor: 'help' }}><IcoInfo size={14} /></span>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
