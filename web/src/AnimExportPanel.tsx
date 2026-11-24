@@ -106,7 +106,7 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
               {names.map((n, i) => <div key={rows[i].id} style={{ fontSize: 12, lineHeight: '22px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n}</div>)}
             </div>
           )}
-          {!rows.length && <span style={{ fontSize: 12, color: 'var(--muted)' }}>Select edited animations or saved poses in the Animate tab.</span>}
+          {!rows.length && <span style={{ fontSize: 12, color: 'var(--muted)' }}>Select edited or saved animations in the Animate tab.</span>}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <div style={{ width: 150 }}>
               <Segmented value={affix} onChange={setAffix} options={[{ id: 'prefix', label: 'Prefix' }, { id: 'suffix', label: 'Suffix' }]} />

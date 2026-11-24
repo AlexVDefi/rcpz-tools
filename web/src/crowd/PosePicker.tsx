@@ -35,8 +35,8 @@ export function PosePickerModal<T extends GridItem>({ items, keyOf, picked, arme
   return (
     <Dialog onClose={onClose} labelledBy="posepicker-title" zIndex={500} style={{ width: 1180, maxWidth: '95vw', height: '88vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span id="posepicker-title" style={{ fontSize: 14, fontWeight: 600 }}>Group photo poses</span>
-          <span className="infoi">i<span className="tip">Click a pose to pick it. <b>Shift-click</b> picks a range. Search <b>-word</b> to exclude.</span></span>
+          <span id="posepicker-title" style={{ fontSize: 14, fontWeight: 600 }}>Group photo animations</span>
+          <span className="infoi">i<span className="tip">Click an animation to pick it. <b>Shift-click</b> picks a range. Search <b>-word</b> to exclude.</span></span>
           <span style={{ fontSize: 11, color: 'var(--muted)', flex: 1 }}>{picked.size} picked</span>
           <button onClick={onClose} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', fontSize: 12 }}><IcoCheck size={14} />Done</button>
         </div>

@@ -738,8 +738,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         ?? clips.find((c) => c.name === data.clip);
       if (!base) continue;
       out.push({ ...base, id: `saved-pose:${name}`, key: `saved-pose:${name}`, name, label: name,
-        rel: `saved-pose:${name}`, format: data.format || base.format, facet: 'Saved poses',
-        source: 'Saved poses', isMod: false, search: `${name} ${data.clip}`.toLowerCase(),
+        rel: `saved-pose:${name}`, format: data.format || base.format, facet: 'Saved animations',
+        source: 'Saved animations', isMod: false, search: `${name} ${data.clip}`.toLowerCase(),
         savedPose: { name, data, base } });
     }
     return out;
@@ -1200,7 +1200,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const base = clips.find((c) => c.rel === e.rel) ?? clips.find((c) => c.id === e.id);
       if (!base) { notify(`${e.name}: not in the loaded animations (is its mod active?)`); return; }
       const data = e.savedName ? pose.posePresets[e.savedName] : null;
-      if (e.savedName && !data) { notify(`${e.name}: that saved pose no longer exists`); return; }
+      if (e.savedName && !data) { notify(`${e.name}: that saved animation no longer exists`); return; }
       items.push({ clip: base, edit: data, label: e.name, loops: e.loops, blend: e.blend });
     }
     setSeqBuilding(actorId);
@@ -2948,7 +2948,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       {resetConfirm && idleClip && (
         <Dialog onClose={() => setResetConfirm(null)} labelledBy="resetconfirm-title" scrimCloses={false} style={{ width: 430, maxWidth: '92vw', padding: 18 }}>
             <div id="resetconfirm-title" style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
-            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>Save your edits as a pose before going back to idle?</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>Save your edits as an animation before going back to idle?</div>
             <input value={resetConfirm.name} onChange={(e) => setResetConfirm({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && resetConfirm.name.trim()) { resetToIdle(resetConfirm.name.trim()); setResetConfirm(null); } }} placeholder="Animation name" style={{ width: '100%', boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button className="secondary" onClick={() => setResetConfirm(null)} style={{ padding: '8px 14px' }}>Cancel</button>
@@ -2960,7 +2960,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       {loadConfirm && (
         <Dialog onClose={() => setLoadConfirm(null)} labelledBy="loadconfirm-title" scrimCloses={false} style={{ width: 440, maxWidth: '92vw', padding: 18 }}>
             <div id="loadconfirm-title" style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Unsaved animation edits</div>
-            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>You have unsaved edits to <b>{editState.clip}</b>. Save them as a pose before {loadConfirm.clip.id === currentClipId ? 'reloading it' : <>loading <b>{loadConfirm.clip.name}</b></>}?</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>You have unsaved edits to <b>{editState.clip}</b>. Save them as an animation before {loadConfirm.clip.id === currentClipId ? 'reloading it' : <>loading <b>{loadConfirm.clip.name}</b></>}?</div>
             <input value={loadConfirm.name} onChange={(e) => setLoadConfirm((c) => c && { ...c, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && loadConfirm.name.trim()) { saveAndLoad(loadConfirm.name.trim(), loadConfirm.clip); setLoadConfirm(null); } }} placeholder="Animation name" style={{ width: '100%', boxSizing: 'border-box', background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px', fontSize: 13, marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button className="secondary" onClick={() => setLoadConfirm(null)} style={{ padding: '8px 14px' }}>Cancel</button>
@@ -4635,15 +4635,15 @@ function GroupPhotoModal({ initialText, poses, clips, poseItems, renderPoseThumb
           </label>
         </div>
         <div>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }} title={'Each person gets a random ticked pose. People holding items get "holding" poses when there are any.'}>Poses ({chosen.length} picked)</div>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }} title={'Each person gets a random ticked animation. People holding items get the ones marked "holding" when there are any.'}>Animations ({chosen.length} picked)</div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button className="secondary" disabled={busy} onClick={() => setPosesOpen(true)} style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Choose poses</button>
+            <button className="secondary" disabled={busy} onClick={() => setPosesOpen(true)} style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Choose animations</button>
             <span style={{ flex: 1, fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={chosen.map(labelOf).join(', ')}>{chosen.length ? chosen.slice(0, 4).map(labelOf).join(', ') + (chosen.length > 4 ? ` +${chosen.length - 4} more` : '') : 'none picked, everyone idles'}</span>
           </div>
           {posesOpen && <PosePickerModal<AnimClipItem> items={poseItems} keyOf={poseKey} picked={pickedSet} armed={armedOf} onPick={setPosesPicked} onArm={setPosesArmed} renderThumb={renderPoseThumb} onClose={() => setPosesOpen(false)} />}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
             <button className="secondary" disabled={busy || !people} onClick={() => void repose(roll)} title="Repose the current crowd" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Apply to crowd</button>
-            <button className="secondary" disabled={busy || !people || !chosen.length} onClick={() => void repose(roll + 1)} title="Shuffle poses, nobody moves" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>New poses</button>
+            <button className="secondary" disabled={busy || !people || !chosen.length} onClick={() => void repose(roll + 1)} title="Shuffle the picks, nobody moves" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Shuffle</button>
             <span style={{ fontSize: 11, color: 'var(--muted)' }}>{people ? `${people} in the scene` : ''}</span>
           </div>
         </div>

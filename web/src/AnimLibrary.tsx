@@ -111,7 +111,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
   };
   const deleteSaved = () => {
     const names = savedPicked.map((i) => i.savedPose!.name);
-    if (!names.length || !window.confirm(`Delete ${names.length === 1 ? `the saved pose "${names[0]}"` : plural(names.length, 'saved pose')}? This can't be undone.`)) return;
+    if (!names.length || !window.confirm(`Delete ${names.length === 1 ? `the saved animation "${names[0]}"` : plural(names.length, 'saved animation')}? This can't be undone.`)) return;
     for (const n of names) onDeleteSaved(n);
     setSel(new Set());
   };
@@ -129,10 +129,10 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
   const scopes = [
     { id: 'all' as const, label: 'All', title: 'Every animation' },
     { id: 'edited' as const, label: `Edited ${edited.length}`, title: 'Animations you changed' },
-    { id: 'saved' as const, label: `Saved ${saved.length}`, title: 'Saved poses, kept in this browser for every project' },
+    { id: 'saved' as const, label: `Saved ${saved.length}`, title: 'Saved animations, kept in this browser for every project' },
     ...(work ? [{ id: 'worklist' as const, label: `Worklist ${progress.total}`, title: `${work.name}: ${progress.done} of ${progress.total} done` }] : []),
   ];
-  const empty = effective === 'saved' ? 'No saved poses yet. Save one from the pose editor.'
+  const empty = effective === 'saved' ? 'No saved animations yet. Save one from the pose editor.'
     : effective === 'edited' ? 'Nothing edited yet. Open an animation and pose it.'
     : null;
 
@@ -238,9 +238,9 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
           )}
           {!!clearable.length && <Tool onClick={clearEdits} title={`Clear edits on ${plural(clearable.length, 'animation')} (undoable)`}><IcoReset size={15} /></Tool>}
           {savedPicked.length === 1 && picked.length === 1 && <Tool onClick={() => setRenaming({ from: savedPicked[0].savedPose!.name, to: savedPicked[0].savedPose!.name })} title="Rename"><IcoPencil size={15} /></Tool>}
-          {!!savedPicked.length && <Tool danger onClick={deleteSaved} title={`Delete ${plural(savedPicked.length, 'saved pose')}`}><IcoTrash size={15} /></Tool>}
+          {!!savedPicked.length && <Tool danger onClick={deleteSaved} title={`Delete ${plural(savedPicked.length, 'saved animation')}`}><IcoTrash size={15} /></Tool>}
           <button type="button" className={`pz-tool${xfer ? '' : ' pz-primary'}`} disabled={!exportable.length} onClick={() => onExport(exportable)}
-            title={exportable.length ? `Export ${plural(exportable.length, 'animation')} as .x` : 'Only edited animations and saved poses export'}>
+            title={exportable.length ? `Export ${plural(exportable.length, 'animation')} as .x` : 'Only edited and saved animations export'}>
             <IcoDownload size={14} />Export{exportable.length ? ` ${exportable.length}` : ''}
           </button>
         </div>

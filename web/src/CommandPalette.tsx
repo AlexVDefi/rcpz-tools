@@ -8,7 +8,7 @@ export type PaletteKind = 'clothing' | 'held' | 'anim' | 'saved';
 export type PaletteItem = { key: string; kind: PaletteKind; label: string; sub?: string; search: string; on?: boolean };
 
 const KINDS: { id: 'all' | PaletteKind; label: string }[] = [
-  { id: 'all', label: 'All' }, { id: 'clothing', label: 'Clothing' }, { id: 'held', label: 'Items' }, { id: 'anim', label: 'Animations' }, { id: 'saved', label: 'Saved poses' },
+  { id: 'all', label: 'All' }, { id: 'clothing', label: 'Clothing' }, { id: 'held', label: 'Items' }, { id: 'anim', label: 'Animations' }, { id: 'saved', label: 'Saved animations' },
 ];
 const ICON: Record<PaletteKind, ReactNode> = { clothing: <IcoShirt size={14} />, held: <IcoSword size={14} />, anim: <IcoFilm size={14} />, saved: <IcoBookmark size={14} /> };
 const ON_LABEL: Record<PaletteKind, string> = { clothing: 'Worn', held: 'Held', anim: 'Playing', saved: 'Open' };

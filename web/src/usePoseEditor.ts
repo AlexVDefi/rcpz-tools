@@ -50,12 +50,12 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     if (!d) { toast('nothing to save (no edits yet)'); return; }
     setPosePresets((p) => ({ ...p, [n]: { ...d, thumb: capture(), saved: Date.now() } }));
     remember({ savedName: n, dirty: false }); setSavedName(n); setDirty(false);
-    toast(asNew ? `Saved a copy as "${n}". Your edits now go to it` : `Saved animation "${n}" in the project`);
+    toast(asNew ? `Saved as new animation "${n}". Your edits now go to it` : `Saved animation "${n}" in the project`);
     if (asNew) onSavedAs?.(n);
   };
   // Save as: copy the current animation (edited or not) under a new name and carry on editing the copy; the original stays as last saved.
   const requestSaveAs = () => {
-    const eng = engineRef.current; if (!eng?.canEditClip()) { toast('open an animation to save a copy of it'); return; }
+    const eng = engineRef.current; if (!eng?.canEditClip()) { toast('Open an animation to save it under a new name'); return; }
     setSaveName(`${savedName || editState.clip || 'Anim'}_Copy`); setSaveAsMode(true); setSaveOpen(true);
   };
   const commitSave = (name: string) => { savePose(name, saveAsMode); setSaveOpen(false); setSaveAsMode(false); };
@@ -64,7 +64,7 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     if (!editState.active && eng.canEditClip()) eng.enterEditMode();
     eng.applyClipEdit(d); bump();
     remember({ savedName: name, dirty: false }, d.clip || editState.clip); setSavedName(name); setDirty(false); // a loaded pose is "saved" under its name -> Ctrl+S overwrites it
-    toast(`loaded pose "${name}"${d.clip && d.clip !== editState.clip ? ` (made for ${d.clip})` : ''}`);
+    toast(`Loaded animation "${name}"${d.clip && d.clip !== editState.clip ? ` (made for ${d.clip})` : ''}`);
   };
   const deletePose = (name: string) => {
     setPosePresets((p) => { const n = { ...p }; delete n[name]; return n; });

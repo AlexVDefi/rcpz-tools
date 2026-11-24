@@ -64,7 +64,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
       <Tool primary disabled={!savable} onClick={requestSave} title="Save this animation into the project">
         <IcoSave size={14} />Save animation{dirty && savable && <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--sel)', marginLeft: 1 }} />}
       </Tool>
-      <Tool disabled={!eng?.canEditClip()} onClick={requestSaveAs} title={`Save a copy under a new name (${bindLabel(k.saveAs)})`}><IcoSaveAs /></Tool>
+      <Tool disabled={!eng?.canEditClip()} onClick={requestSaveAs} title={`Save as new animation (${bindLabel(k.saveAs)})`}><IcoSaveAs /></Tool>
       <span style={{ flex: 1 }} />
       <Tool onClick={() => setNewOpen(true)} title="New animation"><IcoNewAnim /></Tool>
       <Tool onClick={onExport} title="Export animations"><IcoExport /></Tool>
@@ -73,7 +73,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
       <IconMenu icon={<IcoMore />} title="More" items={[
         { label: 'Copy edits to other animations', icon: <IcoSpread size={14} />, disabled: !copyable, onClick: () => { eng?.copyNodeEdits(); bump(); onBrowseAnims(); } },
         { label: 'Browse animations', icon: <IcoLibrary size={14} />, onClick: onBrowseAnims, badge: editedClips.length > 1 ? `${editedClips.length} edited` : undefined },
-        { label: 'Saved poses', icon: <IcoBookmark size={14} />, onClick: onSavedPoses, badge: presetCount ? String(presetCount) : undefined },
+        { label: 'Saved animations', icon: <IcoBookmark size={14} />, onClick: onSavedPoses, badge: presetCount ? String(presetCount) : undefined },
       ]} />
     </div>
   );
@@ -150,10 +150,10 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
         </div>
       )}
       {saveOpen && (
-        <ModalShell title={saveAsMode ? 'Save a copy' : 'Save animation'} onClose={() => { setSaveOpen(false); setSaveAsMode(false); }}>
+        <ModalShell title={saveAsMode ? 'Save as new animation' : 'Save animation'} onClose={() => { setSaveOpen(false); setSaveAsMode(false); }}>
           <div style={{ display: 'flex', gap: 8 }}>
-            <input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="Pose name" autoFocus
-              title={saveAsMode ? 'Saves a copy under a new name; you keep editing the copy' : 'Kept in this browser for every project. Find it under Animate, Saved'}
+            <input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="Animation name" autoFocus
+              title={saveAsMode ? 'Saves under a new name, and you keep editing the new one' : 'Kept in this browser for every project. Find it under Animate, Saved'}
               onKeyDown={(e) => { if (e.key === 'Enter' && saveName.trim()) commitSave(saveName.trim()); }}
               style={fieldStyle} />
             <Tool primary disabled={!saveName.trim()} onClick={() => commitSave(saveName.trim())} title="Save">Save</Tool>
@@ -446,7 +446,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         </ul>
         <div style={helpHead}>Hotkeys</div>
         {row('Undo / Redo', `${bindLabel(k.undo)} / ${bindLabel(k.redo)}`)}
-        {row('Save pose', bindLabel(k.savePose))}
+        {row('Save project', bindLabel(k.savePose))}
         {row('Save as new animation', bindLabel(k.saveAs))}
         {row('Copy / Paste keyframes', `${bindLabel(k.copyKeys)} / ${bindLabel(k.pasteKeys)}`)}
         {row('Delete selection', bindLabel(k.delete))}

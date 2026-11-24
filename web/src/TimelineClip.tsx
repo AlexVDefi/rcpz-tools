@@ -159,7 +159,7 @@ export function ClipMenu({ engine, actorId, at, catalog, currentId, building, on
           <Tool disabled={!current} onClick={() => current && add(current)} title={current ? `Add ${current.name}` : 'Play an animation first'}><IcoPlus size={14} /></Tool>
           {pick && results.length > 0 && (
             <div style={{ position: 'absolute', left: 0, right: 34, top: '100%', marginTop: 4, maxHeight: 220, overflowY: 'auto', background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 8, padding: 4, zIndex: 2 }}>
-              {!q.trim() && <div style={{ fontSize: 11, color: 'var(--muted)', padding: '4px 8px 2px' }}>Saved poses (type to search all)</div>}
+              {!q.trim() && <div style={{ fontSize: 11, color: 'var(--muted)', padding: '4px 8px 2px' }}>Saved animations (type to search all)</div>}
               {results.map((c) => (
                 <div key={c.id} className="pz-row" onMouseDown={(ev) => { ev.preventDefault(); add(c); }}
                   style={{ padding: '5px 8px', borderRadius: 6, fontSize: 12, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
