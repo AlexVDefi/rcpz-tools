@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
-import { IconBtn, IconMenu, IconSegmented, Panel, ScrubField, Section, Segmented, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
+import { IconBtn, IconMenu, IconSegmented, Panel, ScrubField, Section, Segmented, Switch, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
 import { Dialog } from './ui/Dialog';
 import { IcoAutoPose, IcoRotate, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHelp, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoPlay, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSnow, IcoSpread, IcoTarget, IcoTrash, IcoTree, IcoX } from './ui/icons';
 
@@ -22,9 +22,10 @@ type PoseEditorPanelProps = {
   onNewAnimation: (from: 'idle' | 'frame', frames: number, name: string) => void;
   idleName: string | null;
   bump: () => void;
+  holdAll?: HoldAll | null;  // carry the left-hand grip onto every pose of a Gunworks grip session
 };
 
-export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, onSavedPoses, onNewAnimation, idleName, bump }: PoseEditorPanelProps) {
+export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, onSavedPoses, onNewAnimation, idleName, bump, holdAll }: PoseEditorPanelProps) {
   const [newOpen, setNewOpen] = useState(false);
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
@@ -127,7 +128,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
           )}
         </div>
         {eng.followPropFor(primary) && <FollowSection eng={eng} prop={eng.followPropFor(primary)!} bump={bump} />}
-        {eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} bump={bump} />}
+        {eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} bump={bump} holdAll={holdAll} />}
         {eng.contactFor(primary) && eng.pairPartnerName() && <ContactSection eng={eng} name={eng.contactFor(primary)!} partner={eng.pairPartnerName()!} bump={bump} />}
       </>) : eng && (
         <div style={{ padding: '16px 10px 14px', borderRadius: 8, border: '1px dashed var(--line)', textAlign: 'center' }}>
@@ -277,9 +278,11 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
   );
 }
 
-function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; bump: () => void }) {
+function GripSection({ eng, hand, bump, holdAll }: { eng: CharacterEngine; hand: string; bump: () => void; holdAll?: HoldAll | null }) {
   const st = eng.gripState(hand);
+  const [holdOpen, setHoldOpen] = useState(false);
   if (!st) return null;
+  const canHoldAll = !!holdAll && hand === 'Bip01_L_Hand';
   const status = !st.has ? 'Not gripping' : st.w >= 0.999 ? 'Gripping' : st.w <= 0.001 ? 'Released here' : `Easing ${Math.round(st.w * 100)}%`;
   const follow = (k: keyof typeof st.follow, label: string, title: string) => (
     <Tool key={k} active={st.has && st.follow[k]} disabled={!st.has} onClick={() => { eng.setGripFollow(hand, { [k]: !st.follow[k] }); bump(); }} title={title}>{label}</Tool>
@@ -320,6 +323,12 @@ function GripSection({ eng, hand, bump }: { eng: CharacterEngine; hand: string; 
           {adjust('roll', 'Roll', 5 * deg, 0.6 * deg, 'Roll the hand')}
         </div>
         <Blend value={eng.gripBlendFrames()} onChange={(v) => { eng.setGripBlendFrames(v); bump(); }} onRemove={st.has ? () => { eng.removeGrip(hand); bump(); } : undefined} removeTitle="Remove grip" />
+        {canHoldAll && (
+          <div style={{ marginTop: 10 }}>
+            <Tool disabled={!st.holding} onClick={() => setHoldOpen(true)} title={st.holding ? 'Hold the gun like this in every pose' : 'Grip the gun first'}><IcoSpread size={14} />Use on all poses</Tool>
+          </div>
+        )}
+        {holdOpen && holdAll && <HoldAllModal poses={holdAll.poses} onClose={() => setHoldOpen(false)} onRun={(mode, release) => { setHoldOpen(false); holdAll.run(mode, release); }} />}
       </>)}
     </Section>
   );
@@ -376,6 +385,32 @@ function NewAnimationModal({ clip, frame, idleName, unsaved, onClose, onCreate }
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
         <button className="secondary" onClick={onClose} style={secondaryBtn}>Cancel</button>
         <Tool primary disabled={!ok} onClick={() => onCreate(from, frames, name.trim())} title="Create">Create</Tool>
+      </div>
+    </ModalShell>
+  );
+}
+
+export type HoldAll = { poses: number; run: (mode: 'spot' | 'shift', release: boolean) => void };
+
+/** Carries the left hand's grip onto every pose in the session. */
+function HoldAllModal({ poses, onClose, onRun }: { poses: number; onClose: () => void; onRun: (mode: 'spot' | 'shift', release: boolean) => void }) {
+  const [mode, setMode] = useState<'spot' | 'shift'>('spot');
+  const [release, setRelease] = useState(true);
+  const label: CSSProperties = { fontSize: 11, color: 'var(--muted)', margin: '12px 0 6px' };
+  return (
+    <ModalShell title="Use on all poses" onClose={onClose}>
+      <div style={{ ...label, marginTop: 0 }}>Each pose holds</div>
+      <Segmented value={mode} onChange={setMode} options={[
+        { id: 'spot', label: 'Same spot on the gun', title: 'Best for a foregrip' },
+        { id: 'shift', label: 'Same change', title: 'Your change on top of each pose' },
+      ]} />
+      <div style={{ marginTop: 12 }}>
+        <Switch on={release} onChange={setRelease} label="Let go where the game does" title="Reloads, shoves and vaults" />
+      </div>
+      <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 12 }}>Poses you fixed by hand keep their grip.</div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+        <button className="secondary" onClick={onClose} style={secondaryBtn}>Cancel</button>
+        <Tool primary onClick={() => onRun(mode, release)} title={`Apply to ${poses} poses`}>Apply to {poses}</Tool>
       </div>
     </ModalShell>
   );

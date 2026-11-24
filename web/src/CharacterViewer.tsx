@@ -7,7 +7,7 @@ import { parseCrowdFile, layoutCrowd, pickPoses, pickPosesFor, pickOutfit, rng, 
 import { PosePickerModal } from './crowd/PosePicker';
 import { Dopesheet, keyId, splitKeySel } from './Dopesheet';
 import { usePoseEditor, type PoseData } from './usePoseEditor';
-import { PoseEditorPanel } from './PoseEditorPanel';
+import { PoseEditorPanel, type HoldAll } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
 import { PhysicsPanel } from './physics/PhysicsSection';
 import { Chip, IconBtn, IconSegmented, Panel, PanelLayoutContext, Section, Segmented, Switch, Tool, useMobileUI, usePanelLayout, type PanelId } from './ui/Panel';
@@ -2040,6 +2040,28 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       return { animName: c.animName, label: c.label, rel: c.base, status: eng.worklistItem(c.animName)?.status ?? 'todo', edited };
     });
   };
+  const holdAll: HoldAll | null = gwJob?.task === 'grip' && gwLoaded === gwJob.id ? {
+    poses: gwJob.clips.length - 1,
+    run: (mode, release) => guard(async () => {
+      const eng = engineRef.current, home = clips.find((c) => c.id === currentClipId);
+      if (!eng || !home) return;
+      const src = eng.holdSource();
+      if (!src) throw new Error('Grip the gun with the left hand first.');
+      const targets = gwJob.clips.map((c) => clipByRel(c.base)).filter((c): c is Clip => !!c);
+      setGwBusy(`Holding 0 of ${targets.length - 1}`);
+      try {
+        const r = await eng.holdOnClips(src, targets, { mode, release }, (done, total) => setGwBusy(`Holding ${done} of ${total}`));
+        await playClip(home);
+        eng.seekTick(src.tick);
+        const parts = [`Grip on ${r.clips} pose${r.clips === 1 ? '' : 's'}`];
+        if (r.released) parts.push(`${r.released} let go partway`);
+        if (r.kept) parts.push(`${r.kept} kept your fixes`);
+        if (r.skipped.length) parts.push(`${r.skipped.length} skipped`);
+        notify(parts.join(', '));
+        if (r.skipped.length) console.info('[hold] skipped:', r.skipped.join('; '));
+      } finally { setGwBusy(null); setGwTick((t) => t + 1); setBoneTick((t) => t + 1); }
+    }),
+  } : null;
   const sendToGunworks = () => guard(async () => {
     const eng = engineRef.current;
     if (!gwJob || !eng || !gunworks || gwLoaded !== gwJob.id) return;
@@ -3308,6 +3330,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             idleName={idleClip?.name ?? null}
             onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }}
             bump={() => setBoneTick((t) => t + 1)}
+            holdAll={holdAll}
           />
         )}
         {physPanelOpen && engineRef.current && (
@@ -3320,7 +3343,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <PanelLayoutContext.Provider value={{ ...panelLayout, inFlow: true }}>
             <PoseEditorPanel pose={pose} engine={engineRef.current} editState={editState} selectedBones={selectedBones} boneTick={boneTick}
               onBrowseAnims={() => showLibrary('edited')} onSavedPoses={() => showLibrary('saved')} onExport={openEditorExport} idleName={idleClip?.name ?? null}
-              onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }} bump={() => setBoneTick((t) => t + 1)} />
+              onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }} bump={() => setBoneTick((t) => t + 1)} holdAll={holdAll} />
           </PanelLayoutContext.Provider>
         </aside>
       )}
