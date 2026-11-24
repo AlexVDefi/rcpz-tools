@@ -4224,7 +4224,10 @@ function ScaleInput({ value, onCommit }: { value: number; onCommit: (v: number) 
   );
 }
 
-function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, heldWorldSize, onHeldWorldSize, skin, tones, zombieSkins, skinThumbUrl, bodyOptions, bodySel, onBody, uvVerdict, textureOptions, textureSel, onTexture, onSkin, thumbs, hairSel, beardSel, hairColor, beardColor, matchBeard, onToggleMatchBeard, onPickPart, onRecolour, favs, onToggleFav, onImport, onNew, savedCount, onOpenSaved, dressShown, dressWorn, onToggleDress, bodyType }: {
+const TONE_NAMES = ['Very light', 'Light', 'Medium', 'Brown', 'Dark'];
+const TONE_HEX = ['#f7ddb5', '#edc58a', '#cda573', '#835c3b', '#584023'];
+
+function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, heldWorldSize, onHeldWorldSize, skin, tones, zombieSkins, skinThumbUrl, bodyOptions, bodySel, onBody, uvVerdict, textureOptions, textureSel, onTexture, onSkin, thumbs, hairSel, beardSel, hairColor, beardColor, matchBeard, onToggleMatchBeard, onPickPart, onRecolour, favs, onToggleFav, onImport, onNew, savedCount, onOpenSaved, dressShown, dressWorn, onToggleDress, bodyType }: {
   hairData: HairData;
   gender: 'male' | 'female';
   setGender: (g: 'male' | 'female') => void;
@@ -4275,7 +4278,10 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
   const color = kind === 'hair' ? hairColor : beardColor;
 
   // 'MaleBody03a' -> '3h' (body-hair variant), 'FemaleBody02' -> '2'
-  const toneLabel = (t: string) => { const m = t.match(/(\d+)(a?)$/); return m ? String(parseInt(m[1], 10)) + (m[2] ? 'h' : '') : t; };
+  const toneInfo = (t: string) => {
+    const m = t.match(/(\d+)(a?)$/), i = m ? parseInt(m[1], 10) - 1 : -1;
+    return m && TONE_NAMES[i] ? { name: TONE_NAMES[i] + (m[2] ? ', hairy' : ''), hex: TONE_HEX[i], hairy: !!m[2] } : null;
+  };
   const chip = (on: boolean) => ({ minWidth: 34, height: 28, borderRadius: 6, padding: '0 8px', fontSize: 12, background: on ? 'var(--raised)' : 'var(--well)', color: on ? 'var(--text)' : 'var(--muted)', border: `1px solid ${on ? 'var(--accent)' : 'var(--line)'}` }) as const;
   const lbl = { display: 'block', color: 'var(--muted)', fontSize: 11 } as const;
   const scalePreset = SCALE_PRESETS.find(([, v]) => Math.abs(charScale - v) < 1e-6)?.[0] ?? '';
@@ -4360,9 +4366,15 @@ function CharacterTab({ hairData, gender, setGender, charScale, onCharScale, hel
         )}
         <label style={lbl}>Skin</label>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-          {tones.map((t) => (
-            <button key={t} className="secondary" title={t} aria-pressed={skin === t} onClick={() => onSkin(t)} style={chip(skin === t)}>{toneLabel(t)}</button>
-          ))}
+          {tones.map((t) => {
+            const info = toneInfo(t);
+            return (
+              <button key={t} className="secondary" title={info?.name ?? t} aria-label={info?.name ?? t} aria-pressed={skin === t} onClick={() => onSkin(t)}
+                style={{ ...chip(skin === t), ...(info ? { display: 'grid', placeItems: 'center', padding: 0 } : {}) }}>
+                {info ? <span aria-hidden style={{ width: 18, height: 18, borderRadius: '50%', border: '1px solid var(--line)', background: info.hairy ? `repeating-linear-gradient(45deg, #0000004d 0 1.5px, transparent 1.5px 4px), ${info.hex}` : info.hex }} /> : t}
+              </button>
+            );
+          })}
         </div>
         {zombieSkins.length > 0 && (
           <>
