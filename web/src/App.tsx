@@ -105,6 +105,7 @@ export function App() {
   const [index, setIndex] = useState<unknown>(null);
   const [view, setView] = useState<View>('overview');
   const [proMode, setProModeState] = useState(() => { try { return localStorage.getItem('pz-pro-mode') === '1'; } catch { return false; } });
+  const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null); // the Gunworks session docks here on desktop
   const setProMode = useCallback((on: boolean) => { setProModeState(on); try { localStorage.setItem('pz-pro-mode', on ? '1' : '0'); } catch { /* storage blocked */ } }, []);
   const [installHandle, setInstallHandle] = useState<FileSystemDirectoryHandle | null>(null);
   const [needPerm, setNeedPerm] = useState(false);
@@ -676,6 +677,7 @@ export function App() {
             </div>
           )}
         </div>
+        {!isMobile && view === 'character' && <div ref={setHeaderSlot} style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center' }} />}
         {!isMobile && (index != null || auth.configured || steam.configured) && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             {index != null && view !== 'character' && (
@@ -769,7 +771,7 @@ export function App() {
       )}
 
       {index != null && ctx && (
-        <div style={{ marginTop: pro ? 0 : 12, display: view === 'character' ? undefined : 'none' }}><CharacterViewer hidden={view !== 'character'} proMode={pro} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
+        <div style={{ marginTop: pro ? 0 : 12, display: view === 'character' ? undefined : 'none' }}><CharacterViewer hidden={view !== 'character'} proMode={pro} headerSlot={pro ? null : headerSlot} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
           gunworks={gunworks} gunworksReady={!!linkKey && linkIndexed === linkKey}
           projectsOpen={projectsOpen} onProjectsClose={() => setProjectsOpen(false)} onOpenProjects={() => setProjectsOpen(true)} onProjectInfo={setProjectInfo} /></div>
       )}
