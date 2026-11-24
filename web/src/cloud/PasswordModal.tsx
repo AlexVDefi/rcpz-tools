@@ -28,14 +28,14 @@ export function PasswordModal({ auth, mode, onClose }: {
     e.preventDefault();
     if (busy) return;
     setErr('');
-    if (next.length < 6) { setErr('New password must be at least 6 characters.'); return; }
-    if (next !== confirm) { setErr("The new passwords don't match."); return; }
+    if (next.length < 6) { setErr('Use at least 6 characters.'); return; }
+    if (next !== confirm) { setErr("Passwords don't match."); return; }
     setBusy(true);
     try {
       // change mode: confirm the current password by re-authenticating before allowing the change
       if (mode === 'change') {
         const { error } = await auth.signIn(email, current);
-        if (error) { setErr('Current password is incorrect.'); setBusy(false); return; }
+        if (error) { setErr('Wrong current password.'); setBusy(false); return; }
       }
       const { error } = await auth.updatePassword(next);
       if (error) { setErr(error); setBusy(false); return; }
@@ -43,7 +43,7 @@ export function PasswordModal({ auth, mode, onClose }: {
       // is what keeps this modal mounted, so clearing it now would unmount before "Done". It clears
       // in close() instead.
       setDone(true);
-    } catch (e2) { setErr(`Couldn't update your password. ${e2 instanceof Error ? e2.message : String(e2)}`); setBusy(false); }
+    } catch (e2) { setErr(`Couldn't update password: ${e2 instanceof Error ? e2.message : String(e2)}`); setBusy(false); }
   };
 
   const input = { background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, minHeight: 28, padding: '5px 10px', fontSize: 12, width: '100%' } as const;

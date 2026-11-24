@@ -31,7 +31,7 @@ export function DeleteAccountModal({ auth, uploads, onClose, onDeleted }: {
       await auth.signOut();
       onDeleted();
     } catch (e) {
-      setErr(`Couldn't delete your account. ${e instanceof Error ? e.message : String(e)}`);
+      setErr(`Couldn't delete your account: ${e instanceof Error ? e.message : String(e)}`);
       setBusy(false);
     }
   };
@@ -46,12 +46,12 @@ export function DeleteAccountModal({ auth, uploads, onClose, onDeleted }: {
         </div>
 
         <p style={{ color: 'var(--text)', fontSize: 13, lineHeight: 1.6, margin: '4px 0 10px' }}>
-          This permanently deletes <b>{email}</b> and <b>everything you've shared</b>: every uploaded render and every
-          share link. Links you gave out will stop working. <b>This can't be undone.</b>
+          This permanently deletes <b>{email}</b> and <b>everything you've shared</b>.
+          Links you gave out will stop working. <b>This can't be undone.</b>
         </p>
 
         <div style={{ background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px', fontSize: 12, color: 'var(--muted)', lineHeight: 1.6, marginBottom: 12 }}>
-          You have <b style={{ color: 'var(--text)' }}>{shareCount}</b> shared item{shareCount === 1 ? '' : 's'} ({fmtBytes(uploads.used)}). All of it will be deleted.
+          You have <b style={{ color: 'var(--text)' }}>{shareCount}</b> shared item{shareCount === 1 ? '' : 's'} ({fmtBytes(uploads.used)}).
           <br />Nothing on your computer (game, saves, mods, local exports) is touched.
         </div>
 

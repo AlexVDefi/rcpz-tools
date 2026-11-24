@@ -45,7 +45,7 @@ export function useSteam(): SteamState {
       const t = decodeURIComponent(m[1]);
       localStorage.setItem(TOKEN_KEY, t); setToken(t); setError(null); setJustArrived(true); clean();
     } else if (/(?:^|[#&])steam_error=/.test(hash)) {
-      setError("Couldn't sign in with Steam. Try again."); clean();
+      setError("Couldn't sign in with Steam."); clean();
     }
   }, []);
 
@@ -66,7 +66,7 @@ async function api<T>(path: string, token: string, init?: RequestInit): Promise<
   if (!CLOUD_API) throw new Error('Online features are not configured.');
   const res = await fetch(`${CLOUD_API}${path}`, { ...init, headers: { ...(init?.headers || {}), Authorization: `Bearer ${token}` } });
   if (!res.ok) {
-    let msg = res.status === 401 ? 'Your Steam session expired. Sign in again.' : `The server couldn't handle that (${res.status}). Try again in a bit.`;
+    let msg = res.status === 401 ? 'Steam session expired. Sign in again.' : `Request failed (${res.status}).`;
     try { const j = await res.json(); if (j?.error) msg = j.error; } catch { /* not json */ }
     throw new Error(msg);
   }

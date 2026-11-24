@@ -344,7 +344,7 @@ export function App() {
       localStorage.removeItem(HOSTED_LOCAL_OFF_KEY); // explicitly loading mods re-enables restore on boot
       const discovered = await discoverWorkshopMods(h);
       if (!discovered.length) {
-        setError('No mods found there. Point at your Zomboid/mods, Zomboid/Workshop, or the Steam 108600 folder.');
+        setError("No mods found there. Pick Zomboid/mods, Zomboid/Workshop or Steam's 108600 folder.");
         setOverlay('out'); setPhase('ready'); window.setTimeout(() => setOverlay(null), 480); return;
       }
       setMods(discovered); setDisabledLocal([]); setSavedWorkshop(null); // freshly loaded: all on
@@ -463,7 +463,7 @@ export function App() {
       const h = await pickDirectory('pz-install');
       if (!h) return; // cancelled
       if (!(await looksLikePzInstall(h))) {
-        setError(`"${h.name}" isn't a Project Zomboid install. Pick the folder that has "media" in it, usually …\\steamapps\\common\\ProjectZomboid.`);
+        setError(`"${h.name}" isn't a Project Zomboid install. Pick the folder with "media" in it.`);
         return;
       }
       setError('');
@@ -475,7 +475,7 @@ export function App() {
   const reconnect = useCallback(async () => {
     if (!installHandle) return;
     if (await requestPermission(installHandle)) { setNeedPerm(false); rebuild(installHandle, activeMods); }
-    else setError('Folder access was denied. Click Reconnect to try again.');
+    else setError('Folder access denied. Click Reconnect.');
   }, [installHandle, rebuild, activeMods]);
 
   const pickWorkshop = useCallback(async () => {
@@ -538,17 +538,17 @@ export function App() {
             <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Updating</span>
           )}
           {phase !== 'scanning' && assetSource !== 'hosted' && hostedAvailable && (
-            <button className="secondary" onClick={() => useHosted()} title="Use the built-in vanilla assets instead" style={{ ...SM_BTN, marginLeft: 'auto' }}>Use built-in assets</button>
+            <button className="secondary" onClick={() => useHosted()} style={{ ...SM_BTN, marginLeft: 'auto' }}>Use built-in assets</button>
           )}
         </div>
         {assetSource === 'hosted' ? (
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span title="Vanilla assets hosted online. No game install needed." style={{ flex: 1, minWidth: 200, fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span title="Hosted online. No install needed." style={{ flex: 1, minWidth: 200, fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--ok)', display: 'inline-block' }} />
                 Built-in vanilla assets
               </span>
-              {canUseLocal && <button className="secondary" onClick={useLocalFiles} disabled={phase === 'scanning'} title="Use my game files instead" style={SM_BTN}><IcoFolderOpen size={14} />Use my game files</button>}
+              {canUseLocal && <button className="secondary" onClick={useLocalFiles} disabled={phase === 'scanning'} style={SM_BTN}><IcoFolderOpen size={14} />Use my game files</button>}
             </div>
 
             {(() => {
@@ -564,13 +564,13 @@ export function App() {
                 controls: mods.length > 0 ? (
                   <>
                     <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Change mods folder" aria-label="Change mods folder"><IcoFolderOpen size={14} /></button>
-                    <button className="iconbtn danger" onClick={clearLocalMods} disabled={busy} title="Unload your mods" aria-label="Unload your mods"><IcoTrash size={14} /></button>
+                    <button className="iconbtn danger" onClick={clearLocalMods} disabled={busy} title="Unload mods" aria-label="Unload mods"><IcoTrash size={14} /></button>
                   </>
                 ) : undefined,
                 empty: savedWorkshop ? (
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button className="secondary" onClick={reconnectLocalMods} disabled={busy} title="The browser drops folder access on reload" style={SM_BTN}><IcoLink size={14} />Reconnect {savedWorkshop.name}</button>
-                    <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Choose a different folder" aria-label="Choose a different folder"><IcoFolderOpen size={14} /></button>
+                    <button className="secondary" onClick={reconnectLocalMods} disabled={busy} title="Access resets on reload" style={SM_BTN}><IcoLink size={14} />Reconnect {savedWorkshop.name}</button>
+                    <button className="iconbtn" onClick={loadLocalMods} disabled={busy} title="Change mods folder" aria-label="Change mods folder"><IcoFolderOpen size={14} /></button>
                   </div>
                 ) : (
                   <button className="secondary" onClick={loadLocalMods} disabled={busy} title="Pick Zomboid/mods, Zomboid/Workshop or Steam's workshop/content/108600 (not under Program Files)" style={SM_BTN}><IcoFolderDown size={14} />Load my mods</button>
@@ -587,7 +587,7 @@ export function App() {
                 hint={<>The folder with <b>media</b> in it. In Steam: right-click <b>Project Zomboid</b> → <b>Manage</b> → <b>Browse local files</b>. Usually <code>Steam\steamapps\common\ProjectZomboid</code>.</>} />
               <FolderChip label="Mods" name={mods.length ? `${mods.length} mods found` : undefined} connected={mods.length > 0}
                 action={mods.length ? 'Change' : 'Add'} onAction={pickWorkshop} disabled={phase === 'scanning'}
-                hint={<>Optional. Pick <code>Zomboid\mods</code>, <code>Zomboid\Workshop</code> or Steam's <code>workshop\content\108600</code>. Or pick <code>Zomboid</code> to get mods and Workshop together.</>} />
+                hint={<>Optional. Pick <code>Zomboid\mods</code>, <code>Zomboid\Workshop</code> or Steam's <code>workshop\content\108600</code>. Or <code>Zomboid</code> for both.</>} />
             </div>
             {!isDesktop && <div style={{ marginTop: 12 }}><ProgramFilesHelp /></div>}
           </>
@@ -605,10 +605,10 @@ export function App() {
               key: 'local', label: 'Mods', title: 'Mods',
               onToggle: toggleMod, onSetMany: setManyModsLocal, onLabel: 'Active', offLabel: 'Inactive',
               items: mods.map((m) => ({ id: m.key, title: m.name, author: m.author, enabled: activeKeys.includes(m.key), poster: m.poster })),
-              note: <>{activeMods.length} of {mods.length} active<span className="infoi">i<span className="tip">{assetSource === 'local' ? 'Changes apply right away.' : 'Pick mods, then scan.'} Mods you enabled first win conflicts.</span></span></>,
+              note: <>{activeMods.length} of {mods.length} active<span className="infoi">i<span className="tip">{assetSource === 'local' ? 'Changes apply right away.' : 'Pick mods, then scan.'} Mods enabled first win conflicts.</span></span></>,
               status: relayering ? <><span className="spinner" />{scan ? `Updating ${scan.source}/${scan.total}${scan.name ? `: ${scan.name}` : ''}` : 'Updating'}</> : undefined,
               onRescan: installHandle ? applyMods : undefined,
-              rescanTitle: assetSource === 'local' ? 'Rescan from disk after editing mods' : 'Scan the game and enabled mods',
+              rescanTitle: assetSource === 'local' ? 'Rescan from disk' : 'Scan game and enabled mods',
             };
             return <ModsPanel tabs={[tab]} busy={busy} divided={false} />;
           })()}
@@ -618,7 +618,7 @@ export function App() {
       {index != null && langs.length > 1 && (
         <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <b style={{ fontSize: 13 }}>Item names</b>
-          <span style={{ color: 'var(--muted)', fontSize: 12, flex: 1, minWidth: 160 }}>Changes item and clothing names only, not the app.</span>
+          <span style={{ color: 'var(--muted)', fontSize: 12, flex: 1, minWidth: 160 }}>Item and clothing names only, not the app.</span>
           <LanguageSelect langs={langs} value={itemLang} onChange={setItemLang} loading={langLoading} />
         </div>
       )}
@@ -656,7 +656,7 @@ export function App() {
               {mobileCharView ? (
                 <>
                   <MobileMenu auth={auth} steam={steam} view={view} setView={setView} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />
-                  {index != null && <NavBtn title="Sources: game files, mods and item names" active={sourcesOpen} dot={relayering} onClick={() => setSourcesOpen(true)}><IcoBlocks size={ico} /></NavBtn>}
+                  {index != null && <NavBtn title="Sources" active={sourcesOpen} dot={relayering} onClick={() => setSourcesOpen(true)}><IcoBlocks size={ico} /></NavBtn>}
                 </>
               ) : (
                 <>
@@ -670,7 +670,7 @@ export function App() {
                 </>
               )}
               {view === 'character' && <ProjectsButton info={projectInfo} onClick={() => setProjectsOpen(true)} />}
-              {view === 'character' && <NavBtn title="Search everything (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('pz-search'))}><IcoSearch size={ico} /></NavBtn>}
+              {view === 'character' && <NavBtn title="Search (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('pz-search'))}><IcoSearch size={ico} /></NavBtn>}
               {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen('camera')}><IcoGear size={ico} /></NavBtn>}
               <HelpButton extra={creditLinks} onShortcuts={view === 'character' ? () => setKeysOpen(true) : undefined} onReplayTour={view === 'character' ? replayTour : undefined} />
             </div>
@@ -689,8 +689,8 @@ export function App() {
             )}
             {view !== 'overview' && homeButton}
             {auth.user && <NavBtn title="Shared renders" active={view === 'shared'} onClick={() => setView('shared')}><IcoShare size={ico} /></NavBtn>}
-            {steam.configured && <NavBtn title="Modders: host your Workshop mods" active={view === 'mods'} onClick={() => setView('mods')}><IcoPuzzle size={ico} /></NavBtn>}
-            {isAdmin && <NavBtn title="Admin: users and modders" onClick={() => setAdminOpen(true)}><IcoUsers size={ico} /></NavBtn>}
+            {steam.configured && <NavBtn title="Host your mods" active={view === 'mods'} onClick={() => setView('mods')}><IcoPuzzle size={ico} /></NavBtn>}
+            {isAdmin && <NavBtn title="Admin" onClick={() => setAdminOpen(true)}><IcoUsers size={ico} /></NavBtn>}
             {auth.configured && <AccountChip auth={auth} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />}
             {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen('camera')}><IcoGear size={ico} /></NavBtn>}
             {wide && <NavBtn title="Pro mode: hide the header" onClick={() => setProMode(true)}><IcoExpand size={ico} /></NavBtn>}
@@ -713,7 +713,7 @@ export function App() {
       {phase === 'unsupported' && (
         <div className="card" style={{ marginTop: 40, maxWidth: 480, marginInline: 'auto', textAlign: 'center', borderColor: 'var(--danger)' }}>
           <div style={{ display: 'grid', placeItems: 'center', color: 'var(--danger)', marginBottom: 8 }}><IcoAlert size={28} /></div>
-          <strong style={{ fontSize: 16 }}>This app needs a Chromium browser</strong>
+          <strong style={{ fontSize: 16 }}>Needs a Chromium browser</strong>
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>Use Chrome, Edge, Brave or Opera.</p>
         </div>
       )}
@@ -737,18 +737,18 @@ export function App() {
           <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: 0 }}>Dress, pose and export PNG, GIF or MP4.</p>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', marginTop: 18 }}>
             {hostedAvailable && (
-              <button onClick={() => useHosted()} title="Vanilla assets hosted online. Nothing to install, works on any device."
+              <button onClick={() => useHosted()} title="Nothing to install. Works on any device."
                 style={{ height: 36, padding: '0 22px', fontSize: 13, fontWeight: 600 }}>Use built-in assets</button>
             )}
             {canUseLocal && (
-              <button className={hostedAvailable ? 'secondary' : ''} onClick={pickInstall} title="Load your own Project Zomboid install and its mods"
+              <button className={hostedAvailable ? 'secondary' : ''} onClick={pickInstall}
                 style={{ height: 36, padding: '0 14px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoFolderOpen />Use my game files</button>
             )}
             {canUseLocal && (
-              <span className="infoi">i<span className="tip" style={{ textAlign: 'left' }}>Pick the folder that contains <code>media/</code>. Your installed mods load too.{isDesktop ? '' : ' This needs a Chromium browser.'}</span></span>
+              <span className="infoi">i<span className="tip" style={{ textAlign: 'left' }}>Pick the folder with <code>media/</code>. Your mods load too.{isDesktop ? '' : ' Chromium browsers only.'}</span></span>
             )}
             {hostedAvailable && !fsaSupported && (
-              <span className="infoi">i<span className="tip" style={{ textAlign: 'left' }}>Your own game files and mods need Chrome, Edge, Brave or Opera on a computer.</span></span>
+              <span className="infoi">i<span className="tip" style={{ textAlign: 'left' }}>Your own files need Chrome, Edge, Brave or Opera on a computer.</span></span>
             )}
           </div>
           {error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, marginTop: 14 }}>Error: {error}</p>}
@@ -947,7 +947,7 @@ function HelpButton({ extra, onShortcuts, onReplayTour }: { extra?: ReactNode; o
   const size = useIsMobile() ? 17 : 15;
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <NavBtn title="Help and feedback" active={open} onClick={() => setOpen((v) => !v)}><IcoHelp size={size} /></NavBtn>
+      <NavBtn title="Help" active={open} onClick={() => setOpen((v) => !v)}><IcoHelp size={size} /></NavBtn>
       {open && (
         <div style={{ ...POPOVER, width: 280, padding: 12 }}>
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Help and feedback</div>
@@ -974,7 +974,7 @@ function HelpButton({ extra, onShortcuts, onReplayTour }: { extra?: ReactNode; o
             </a>
           </div>
           {onReplayTour && (
-            <button className="secondary" onClick={() => { setOpen(false); onReplayTour(); }} title="Dress, pose, key and export, step by step"
+            <button className="secondary" onClick={() => { setOpen(false); onReplayTour(); }}
               style={{ ...SM_BTN, width: '100%', marginTop: 6, justifyContent: 'center', borderRadius: 6 }}>Replay tour</button>
           )}
           {extra && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>{extra}</div>}
@@ -999,7 +999,7 @@ function LanguageSelect({ langs, value, onChange, loading }: { langs: string[]; 
   return (
     <div title="Language for item names only" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 4, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 6, height: NAV_H_DESKTOP, padding: '0 2px 0 7px' }}>
       {loading ? <span className="spinner" /> : <span style={{ display: 'grid', color: 'var(--muted)' }}><IcoGlobe size={14} /></span>}
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Item name language" title="Language for item names only"
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Item name language"
         style={{ background: 'transparent', color: 'var(--text)', border: 0, cursor: 'pointer', ...selFont, width: selW != null ? selW + 22 : 'auto' }}>
         {langs.map((l) => <option key={l} value={l} style={{ background: 'var(--panel)' }}>{languageLabel(l)}</option>)}
       </select>
@@ -1015,7 +1015,7 @@ function AccountChip({ auth, onSignIn, onChangePassword, onDeleteAccount }: { au
   const close = useCallback(() => setOpen(false), []);
   const ref = useOutsideClose(open, close);
   if (!auth.ready) return null;
-  if (!auth.user) return <NavBtn title="Sign in (optional, to share renders online)" onClick={onSignIn}><IcoUser /></NavBtn>;
+  if (!auth.user) return <NavBtn title="Sign in (optional, for sharing)" onClick={onSignIn}><IcoUser /></NavBtn>;
   const email = auth.user.email || 'Account';
   return (
     <div ref={ref} style={{ position: 'relative' }}>
@@ -1049,7 +1049,7 @@ function ScanOverlay({ scan, closing, hosted }: { scan: Scan | null; closing: bo
     <div className={'scan-overlay' + (closing ? ' closing' : '')} role="status" aria-live="polite">
       <div className="scan-card">
         <img src={logoUrl} className="scan-logo" width={54} height={54} alt="" />
-        <div className="scan-title">{closing ? 'Ready' : hosted ? 'Loading the built-in assets' : 'Scanning your game files'}</div>
+        <div className="scan-title">{closing ? 'Ready' : hosted ? 'Loading built-in assets' : 'Scanning your game files'}</div>
         <div className="scan-sub">{sub}</div>
         <div className="scan-bar"><div className="scan-bar-fill" style={{ width: pct + '%' }} /></div>
         <div className="scan-steps">
@@ -1078,11 +1078,11 @@ function ProgramFilesHelp() {
         <span className="chev" style={{ marginLeft: 'auto', color: 'var(--muted)' }}><IcoChevron /></span>
       </summary>
       <div style={DETAILS_BODY}>
-        <p>Browsers block web pages from reading <code style={code}>C:\Program Files</code>, where Steam installs games by default. This tool can't get around that.</p>
-        <p style={{ margin: '10px 0 0' }}>The fix is the free <b style={{ color: 'var(--text)' }}>desktop app</b>. It's the same tool, but it can open your game from <b>any folder, including <code style={code}>C:\Program Files</code></b>.</p>
+        <p>Browsers block web pages from reading <code style={code}>C:\Program Files</code>, where Steam installs games by default.</p>
+        <p style={{ margin: '10px 0 0' }}>Use the free <b style={{ color: 'var(--text)' }}>desktop app</b>. It can open your game from <b>any folder, including <code style={code}>C:\Program Files</code></b>.</p>
         <a href={DESKTOP_APP_URL} target="_blank" rel="noopener noreferrer"
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 12, height: 28, padding: '0 12px', borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 600, fontSize: 12, textDecoration: 'none' }}><IcoDownload size={14} />Get the desktop app</a>
-        <p style={{ margin: '12px 0 0', fontSize: 12 }}>It only <b>reads</b> your game files, runs on your PC, and uploads nothing unless you share a render. Windows may warn about an unknown publisher on first launch because the app isn't code-signed. Click <b>More info → Run anyway</b>.</p>
+        <p style={{ margin: '12px 0 0', fontSize: 12 }}>It only <b>reads</b> your game files, runs on your PC, and uploads nothing unless you share a render. Windows may warn on first launch because the app isn't code-signed. Click <b>More info → Run anyway</b>.</p>
       </div>
     </details>
   );
@@ -1110,11 +1110,11 @@ function SafetyInfo() {
             <p><b>Read-only.</b> It never changes, moves or deletes your game files or saves. The only files it writes are exports and projects you save to a folder you pick.</p>
             <p><b>Only what you pick.</b> It reads only the folders you choose: your game, your mods or a save. Unlike the browser version it can open any folder, including <code>C:\Program Files</code>, and it remembers your folder for next time.</p>
             {cloudConfigured ? (
-              <p><b>Your game files never leave your PC.</b> Game files, saves and mods are never uploaded. The only thing that can leave is a render you choose to share online, which needs you to sign in.</p>
+              <p><b>Your game files never leave your PC.</b> Game files, saves and mods are never uploaded. Only a render you choose to share online can leave, after you sign in.</p>
             ) : (
               <p><b>Nothing is uploaded.</b> Everything runs on your PC. No game file, save or mod is ever sent anywhere.</p>
             )}
-            <p><b>You stay in control.</b> Close the app and it stops reading your files. It only keeps a local cache of thumbnails and converted meshes, which is never sent anywhere. Wipe it any time with the trash button next to <b>Thumbnail cache</b>.</p>
+            <p><b>You stay in control.</b> Close the app and it stops reading your files. It only keeps a local cache of thumbnails and converted meshes, never sent anywhere. Clear it with the trash button next to <b>Thumbnail cache</b>.</p>
           </>
         ) : (
           <>
@@ -1130,7 +1130,7 @@ function SafetyInfo() {
             ) : (
               <p><b>Nothing is uploaded, and the browser enforces it.</b> This is a static page with no server. A strict Content-Security-Policy makes your browser block <i>every</i> request except loading the page's own code, so no game file, save or mod can leave your PC, even through a bug.</p>
             )}
-            <p><b>You stay in control.</b> Close the tab and all access ends. It only keeps a cache of thumbnails and converted meshes in your browser's storage, which is never sent anywhere. Wipe it any time with the trash button next to <b>Thumbnail cache</b>.</p>
+            <p><b>You stay in control.</b> Close the tab and all access ends. It only keeps a cache of thumbnails and converted meshes in your browser's storage, never sent anywhere. Clear it with the trash button next to <b>Thumbnail cache</b>.</p>
           </>
         )}
       </div>

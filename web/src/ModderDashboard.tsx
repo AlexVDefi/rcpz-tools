@@ -28,7 +28,7 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
       const map: Record<string, 'allowed' | 'revoked'> = {};
       for (const row of p.permissions) map[row.publishedfileid] = row.status;
       setPerm(map);
-    } catch (e) { setError(`Couldn't load your Workshop mods. ${e instanceof Error ? e.message : String(e)}`); }
+    } catch (e) { setError(`Couldn't load your mods: ${e instanceof Error ? e.message : String(e)}`); }
     finally { setLoading(false); }
   }, [token]);
 
@@ -40,7 +40,7 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
     setBusy((b) => ({ ...b, [id]: true })); setError(null);
     setPerm((p) => ({ ...p, [id]: allow ? 'allowed' : 'revoked' })); // optimistic
     try { await setModPermission(token, id, allow); }
-    catch (e) { setPerm((p) => ({ ...p, [id]: prev })); setError(`Couldn't change hosting for that mod. ${e instanceof Error ? e.message : String(e)}`); }
+    catch (e) { setPerm((p) => ({ ...p, [id]: prev })); setError(`Couldn't update hosting: ${e instanceof Error ? e.message : String(e)}`); }
     finally { setBusy((b) => ({ ...b, [id]: false })); }
   }, [token, perm]);
 
@@ -52,24 +52,24 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
   }, [perm, toggle]);
 
   const contact = (
-    <>Questions, or want assets taken down? Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</>
+    <>Questions or takedowns? Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</>
   );
 
   // --- signed out ---
   if (!token) {
     return (
       <section style={{ marginTop: 40, maxWidth: 520, marginInline: 'auto', textAlign: 'center' }}>
-        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>Share your mod, no install required</h2>
+        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>Host your mods</h2>
         <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: '0 0 18px' }}>
-          Players use your mod here without installing it. Pick which of your Workshop mods to allow.
+          Players use your mods here without installing them. You pick which.
         </p>
-        <button onClick={steam.signIn} title="Steam only lists mods you published, so there are no IDs to paste"
+        <button onClick={steam.signIn} title="Lists only mods you published"
           style={{ height: 36, padding: '0 20px', fontSize: 13, fontWeight: 600 }}>
           Sign in through Steam
         </button>
         {steam.error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, marginTop: 14 }}>{steam.error}</p>}
         <p style={{ color: 'var(--muted)', fontSize: 11, lineHeight: 1.5, marginTop: 20 }}>
-          You can turn any mod off at any time. Allowing a mod confirms you have the right to have its assets hosted. {contact}
+          Turn any mod off any time. Allowing a mod confirms you have the right to have its assets hosted. {contact}
         </p>
       </section>
     );
@@ -90,7 +90,7 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
       enabled: perm[m.id] === 'allowed',
       preview: m.preview,
       busy: !!busy[m.id],
-      subtitle: <>{kb(m.size)} · <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title="Open on the Steam Workshop" style={{ color: 'var(--muted)' }}>Workshop</a></>,
+      subtitle: <>{kb(m.size)} · <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: 'var(--muted)' }}>Workshop</a></>,
     })),
     note: <span className="infoi">i<span className="tip">Allowed mods are copied from the Workshop and hosted so anyone can use them. Turn one off to have its assets removed.</span></span>,
   };
@@ -107,14 +107,14 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
           <button className="secondary" onClick={steam.signOut} title={`Signed in as ${steam.steamid}`} style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Sign out</button>
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 11, lineHeight: 1.5, margin: '10px 0 0' }}>
-          Allowing a mod confirms you have the right to host all its assets, including parts made by other contributors. {contact}
+          Allowing a mod confirms you have the right to host all its assets, including other contributors' parts. {contact}
         </p>
         {error && <p style={{ color: 'var(--danger-soft)', fontSize: 12, margin: '8px 0 0' }}>{error}</p>}
       </div>
 
-      {loading && !mods && <div className="card" style={{ color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Loading your Workshop mods</div>}
+      {loading && !mods && <div className="card" style={{ color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}><span className="spinner" />Loading your mods</div>}
       {mods && mods.length === 0 && (
-        <div className="card" style={{ color: 'var(--muted)', fontSize: 12 }}>No published PZ mods found. If your Workshop is private, make it public and refresh.</div>
+        <div className="card" style={{ color: 'var(--muted)', fontSize: 12 }}>No published PZ mods found. Private Workshop? Make it public.</div>
       )}
       {mods && mods.length > 0 && (
         <div className="card"><ModsPanel tabs={[tab]} busy={loading} divided={false} /></div>

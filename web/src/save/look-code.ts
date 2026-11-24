@@ -20,7 +20,7 @@ export const looksLikeLookCode = (text: string) => text.includes(PREFIX);
 
 export function parseLookCode(text: string): ParsedChar {
   const at = text.indexOf(PREFIX);
-  if (at < 0) return { ok: false, warnings: ['that is not a Survivor Studio look code (it should start with PZSS1)'] };
+  if (at < 0) return { ok: false, warnings: ['Not a look code. It should start with PZSS1'] };
   const body = text.slice(at + PREFIX.length).split(/[\r\n]/)[0].trim();
   const out: ParsedChar = { ok: false, warnings: [], clothing: [] };
   for (const field of body.split(';')) {
@@ -48,6 +48,6 @@ export function parseLookCode(text: string): ParsedChar {
     }
   }
   out.ok = !!out.gender;
-  if (!out.ok) out.warnings.push('the look code is incomplete. Copy it again in game and paste the whole thing');
+  if (!out.ok) out.warnings.push('Incomplete look code. Copy it again in game');
   return out;
 }

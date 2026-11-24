@@ -139,7 +139,7 @@ export function ModsPanel({ tabs, busy, onTab, divided = true }: { tabs: ModTab[
             ]} />
           </div>
           {shown.length === 0 ? (
-            <div style={{ color: 'var(--muted)', fontSize: 12, padding: '8px 0 4px' }}>No mods match. Try another search or filter.</div>
+            <div style={{ color: 'var(--muted)', fontSize: 12, padding: '8px 0 4px' }}>No matches.</div>
           ) : view === 'grid' ? (
             // Every card is the same shape: fixed 4/3 thumbnail (contain-fit) + a 2-line title slot.
             <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', alignItems: 'start' }}>

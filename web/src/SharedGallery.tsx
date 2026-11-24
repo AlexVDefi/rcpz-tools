@@ -132,7 +132,7 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
           <span className="viewer-kind">{(row.kind || 'file').toUpperCase()}</span>
           <span className="viewer-meta">{new Date(row.created_at).toLocaleDateString()} · {fmtBytes(row.size)}</span>
           <span style={{ flex: 1 }} />
-          <Tool title="Details: gear and mods" active={details} onClick={() => setDetails((v) => !v)}><IcoInfo /></Tool>
+          <Tool title="Details" active={details} onClick={() => setDetails((v) => !v)}><IcoInfo /></Tool>
           <Tool title="Close (Esc)" onClick={onClose}><IcoX size={14} /></Tool>
         </div>
 
@@ -160,7 +160,7 @@ function ShareViewer({ rows, index, onIndex, onClose, onRemove }: {
           {confirmDel ? (
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: 12, color: 'var(--warn)' }}>Delete this share permanently?</span>
-              <button className="secondary" onClick={del} disabled={deleting} style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--danger)' }}>{deleting ? 'Deleting' : 'Delete share'}</button>
+              <button className="secondary" onClick={del} disabled={deleting} style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--danger)' }}>{deleting ? 'Deleting' : 'Delete'}</button>
               <button className="secondary" onClick={() => setConfirmDel(false)} disabled={deleting} style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Cancel</button>
             </span>
           ) : (

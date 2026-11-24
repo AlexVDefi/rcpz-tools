@@ -27,12 +27,12 @@ export function AuthModal({ auth, onClose }: { auth: AuthState; onClose: () => v
       } else if (mode === 'up') {
         const { error, needsConfirm } = await auth.signUp(email.trim(), pw);
         if (error) setErr(error);
-        else if (needsConfirm) setInfo('Account created. Check your email for a confirmation link, then sign in.');
+        else if (needsConfirm) setInfo('Account created. Check your email to confirm, then sign in.');
         else onClose();
       } else {
         const { error } = await auth.resetPassword(email.trim());
         if (error) setErr(error);
-        else setInfo('If an account exists for that email, a password-reset link is on its way. Open it to set a new password.');
+        else setInfo('If that email has an account, a reset link is on its way.');
       }
     } catch (e2) { setErr(e2 instanceof Error ? e2.message : String(e2)); }
     finally { setBusy(false); }
@@ -41,7 +41,7 @@ export function AuthModal({ auth, onClose }: { auth: AuthState; onClose: () => v
   const input = { background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, minHeight: 28, padding: '5px 10px', fontSize: 12, width: '100%' } as const;
   const label = { fontSize: 11, color: 'var(--muted)' } as const;
   const title = mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create an account' : 'Reset your password';
-  const hint = mode === 'reset' ? "We'll email you a link to set a new password." : 'Only needed to share renders online.';
+  const hint = mode === 'reset' ? "We'll email you a reset link." : 'Only needed to share renders online.';
   const cta = busy ? 'Please wait' : mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send reset link';
 
   return (

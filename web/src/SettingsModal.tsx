@@ -11,8 +11,8 @@ const CAM_BUTTONS: { id: CamButton; label: string }[] = [
 ];
 
 const TAB_NOTE: Record<'camera' | 'keys' | 'nodes', string | null> = {
-  camera: 'Zoom is always the scroll wheel. Selecting, posing and placing props always use left mouse.',
-  keys: 'Shortcuts only work in the editor, not while typing.',
+  camera: 'Scroll always zooms. Left mouse always selects, poses and places props.',
+  keys: 'Editor only, not while typing.',
   nodes: null,
 };
 
@@ -83,8 +83,8 @@ export function SettingsModal({ onClose, initialTab = 'camera' }: { onClose: () 
           <Segmented value={tab} onChange={setTab} options={[{ id: 'camera', label: 'Camera' }, { id: 'keys', label: 'Keybinds' }, { id: 'nodes', label: 'Handles' }]} />
           {note && <span className="infoi">i<span className="tip">{note}</span></span>}
           <span style={{ flex: 1 }} />
-          <span style={{ fontSize: 12, color: 'var(--muted)' }} title="Show debug buttons, like Export character data">Developer</span>
-          <Switch on={s.devMode} onChange={(v) => apply({ ...s, devMode: v })} title="Developer mode: show debug buttons, like Export character data" label={<span style={hidden}>Developer mode</span>} />
+          <span style={{ fontSize: 12, color: 'var(--muted)' }}>Developer</span>
+          <Switch on={s.devMode} onChange={(v) => apply({ ...s, devMode: v })} title="Show debug buttons" label={<span style={hidden}>Developer mode</span>} />
         </div>
 
         <div style={{ padding: '4px 16px 12px', overflow: 'auto' }}>
@@ -136,7 +136,7 @@ export function SettingsModal({ onClose, initialTab = 'camera' }: { onClose: () 
         </div>
 
         <div style={{ padding: '10px 16px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Tool title="Reset all settings to defaults" onClick={() => { if (confirm('Reset all settings to defaults?')) resetSettings(); }}><IcoReset /></Tool>
+          <Tool title="Reset all settings" onClick={() => { if (confirm('Reset all settings to defaults?')) resetSettings(); }}><IcoReset /></Tool>
           <button onClick={onClose} style={{ height: 28, padding: '0 16px', fontSize: 12, fontWeight: 600 }}>Done</button>
         </div>
     </Dialog>

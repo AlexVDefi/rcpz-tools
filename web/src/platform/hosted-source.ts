@@ -96,7 +96,7 @@ export function createHostedAssetSource(
 export async function loadHostedSource(baseUrl: string, opts: { id?: string } = {}): Promise<{ source: AssetSource; manifest: HostedManifest }> {
   const base = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
   const res = await fetch(`${base}manifest.json`);
-  if (!res.ok) throw new Error(`Couldn't load the built-in assets (${res.status}). Check your connection and try again.`);
+  if (!res.ok) throw new Error(`Couldn't load built-in assets (${res.status}).`);
   const manifest = (await res.json()) as HostedManifest;
   return { source: createHostedAssetSource(manifest, base, opts), manifest };
 }
