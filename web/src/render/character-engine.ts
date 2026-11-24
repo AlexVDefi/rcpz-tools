@@ -662,7 +662,10 @@ export class CharacterEngine {
     if (span <= 1e-9) return { frac: 0, done: false };
     let u = (T - a.startOffset) * a.clipSpeed, done = false;
     if (u < 0) u = a.clipLoop ? ((u % span) + span) % span : 0; // before its start: hold frame 0
-    else if (u >= span) { if (a.clipLoop) u %= span; else { u = span; done = true; } }
+    else if (u >= span) {
+      if (a.clipLoop) { const k = u % span; u = k < span * 1e-6 || span - k < span * 1e-6 ? span : k; } // the end of a loop is its last frame, not frame 0 of the next
+      else { u = span; done = true; }
+    }
     return { frac: u / span, done };
   }
   /** The game plays the held clip at the holder's fraction, so a held survivor runs on its holder's clock. */
