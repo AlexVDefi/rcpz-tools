@@ -116,7 +116,7 @@ function PairPhysics({ eng, bump }: { eng: CharacterEngine; bump: () => void }) 
   };
   return (
     <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 8 }}>
-      <div style={{ ...head, marginTop: 0 }} title="To pull, key the holder further away than its arm reaches">Physics</div>
+      <div style={{ ...head, marginTop: 0 }} title="To pull, key the holder further away than its arm reaches">Pull reaction</div>
       {who('holder', p.holderName)}
       {who('held', p.heldName)}
       <Slider label="Friction" title="How well the feet grip the floor" value={st.friction / 1.5} onChange={(v) => run(() => eng.setPairPhysics({ friction: v * 1.5 }))} />

@@ -4,7 +4,7 @@ import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
 import { IconBtn, IconMenu, IconSegmented, Panel, ScrubField, Section, Segmented, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
 import { Dialog } from './ui/Dialog';
-import { IcoAutoPose, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHelp, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoPlay, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSnow, IcoSpread, IcoTarget, IcoTrash, IcoTree, IcoX } from './ui/icons';
+import { IcoAutoPose, IcoRotate, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHelp, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoPlay, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSnow, IcoSpread, IcoTarget, IcoTrash, IcoTree, IcoX } from './ui/icons';
 
 const AUTO_POSE_KEY = 'pz-auto-pose';
 const autoPoseRemembered = () => { try { return localStorage.getItem(AUTO_POSE_KEY) === '1'; } catch { return false; } };
@@ -69,7 +69,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
       <Tool onClick={() => setNewOpen(true)} title="New animation"><IcoNewAnim /></Tool>
       <Tool onClick={onExport} title="Export animations"><IcoExport /></Tool>
       <Tool danger={confirmReset} disabled={!edited.size} title={confirmReset ? `Click again to reset ${plural(edited.size, 'bone')}` : 'Reset all edits'}
-        onClick={() => { if (!confirmReset) { setConfirmReset(true); return; } setConfirmReset(false); eng?.clearBoneEdits(); bump(); }}><IcoTrash /></Tool>
+        onClick={() => { if (!confirmReset) { setConfirmReset(true); return; } setConfirmReset(false); eng?.clearBoneEdits(); bump(); }}><IcoReset /></Tool>
       <IconMenu icon={<IcoMore />} title="More" items={[
         { label: 'Copy edits to other animations', icon: <IcoSpread size={14} />, disabled: !copyable, onClick: () => { eng?.copyNodeEdits(); bump(); onBrowseAnims(); } },
         { label: 'Browse animations', icon: <IcoLibrary size={14} />, onClick: onBrowseAnims, badge: editedClips.length > 1 ? `${editedClips.length} edited` : undefined },
@@ -119,7 +119,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
           <HoldDetail eng={eng} nodes={selectedBones} bump={bump} />
           {tuneOpen && (
             <div style={{ display: 'grid', gridTemplateColumns: '18px repeat(3, 1fr)', alignItems: 'center', gap: 6, padding: '8px 10px 10px', borderTop: '1px solid var(--line)' }}>
-              <span title="Rotation (degrees)" style={{ color: 'var(--muted)', display: 'grid' }}><IcoReset size={13} /></span>
+              <span title="Rotation (degrees)" style={{ color: 'var(--muted)', display: 'grid' }}><IcoRotate size={13} /></span>
               {[0, 1, 2].map((i) => <ScrubField key={`r${i}`} axis={'XYZ'[i]} value={cur.euler[i]} step={0.5} unit="°" min={-180} max={180} onChange={(v) => setRot(i, v)} />)}
               <span title="Offset (meters)" style={{ color: 'var(--muted)', display: 'grid' }}><IcoMove size={13} /></span>
               {[0, 1, 2].map((i) => <ScrubField key={`p${i}`} axis={'XYZ'[i]} value={cur.pos[i]} step={0.002} digits={3} min={-0.5} max={0.5} onChange={(v) => setPos(i, v)} />)}

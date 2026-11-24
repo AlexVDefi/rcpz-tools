@@ -7,7 +7,7 @@ import { ClipBar, ClipMenu } from './TimelineClip';
 import type { SeqCatalogItem } from './sequence';
 import { bindLabel, getSettings, matchBind } from './settings';
 import { IconMenu, ToolGroup } from './ui/Panel';
-import { IcoCamera, IcoChevron, IcoCopy, IcoFilter, IcoHere, IcoKey, IcoLoop, IcoMinus, IcoMore, IcoMove, IcoPaste, IcoPause, IcoPin, IcoPlay, IcoPlus, IcoRecord, IcoReset, IcoRestart, IcoSearch, IcoSliders, IcoSnow, IcoTrash, IcoUser, IcoX, Svg } from './ui/icons';
+import { IcoCamera, IcoUnfreeze, IcoChevron, IcoCopy, IcoFilter, IcoHere, IcoKey, IcoLoop, IcoMinus, IcoMore, IcoMove, IcoPaste, IcoPause, IcoPin, IcoPlay, IcoPlus, IcoRecord, IcoReset, IcoRestart, IcoSearch, IcoSliders, IcoSnow, IcoTrash, IcoUser, IcoX, Svg } from './ui/icons';
 
 export const keyId = (b: string, t: number) => b + '@' + t; // dopesheet keyframe selection id
 export const parseKeySel = (s: Set<string>) => [...s].map((id) => { const i = id.lastIndexOf('@'); return { bone: id.slice(0, i), tick: +id.slice(i + 1) }; });
@@ -411,9 +411,9 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const freezeCtl = (
     <ToolGroup>
       <SheetTool m={m} on={tl.freezeAt != null} title={freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}, click to move here` : 'Freeze whole body at playhead'} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}><IcoSnow /></SheetTool>
-      {tl.freezeAt != null && <SheetTool m={m} title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoReset /></SheetTool>}
+      {tl.freezeAt != null && <SheetTool m={m} title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoUnfreeze /></SheetTool>}
       <SheetTool m={m} on={selFrozen} disabled={!selTargets.length} title={selFreezeTitle} onClick={freezeHere}><IcoPin /></SheetTool>
-      {selFrozen && <SheetTool m={m} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoReset /></SheetTool>}
+      {selFrozen && <SheetTool m={m} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoUnfreeze /></SheetTool>}
     </ToolGroup>
   );
   const eventCtl = events && <SheetTool m={m} on={evMenu} title="Add an event at the playhead" onClick={(e) => toggleEvMenu(e.currentTarget)}><IcoFlag /></SheetTool>;
@@ -562,7 +562,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           {!isMobile && <span style={{ flex: 1 }} />}
           <ToolGroup>
             <SheetTool m={m} title="Freeze from the playhead instead" onClick={() => { eng.setBonesFrozen(selFreeze.bones, eng.currentTick()); bump(); }}><IcoHere /></SheetTool>
-            <SheetTool m={m} title="Unfreeze (Delete)" onClick={() => { unfreezeGroup(selFreeze.bones); setFreezeSel(null); }}><IcoReset /></SheetTool>
+            <SheetTool m={m} title="Unfreeze (Delete)" onClick={() => { unfreezeGroup(selFreeze.bones); setFreezeSel(null); }}><IcoUnfreeze /></SheetTool>
           </ToolGroup>
           <SheetTool m={m} title="Clear selection" onClick={() => setFreezeSel(null)}><IcoX size={14} /></SheetTool>
         </div>

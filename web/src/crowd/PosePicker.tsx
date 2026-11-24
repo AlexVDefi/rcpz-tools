@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AssetGrid, type GridItem } from '../AssetGrid';
 import { Segmented, Tool } from '../ui/Panel';
-import { IcoCheck, IcoCheckAll, IcoHandGrab, IcoHandOpen, IcoMinus, IcoTrash } from '../ui/icons';
+import { IcoCheck, IcoCheckAll, IcoHandGrab, IcoHandOpen, IcoMinus, IcoX } from '../ui/icons';
 import { Dialog } from '../ui/Dialog';
 
 type View = 'all' | 'picked' | 'unpicked' | 'holding';
@@ -66,7 +66,7 @@ export function PosePickerModal<T extends GridItem>({ items, keyOf, picked, arme
                   <Tool disabled={!on} onClick={() => onPick(keys, false)} title="Unpick shown"><IcoMinus /></Tool>
                   <Tool disabled={!keys.length} onClick={() => onArm(keys, true)} title="Mark shown as holding an item"><IcoHandGrab /></Tool>
                   <Tool disabled={!keys.length} onClick={() => onArm(keys, false)} title="Mark shown as empty-handed"><IcoHandOpen /></Tool>
-                  <Tool disabled={!picked.size} onClick={() => onPick([...picked], false)} title="Unpick all, shown or not"><IcoTrash /></Tool>
+                  <Tool disabled={!picked.size} onClick={() => onPick([...picked], false)} title="Unpick all, shown or not"><IcoX /></Tool>
                 </span>
               );
             }} />

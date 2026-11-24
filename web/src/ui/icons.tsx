@@ -8,7 +8,12 @@ type P = { size?: number };
 export const Svg = I;
 
 export const IcoAutoPose = ({ size }: P) => <I size={size}><circle cx={12} cy={4.5} r={2} /><path d="M12 7.5v6M8 21l4-7.5 4 7.5M6.5 10.5 12 9l5.5 1.5" /><path d="M19.5 2.5v3M18 4h3" /></I>;
-export const IcoLimb = ({ size }: P) => <I size={size}><circle cx={6} cy={18} r={2.2} /><circle cx={18} cy={6} r={2.2} /><path d="M7.6 16.4 16.4 7.6" /></I>;
+export const IcoPose = ({ size }: P) => <I size={size}><circle cx={11} cy={4.5} r={2} /><path d="M11 7.5v6M7 21l4-7.5 4 7.5M5.5 10.5 11 9l5-3" /><circle cx={18.5} cy={4.5} r={2.2} fill="currentColor" /></I>;
+export const IcoIdle = ({ size }: P) => <I size={size}><circle cx={12} cy={4.5} r={2} /><path d="M12 7.5v7M9.5 21l2.5-6.5 2.5 6.5M8.5 14.5 12 9.5l3.5 5" /></I>;
+export const IcoHistory = ({ size }: P) => <I size={size}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 8v4.5l3 2" /></I>;
+export const IcoRotate = ({ size }: P) => <I size={size}><rect x={3.5} y={10.5} width={10} height={10} rx={1.5} /><path d="M9 4.5h3.5a6.5 6.5 0 0 1 6.5 6.5v1.5" /><path d="m16 10 3 3 3-3" /></I>;
+export const IcoUnfreeze = ({ size }: P) => <I size={size}><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2" /><path d="M9 4l3 2 3-2M4 9l2 3-2 3" /><path d="M20 4 4 20" strokeWidth={2.4} /></I>;
+export const IcoLimb =({ size }: P) => <I size={size}><circle cx={6} cy={18} r={2.2} /><circle cx={18} cy={6} r={2.2} /><path d="M7.6 16.4 16.4 7.6" /></I>;
 export const IcoItemNodes = ({ size }: P) => <I size={size}><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z" /><path d="M12 12 20 7.5M12 12 4 7.5M12 12v9" /></I>;
 export const IcoFingers = ({ size }: P) => <I size={size}><path d="M18 11V6a2 2 0 0 0-4 0v5" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></I>;
 export const IcoPivot = ({ size }: P) => <I size={size}><circle cx={12} cy={12} r={8} /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /><circle cx={12} cy={12} r={1.4} fill="currentColor" /></I>;

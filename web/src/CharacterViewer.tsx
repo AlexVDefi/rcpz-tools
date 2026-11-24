@@ -11,7 +11,7 @@ import { PoseEditorPanel } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
 import { PhysicsPanel } from './physics/PhysicsSection';
 import { Chip, IconBtn, IconSegmented, Panel, PanelLayoutContext, Section, Segmented, Switch, Tool, useMobileUI, usePanelLayout, type PanelId } from './ui/Panel';
-import { IcoAutoPose, IcoBlocks, IcoBookmark, IcoBox, IcoCamera, IcoCheck, IcoChevron, IcoCopy, IcoDownload, IcoExpand, IcoExport, IcoEye, IcoEyeOff, IcoFilm, IcoFolderDown, IcoFolderOpen, IcoFrame, IcoGear, IcoGlobe, IcoGrid, IcoImage, IcoInfo, IcoLink, IcoList, IcoLock, IcoLoop, IcoMinus, IcoMove, IcoPause, IcoPencil, IcoPlay, IcoPlus, IcoRedo, IcoReset, IcoRestart, IcoSave, IcoShare, IcoShirt, IcoSideCollapse, IcoSideExpand, IcoSun, IcoSword, IcoTimeline, IcoTrash, IcoUndo, IcoUser, IcoUsers, IcoVideo, IcoX, Svg } from './ui/icons';
+import { IcoPose, IcoIdle, IcoHistory, IcoRotate, IcoBlocks, IcoBookmark, IcoBox, IcoCamera, IcoCheck, IcoChevron, IcoCopy, IcoDownload, IcoExpand, IcoExport, IcoEye, IcoEyeOff, IcoFilm, IcoFolderDown, IcoFolderOpen, IcoFrame, IcoGear, IcoGlobe, IcoGrid, IcoImage, IcoInfo, IcoLink, IcoList, IcoLock, IcoLoop, IcoMinus, IcoMove, IcoPause, IcoPencil, IcoPlay, IcoPlus, IcoRedo, IcoReset, IcoRestart, IcoSave, IcoShare, IcoShirt, IcoSideCollapse, IcoSideExpand, IcoSun, IcoSword, IcoTimeline, IcoTrash, IcoUndo, IcoUser, IcoUsers, IcoVideo, IcoX, Svg } from './ui/icons';
 import BodyTypePanel from './BodyTypePanel';
 import type { BodyRig } from './body/plz-body';
 import { readScene, writeScene, type SceneDoc, type ActorSave, type CharPreset, type ScenePreset } from './scene-doc';
@@ -3075,12 +3075,12 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           {animProject.restorable && !restoreDismissed && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--sel)', background: 'var(--scrim)', padding: '4px 6px 4px 8px', borderRadius: 6, fontSize: isMobile ? 11 : 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
               <button type="button" className="pz-mini" onClick={() => animProject.restore()} title={`Restore last session's ${animProject.restorable.clips} edited animation${animProject.restorable.clips === 1 ? '' : 's'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <IcoReset size={13} />Restore {animProject.restorable.clips}
+                <IcoHistory size={13} />Restore {animProject.restorable.clips}
               </button>
               <button type="button" className="pz-mini" aria-label="Not now" onClick={() => setRestoreDismissed(true)} title="Not now" style={{ color: 'var(--muted)', padding: '0 2px' }}><IcoX size={11} /></button>
             </span>
           )}
-          {idleClip && <button data-tour="idle" className="secondary" title="Reset to idle" aria-label="Reset to idle" onClick={() => { const e = engineRef.current; if (e?.hasCurrentEdits() && pose.dirty) setResetConfirm({ name: pose.savedName || (editState.clip || 'anim') + '_Edited' }); else resetToIdle(); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: isMobile ? 36 : 24, padding: isMobile ? '0 12px' : '0 8px', fontSize: isMobile ? 13 : 12, lineHeight: 1, flexShrink: 0 }}><IcoReset size={isMobile ? 15 : 13} />Idle</button>}
+          {idleClip && <button data-tour="idle" className="secondary" title="Reset to idle" aria-label="Reset to idle" onClick={() => { const e = engineRef.current; if (e?.hasCurrentEdits() && pose.dirty) setResetConfirm({ name: pose.savedName || (editState.clip || 'anim') + '_Edited' }); else resetToIdle(); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: isMobile ? 36 : 24, padding: isMobile ? '0 12px' : '0 8px', fontSize: isMobile ? 13 : 12, lineHeight: 1, flexShrink: 0 }}><IcoIdle size={isMobile ? 15 : 13} />Idle</button>}
         </div>
         <div ref={toolbarRef} style={{ position: 'absolute', right: isMobile ? 8 : 12, top: isMobile ? 8 : 12, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', background: 'var(--float)', border: '1px solid var(--line)', borderRadius: 8, padding: 2 }}>
@@ -3100,7 +3100,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
             {!isMobile && <span style={{ width: 1, height: 18, background: 'var(--line)', margin: '0 2px' }} />}
             {!isMobile && (
               <Badged dot={editState.active && !editOpen ? 'var(--accent)' : undefined}><Tool active={editState.active && editOpen} title={editState.active && !editOpen ? 'Pose editor (still editing)' : 'Pose editor'} onClick={() => { const e = engineRef.current; if (!e) return; if (editState.active && editOpen) { e.exitEditMode(); return; } if (editState.active) { openPanel('pose'); return; } setTab('animate'); setDrawerOpen(true); if (editState.editable) { e.enterEditMode(); openPanel('pose'); } }}
-              ><IcoAutoPose size={16} /></Tool></Badged>
+              ><IcoPose size={16} /></Tool></Badged>
             )}
             {!isMobile && (
               <Badged dot={physicsOn && !physPanelOpen ? 'var(--ok)' : undefined}><Tool active={physPanelOpen} title={physicsOn && !physPanelOpen ? 'Physics (shown on the body)' : 'Physics: center of mass, spin and supports'}
@@ -3243,7 +3243,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 <div style={row}>
                   <Chip on={sp.texXf.flipU} onChange={(v) => applyPropTexXf({ ...sp.texXf, flipU: v })} label="Flip U" />
                   <Chip on={sp.texXf.flipV} onChange={(v) => applyPropTexXf({ ...sp.texXf, flipV: v })} label="Flip V" />
-                  <IconBtn small onClick={() => applyPropTexXf({ ...sp.texXf, rot: (sp.texXf.rot + 90) % 360 })} title="Rotate texture 90 degrees" badge={`${sp.texXf.rot}°`}><IcoReset size={14} /></IconBtn>
+                  <IconBtn small onClick={() => applyPropTexXf({ ...sp.texXf, rot: (sp.texXf.rot + 90) % 360 })} title="Rotate texture 90 degrees" badge={`${sp.texXf.rot}°`}><IcoRotate size={14} /></IconBtn>
                 </div>
               </div>
               )}
@@ -3545,7 +3545,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button className="secondary" onClick={() => applyPropTexXf({ ...sp.texXf, flipU: !sp.texXf.flipU })} style={pill(sp.texXf.flipU)}>{dot(sp.texXf.flipU)}Flip U</button>
                     <button className="secondary" onClick={() => applyPropTexXf({ ...sp.texXf, flipV: !sp.texXf.flipV })} style={pill(sp.texXf.flipV)}>{dot(sp.texXf.flipV)}Flip V</button>
-                    <button className="secondary" onClick={() => applyPropTexXf({ ...sp.texXf, rot: (sp.texXf.rot + 90) % 360 })} style={{ ...act(), minHeight: 40, padding: '0 16px' }}><IcoReset size={15} />{sp.texXf.rot}&deg;</button>
+                    <button className="secondary" onClick={() => applyPropTexXf({ ...sp.texXf, rot: (sp.texXf.rot + 90) % 360 })} style={{ ...act(), minHeight: 40, padding: '0 16px' }}><IcoRotate size={15} />{sp.texXf.rot}&deg;</button>
                   </div>
                 </div>
                 {slots?.length ? (
