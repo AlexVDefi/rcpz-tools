@@ -180,13 +180,14 @@ async function textureBytes(ctx, name) {
 }
 
 /** Meshes, textures and part placement for one vehicle, in PZ units (BaseVehicle.updateTransform with the wheels at rest).
- *  The game translates by the model and wheel offsets unscaled; only the meshes take the vehicle's model scale. */
+ *  VehicleScript.Loaded() has already multiplied the model and wheel offsets by the model scale before updateTransform reads them. */
 export async function resolveVehicle(ctx, v, skin = 0) {
-  const S = v.scale, o = v.offset, root = [-o[0], o[1], o[2]];
-  const bs = S * v.body.meshScale;
+  const S = v.scale, o = v.offset, root = [-o[0] * S, o[1] * S, o[2] * S];
+  const bs = S * v.body.meshScale, bodyMesh = await ctx.resolver.resolveMesh(v.body.mesh);
   const body = {
     glb: await meshGlb(ctx, v.body.mesh), texture: await textureBytes(ctx, v.skins[skin] ?? v.skins[0] ?? v.body.texture),
     pos: root, rot: v.rotate, scale: [bs * (v.body.invertX ? -1 : 1), bs, bs],
+    turn: !!bodyMesh && bodyMesh.format !== 'txt', // a converted fbx/x body faces the other way to the txt wheels and the script offsets
   };
   const glbs = new Map(), texs = new Map(), wheels = [];
   for (const w of v.wheels) {
@@ -196,7 +197,7 @@ export async function resolveVehicle(ctx, v, skin = 0) {
     const ws = S * (w.partScale ?? 1) * w.meshScale, po = w.partOffset ?? [0, 0, 0];
     wheels.push({
       id: w.id, glb, texture: texs.get(w.texture),
-      pos: [root[0] - w.offset[0] - po[0] * S, root[1] + w.offset[1] + po[1] * S, root[2] + w.offset[2] + po[2] * S],
+      pos: [root[0] - (w.offset[0] + po[0]) * S, root[1] + (w.offset[1] + po[1]) * S, root[2] + (w.offset[2] + po[2]) * S],
       rot: w.partRotate ?? [0, 0, 0],
       scale: [ws * (w.invertX ? -1 : 1), ws, ws],
     });
