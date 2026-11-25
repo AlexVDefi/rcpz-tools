@@ -111,7 +111,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
             </select>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 6px' }}>
-            <Tool disabled={!edited.has(primary)} onClick={() => { eng.resetBones(selectedBones.length ? selectedBones : [primary]); bump(); }} title="Reset to original"><IcoReset /></Tool>
+            <Tool disabled={!eng.nodesEdited(selectedBones.length ? selectedBones : [primary])} onClick={() => { eng.resetNodes(selectedBones.length ? selectedBones : [primary]); bump(); }} title="Reset to original"><IcoReset /></Tool>
             <Tool disabled={!canMirror} onClick={() => { eng.copyBones(); eng.pasteMirror(); bump(); }} title={canMirror ? `Mirror onto the ${boneLabel(other!).toLowerCase()}` : other ? 'Mirror (pose this handle first)' : 'Mirror (no other side)'}><IcoMirror /></Tool>
             <Tool disabled={!keyed} onClick={() => { eng.copyBones(); bump(); }} title={keyed ? 'Copy keys' : 'Copy keys (pose this handle first)'}><IcoCopy /></Tool>
             <Tool disabled={!clip} onClick={() => { eng.pasteBones(); bump(); }} title={clip ? `Paste ${plural(clip, 'copied handle')}` : 'Paste (copy a handle first)'}><IcoPaste /></Tool>

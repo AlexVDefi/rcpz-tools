@@ -5332,6 +5332,29 @@ export class CharacterEngine {
     if (changed) this.pushAnim(() => { this.plantAnchors.clear(); this.restoreEdits(before); }, () => { this.plantAnchors.clear(); this.restoreEdits(after); });
   }
   /** Reset the edits on these bones to the clip pose (one undo entry). */
+  /** What resetting these pose nodes clears: each node's own chain, and the hidden pins it left on limbs it held in place. */
+  private resetScope(nodes: string[]): { bones: string[]; pins: string[] } {
+    const bones = new Set<string>(), pins = new Set<string>();
+    for (const n of nodes) {
+      const h = this.activeHandles().find((x) => x.bone === n);
+      const own = h ? this.ownedByHandle(h) : [n];
+      for (const b of own) bones.add(b);
+      if (h) for (const c of [...this.pinChainsOf(h), ...this.legChainsBelow(own)]) for (const b of c) pins.add(b);
+    }
+    return { bones: [...bones], pins: [...pins].filter((b) => !bones.has(b)) };
+  }
+  nodesEdited(nodes: string[]): boolean { return this.resetScope(nodes).bones.some((b) => this.boneKeys.has(b) || this.liveEdits.has(b)); }
+  /** Put pose nodes back to the clip: their chains lose every key, and limbs they pinned lose the pins (their own edits stay). */
+  resetNodes(nodes: string[]) {
+    const { bones, pins } = this.resetScope(nodes);
+    const pinned = pins.filter((b) => this.boneKeys.get(b)?.some((k) => k.auto)), touched = [...bones, ...pinned];
+    const before = this.snapshotEdits(touched);
+    for (const n of bones) { this.boneKeys.delete(n); this.liveEdits.delete(n); }
+    for (const n of pinned) { const keep = this.boneKeys.get(n)!.filter((k) => !k.auto); if (keep.length) this.boneKeys.set(n, keep); else this.boneKeys.delete(n); }
+    if (this.editMode) this.applyBoneOverrides();
+    this.onBoneEdit?.();
+    this.pushBoneHistory(before, this.snapshotEdits(touched));
+  }
   resetBones(names: string[]) {
     const before = this.snapshotEdits(names);
     for (const n of names) { this.boneKeys.delete(n); this.liveEdits.delete(n); }
