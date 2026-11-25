@@ -91,9 +91,9 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
           ]} />
           <span style={{ flex: 1 }} />
           <ToolGroup>
-            <Tool active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title="Held item handles"><IcoItemNodes /></Tool>
+            <Tool active={eng.propNodesOn()} onClick={() => { eng.setPropNodes(!eng.propNodesOn()); bump(); }} title={`Held item handles (${bindLabel(k.propNodes)})`}><IcoItemNodes /></Tool>
             {eng.propNodesOn() && <Tool active={eng.propPivotCentreOn()} onClick={() => { eng.setPropPivotCentre(!eng.propPivotCentreOn()); bump(); }} title="Rotate items on center"><IcoPivot /></Tool>}
-            <Tool active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title="Finger handles"><IcoFingers /></Tool>
+            <Tool active={eng.fingerNodesOn()} onClick={() => { eng.setFingerNodes(!eng.fingerNodesOn()); bump(); }} title={`Finger handles (${bindLabel(k.fingerNodes)})`}><IcoFingers /></Tool>
           </ToolGroup>
         </div>
       )}
@@ -188,7 +188,7 @@ function HoldTool({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[];
   const on = targets.some((b) => eng.boneFreezeTick(b) != null), here = eng.currentTick();
   return (
     <Tool active={on} disabled={!targets.length} onClick={() => { eng.setBonesFrozen(targets, on ? null : here); bump(); }}
-      title={on ? 'Unfreeze' : `Freeze from frame ${eng.frameOfTick(here)}`}><IcoPin /></Tool>
+      title={`${on ? 'Unfreeze' : `Freeze from frame ${eng.frameOfTick(here)}`} (${bindLabel(getSettings().keys.freezeSel)})`}><IcoPin /></Tool>
   );
 }
 
@@ -225,7 +225,7 @@ function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string
   const state = st.w >= 0.999 ? (st.stay ? 'Riding' : 'In hand') : st.w <= 0.001 ? 'Released' : ease(st.w);
   return (
     <Row id="pose-row-follow" icon={<IcoSword size={14} />} name="Held item" nameTitle={st.label} state={state} on={st.held}
-      action={<RowAction on={st.held} label="Pick up" onClick={() => { if (st.held ? eng.followLetGo(prop) : eng.followPickUp(prop)) bump(); }} title={st.held ? 'Release at this frame' : 'Pick up at this frame'} />}>
+      action={<RowAction on={st.held} label="Pick up" onClick={() => { if (st.held ? eng.followLetGo(prop) : eng.followPickUp(prop)) bump(); }} title={`${st.held ? 'Release at this frame' : 'Pick up at this frame'} (${bindLabel(getSettings().keys.holdItem)})`} />}>
       <Line>
         <span style={{ fontSize: 11, color: 'var(--muted)' }}>After release</span>
         <Segmented value={st.freeze ? 'freeze' : 'clip'} onChange={(v) => { eng.setFollowFreeze(prop, v === 'freeze'); bump(); }} options={[
@@ -284,7 +284,7 @@ function GripSection({ eng, hand, bump, holdAll }: { eng: CharacterEngine; hand:
   return (
     <Row id="pose-row-grip" icon={<IcoHandGrab size={14} />} name="Two-hand grip" nameTitle={st.item ? `Grip ${st.item} with both hands` : `Grip what the ${st.otherLabel} holds`}
       state={state} stateTitle={st.blocked ?? st.item ?? undefined} on={st.holding}
-      action={st.blocked ? undefined : <RowAction on={st.holding} label="Grip" onClick={() => { if (st.holding ? eng.gripOff(hand) : eng.gripOn(hand)) bump(); }} title={st.holding ? 'Release at this frame' : st.has ? 'Grip the last spot again' : 'Grip for the whole clip'} />}
+      action={st.blocked ? undefined : <RowAction on={st.holding} label="Grip" onClick={() => { if (st.holding ? eng.gripOff(hand) : eng.gripOn(hand)) bump(); }} title={`${st.holding ? 'Release at this frame' : st.has ? 'Grip the last spot again' : 'Grip for the whole clip'} (${bindLabel(getSettings().keys.gripHand)})`} />}
       warn={st.blocked ? null : shortBy(st.short)}>
       {!st.blocked && (<>{st.holding ? (<>
         <Line>

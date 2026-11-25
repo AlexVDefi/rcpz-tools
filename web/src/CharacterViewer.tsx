@@ -720,6 +720,8 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     set[id](open);
   };
   const lastSheetTab = useRef<PanelId>('scene');
+  const openPanelRef = useRef(openPanel); openPanelRef.current = openPanel;
+  const equipOpenRef = useRef(equipOpen); equipOpenRef.current = equipOpen;
   useEffect(() => { if (editState.active && isMobile) openPanel('pose'); }, [editState.active, isMobile]); // a phone has no Pose button: editing brings its tab up
   const [timelineOpen, setTimelineOpen] = useState(false); // the scene timeline outside pose editing (position keys, follow, paths)
   const [seqBuilding, setSeqBuilding] = useState<string | null>(null);
@@ -865,6 +867,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
       const hasSel = kb.current.hasSel, tiles = kb.current.tilesActive, editing = kb.current.editing;
       const kbd = settingsRef.current.keys; // user-configurable binds
       if (matchBind(e, kbd.toggleSidebar)) { e.preventDefault(); setSideCollapsed((v) => !v); return; }
+      if (matchBind(e, kbd.equipPanel)) { e.preventDefault(); openPanelRef.current('equip', !equipOpenRef.current); return; }
       // Clip transport (animate tab or pose editor): space play/pause, arrows step a frame, shift+arrows to the ends.
       if ((kb.current.anim || editing) && !eng.boneModalActive()) {
         if (matchBind(e, kbd.playPause)) { e.preventDefault(); setPlaying(eng.togglePlay()); return; }
@@ -894,6 +897,42 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
       if (hasSel && matchBind(e, kbd.duplicate)) { e.preventDefault(); eng.duplicateSelectedProp(); return; } // duplicate selected prop
       if (editing && matchBind(e, kbd.copyKeys) && keySelRef.current.size) { e.preventDefault(); eng.copyKeys(splitKeySel(keySelRef.current).bones); return; } // copy selected bone keyframes
       if (editing && matchBind(e, kbd.pasteKeys) && eng.keyClipboardSize()) { e.preventDefault(); const p = eng.pasteKeysAt(eng.currentTick()); setKeySel(new Set(p.map((m) => keyId(m.bone, m.tick)))); setBoneTick((t) => t + 1); return; } // paste at playhead
+      if (editing && !eng.boneModalActive()) {
+        const hit = (id: string) => matchBind(e, kbd[id]);
+        const sel = eng.selectedBoneNames(), primary = sel[sel.length - 1] ?? null, frame = () => eng.frameOfTick(eng.snapTick(eng.currentTick()));
+        const done = (msg?: string) => { e.preventDefault(); setBoneTick((n) => n + 1); if (msg) toast(msg); };
+        if (hit('keyPose')) { eng.addKeyAtCurrent(); done(`Keyed frame ${frame()}`); return; }
+        if (hit('autoKey')) { eng.setAutoKey(!eng.autoKeyOn()); done(`Auto-key ${eng.autoKeyOn() ? 'on' : 'off'}`); return; }
+        if (hit('prevKey') || hit('nextKey')) { const at = eng.jumpKey(hit('nextKey') ? 1 : -1); done(at == null ? 'No more keys' : undefined); return; }
+        if (hit('smoothKeys')) {
+          const { bones } = splitKeySel(keySelRef.current);
+          if (!bones.length) { done('Select keys to smooth'); return; }
+          eng.smoothKeys(bones.map((b) => ({ owner: b.bone, t: b.tick }))); done('Smoothed keys'); return;
+        }
+        if (hit('addMarker')) { const mk = eng.addMarkerAtPlayhead(); done(mk ? `${mk.name} on frame ${frame()}` : undefined); return; }
+        if (hit('prevMarker') || hit('nextMarker')) { const mk = eng.jumpMarker(hit('nextMarker') ? 1 : -1); done(mk ? undefined : 'No more markers'); return; }
+        if (hit('freezeSel')) {
+          const targets = eng.freezeTargets(sel);
+          if (!targets.length) { done('Select a handle to freeze'); return; }
+          const on = targets.some((b) => eng.boneFreezeTick(b) != null);
+          eng.setBonesFrozen(targets, on ? null : eng.currentTick()); done(on ? 'Unfrozen' : `Frozen from frame ${frame()}`); return;
+        }
+        if (hit('freezeBody')) { const on = eng.freezeAtOf() != null; eng.setFreezeAt(on ? null : eng.currentTick()); done(on ? 'Whole body unfrozen' : `Whole body frozen from frame ${frame()}`); return; }
+        if (hit('holdItem')) {
+          const prop = eng.followPropFor(primary) ?? 'Bip01_Prop1', st = eng.followState(prop);
+          if (!st) { done('No held item'); return; }
+          const ok = st.held ? eng.followLetGo(prop) : eng.followPickUp(prop);
+          done(ok ? `${st.held ? 'Released' : 'Picked up'} on frame ${frame()}` : 'Nothing to pick up here'); return;
+        }
+        if (hit('gripHand')) {
+          const hand = eng.gripHandFor(primary) ?? 'Bip01_L_Hand', st = eng.gripState(hand);
+          if (!st || st.blocked) { done(st?.blocked ? 'That hand holds the item' : 'No grip for this hand'); return; }
+          const ok = st.holding ? eng.gripOff(hand) : eng.gripOn(hand);
+          done(ok ? (st.holding ? 'Grip released' : 'Gripping') : undefined); return;
+        }
+        if (hit('propNodes')) { eng.setPropNodes(!eng.propNodesOn()); done(`Held item handles ${eng.propNodesOn() ? 'on' : 'off'}`); return; }
+        if (hit('fingerNodes')) { eng.setFingerNodes(!eng.fingerNodesOn()); done(`Finger handles ${eng.fingerNodesOn() ? 'on' : 'off'}`); return; }
+      }
       if (editing && eng.pointerOverCanvas() && !eng.boneModalActive()) { // over the 3D view A takes every pose node; over the timeline the dopesheet takes it first
         if (matchBind(e, kbd.selectAll)) { e.preventDefault(); eng.selectAllHandles(); return; }
         if (matchBind(e, kbd.deselectAll)) { e.preventDefault(); eng.selectBones([]); return; }

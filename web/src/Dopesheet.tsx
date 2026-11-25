@@ -151,7 +151,10 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   // The scene section lists one lane per survivor; null = just the selected one once the scene is a crowd.
   const [soloPref, setSoloPref] = useState<boolean | null>(() => { const v = localStorage.getItem('pz-ds-solo'); return v === '1' ? true : v === '0' ? false : null; });
   const [selOnly, setSelOnly] = useState(true);   // per-bone rows show only the selected bone(s), not the whole chain a handle drives
-  const [autoKey, setAutoKey] = useState(() => engine.autoKeyOn());       // posing writes a key at the current time
+  const autoKey = engine.autoKeyOn();                                     // posing writes a key at the current time; read live so the hotkey and the button agree
+  const [markerSel, setMarkerSel] = useState<number | null>(null);
+  const [markerEdit, setMarkerEdit] = useState<number | null>(null);
+  const [markerDrag, setMarkerDrag] = useState<{ tick: number; to: number; x0: number; moved: boolean } | null>(null);
   const [autoEnds, setAutoEnds] = useState(() => engine.autoEndpointsOn()); // first edit of a bone keys the first + last frame
   const [keyDrag, setKeyDrag] = useState<{ bone: string; from: number; grabFrac: number; curFrac: number } | null>(null); // a keyframe (group) being dragged
   const [freezeDrag, setFreezeDrag] = useState<{ key: string; tick: number } | null>(null); // a frozen part's start being dragged
@@ -387,6 +390,17 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   }, [evSel, events]);
   useEffect(() => { if (keySel.size) setFreezeSel(null); }, [keySel]);
   useEffect(() => {
+    if (markerSel == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      e.preventDefault(); e.stopImmediatePropagation(); eng.removeMarker(markerSel); setMarkerSel(null); bump();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [markerSel, eng, bump]);
+  useEffect(() => {
     if (!freezeSel) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Delete' && e.key !== 'Backspace') return;
@@ -401,7 +415,8 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   }, [freezeSel, eng, bump]);
   const endTickFromX = (clientX: number) => { const t = fToTick(fracAtFree(clientX) * SF); const g = frameStep > 0 ? lo + Math.round((t - lo) / frameStep) * frameStep : Math.round(t); return Math.round(Math.max(lo + frameStep * 1.5, g)); }; // cursor -> clip end tick (unclamped, so dragging right extends)
   const m = !!isMobile;
-  const toggleAutoKey = () => { const n = !autoKey; setAutoKey(n); eng.setAutoKey(n); };
+  const toggleAutoKey = () => { eng.setAutoKey(!autoKey); bump(); };
+  const addMarker = () => { const mk = eng.addMarkerAtPlayhead(); if (mk) { setMarkerSel(mk.tick); bump(); } };
   const toggleAutoEnds = () => { const n = !autoEnds; setAutoEnds(n); eng.setAutoEndpoints(n); };
   const keyPose = () => { eng.addKeyAtCurrent(); bump(); };
   const lengthCtl = (
@@ -418,7 +433,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   </>);
   const freezeCtl = (
     <ToolGroup>
-      <SheetTool m={m} on={tl.freezeAt != null} title={freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}. Click to move to playhead` : 'Freeze whole body at playhead'} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}><IcoSnow /></SheetTool>
+      <SheetTool m={m} on={tl.freezeAt != null} title={`${freezeFrame != null ? `Whole body frozen at frame ${freezeFrame}. Click to move to playhead` : 'Freeze whole body at playhead'} (${bindLabel(getSettings().keys.freezeBody)})`} onClick={() => { eng.setFreezeAt(eng.currentTick()); bump(); }}><IcoSnow /></SheetTool>
       {tl.freezeAt != null && <SheetTool m={m} title="Unfreeze whole body" onClick={() => { eng.setFreezeAt(null); bump(); }}><IcoUnfreeze /></SheetTool>}
       <SheetTool m={m} on={selFrozen} disabled={!selTargets.length} title={selFreezeTitle} onClick={freezeHere}><IcoPin /></SheetTool>
       {selFrozen && <SheetTool m={m} title="Unfreeze selected" onClick={() => unfreezeGroup(selTargets)}><IcoUnfreeze /></SheetTool>}
@@ -492,8 +507,9 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         <div role="group" aria-label="Keys" style={grp}>
           <span className="ds-lbl" aria-hidden>Keys</span>
           <ToolGroup>
-            <SheetTool rec on={autoKey} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={toggleAutoKey}><IcoRecord /></SheetTool>
-            <SheetTool title="Key the pose" onClick={keyPose}><IcoKey /></SheetTool>
+            <SheetTool rec on={autoKey} title={`Auto-key ${autoKey ? 'on' : 'off'} (${bindLabel(getSettings().keys.autoKey)})`} onClick={toggleAutoKey}><IcoRecord /></SheetTool>
+            <SheetTool title={`Key the pose (${bindLabel(getSettings().keys.keyPose)})`} onClick={keyPose}><IcoKey /></SheetTool>
+            <SheetTool title={`Add marker (${bindLabel(getSettings().keys.addMarker)})`} onClick={addMarker}><IcoFlag /></SheetTool>
             <SheetTool title="Key survivor position" onClick={() => { eng.addSceneKeyAtPlayhead(); bump(); }}><IcoMove /></SheetTool>
             <SheetTool title="Key camera" onClick={() => { const f = eng.keyCameraAtPlayhead(); bump(); onToast(`Keyed camera at frame ${f}`); }}><IcoCamera /></SheetTool>
           </ToolGroup>
@@ -517,6 +533,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
             <SheetTool m title={playing ? 'Pause' : 'Play'} onClick={onTogglePlay}>{playing ? <IcoPause /> : <IcoPlay />}</SheetTool>
             <SheetTool m title="Play from start" onClick={onReplay}><IcoRestart /></SheetTool>
             <SheetTool m title="Key the pose" onClick={keyPose}><IcoKey /></SheetTool>
+            <SheetTool m title="Add marker" onClick={addMarker}><IcoFlag /></SheetTool>
             <SheetTool m rec on={autoKey} title={`Auto-key ${autoKey ? 'on' : 'off'}`} onClick={toggleAutoKey}><IcoRecord /></SheetTool>
             <SheetTool m on={mode === 'graph'} title={mode === 'graph' ? 'Dope sheet' : 'Graph editor'} onClick={toggleMode}><IcoGraph /></SheetTool>
             <span className="ds-chip">{frames.length} fr</span>
@@ -560,7 +577,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
             { id: 'linear', icon: <IcoLinear />, title: 'Linear (even speed)' },
             { id: 'bezier', icon: <IcoBezier />, title: 'Bezier (ease in and out)' },
           ]} />
-          <SheetTool m={m} title="Smooth keys" onClick={() => { eng.smoothKeys(selRefs); bump(); onToast('Smoothed keys'); }}><IcoSmooth /></SheetTool>
+          <SheetTool m={m} title={`Smooth keys (${bindLabel(getSettings().keys.smoothKeys)})`} onClick={() => { eng.smoothKeys(selRefs); bump(); onToast('Smoothed keys'); }}><IcoSmooth /></SheetTool>
           <SheetTool m={m} title="Clear selection" onClick={() => setKeySel(new Set())}><IcoX size={14} /></SheetTool>
         </div>
       )}
@@ -662,7 +679,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               if (boxRef.current) {
                 const r = rulerRef.current!.getBoundingClientRect(), x1 = e.clientX - r.left, y1 = e.clientY - r.top;
                 const minX = Math.min(boxRef.current.x0, x1), maxX = Math.max(boxRef.current.x0, x1), minY = Math.min(boxRef.current.y0, y1), maxY = Math.max(boxRef.current.y0, y1);
-                if (maxX - minX < 3 && maxY - minY < 3) { if (!e.shiftKey) setKeySel(new Set()); setEvSel(null); setFreezeSel(null); } // a click on empty space clears the selection
+                if (maxX - minX < 3 && maxY - minY < 3) { if (!e.shiftKey) setKeySel(new Set()); setEvSel(null); setFreezeSel(null); setMarkerSel(null); } // a click on empty space clears the selection
                 else {
                   const picked = new Set<string>();
                   const sumTop = HEAD + bonesTop;
@@ -715,6 +732,35 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               }}
               onPointerUp={(e) => { scrubbingRef.current = false; panRef.current = null; try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ } }}
               onPointerCancel={() => { scrubbingRef.current = false; panRef.current = null; }} onLostPointerCapture={() => { scrubbingRef.current = false; panRef.current = null; }} />
+            {eng.markerList().map((mk) => {
+              const tick = markerDrag?.tick === mk.tick ? markerDrag.to : mk.tick, x = xOfTick(tick), sel = markerSel === mk.tick;
+              const tickAt = (clientX: number) => snap(fToTick(fracAtFree(clientX) * SF));
+              return (
+                <div key={'mk' + mk.tick} style={{ position: 'absolute', left: `${x}px`, top: 0, bottom: 0, width: 0, borderLeft: `1px dashed ${sel ? 'var(--accent)' : 'rgba(255,255,255,.32)'}`, pointerEvents: 'none', zIndex: 7 }}>
+                  {markerEdit === mk.tick ? (
+                    <input autoFocus defaultValue={mk.name} aria-label="Marker name" onPointerDown={(e) => e.stopPropagation()}
+                      onBlur={(e) => { eng.renameMarker(mk.tick, e.target.value); setMarkerEdit(null); bump(); }}
+                      onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setMarkerEdit(null); }}
+                      style={{ position: 'absolute', top: 1, left: 0, width: 96, height: 16, boxSizing: 'border-box', fontSize: 10, padding: '0 4px', borderRadius: '0 4px 4px 0', pointerEvents: 'auto' }} />
+                  ) : (
+                    <div title={`${mk.name}, frame ${frameNo(mk.tick)}. Drag to move, double-click to rename, right-click to remove`}
+                      onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); setMarkerSel(mk.tick); setMarkerDrag({ tick: mk.tick, to: mk.tick, x0: e.clientX, moved: false }); }}
+                      onPointerMove={(e) => { if (!markerDrag || markerDrag.tick !== mk.tick) return; const moved = markerDrag.moved || Math.abs(e.clientX - markerDrag.x0) > 3; setMarkerDrag({ ...markerDrag, moved, to: moved ? tickAt(e.clientX) : mk.tick }); }}
+                      onPointerUp={(e) => {
+                        const d = markerDrag; setMarkerDrag(null); try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ }
+                        if (!d) return;
+                        if (d.moved && d.to !== d.tick) { eng.moveMarker(d.tick, d.to); setMarkerSel(d.to); } else eng.seekTick(mk.tick);
+                        bump();
+                      }}
+                      onDoubleClick={(e) => { e.stopPropagation(); setMarkerEdit(mk.tick); }}
+                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); eng.removeMarker(mk.tick); setMarkerSel(null); bump(); }}
+                      style={{ position: 'absolute', top: 1, left: 0, height: 16, maxWidth: 120, padding: '0 6px', borderRadius: '0 4px 4px 0', background: sel ? 'var(--accent)' : 'var(--raised)', color: sel ? 'var(--on-accent)' : 'var(--text)', fontSize: 10, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', pointerEvents: 'auto', cursor: markerDrag?.tick === mk.tick ? 'grabbing' : 'grab', userSelect: 'none', touchAction: 'none' }}>
+                      {mk.name}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             {(() => {
               const df = keyDrag ? dragFrames(keyDrag) / SF : 0; // live offset as a fraction of the scene ruler, shared by every selected key
               const summaryDrag = !!keyDrag && keyDrag.bone === SUMMARY;

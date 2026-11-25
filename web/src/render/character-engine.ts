@@ -92,7 +92,8 @@ export type SeqSegment = { label: string; start: number; dur: number; blend: num
 /** One sequence entry as a survivor keeps it: which clip (or saved pose), how many times, and the fade into it. */
 export type SeqEntry = { key: string; rel: string; id: string; name: string; format: string; savedName?: string; loops: number; blend: number };
 export type LaneClip = { start: number; len: number; loop: boolean; speed: number; name: string; segments: SeqSegment[] | null; seqCount: number; seqBuilt: boolean };
-type ProjEntry = { clip: Clip; keys: Map<string, BoneKey[]>; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; boneFreeze?: Map<string, number>; editedAt: number; baked?: Map<string, BoneKey[]>; grips?: Map<string, GripTrack> }; // one clip's stored edits; baked: its IK limbs keyed every frame, read only by export
+export type Marker = { tick: number; name: string };
+type ProjEntry = { clip: Clip; keys: Map<string, BoneKey[]>; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; boneFreeze?: Map<string, number>; editedAt: number; baked?: Map<string, BoneKey[]>; grips?: Map<string, GripTrack>; markers?: Marker[] }; // one clip's stored edits; baked: its IK limbs keyed every frame, read only by export
 // The cross-clip transfer clipboard. `nodes` is what the user picked (handles, with the bones each one
 // drives) so the UI can talk in "R hand" rather than three Bip01 names; `keys` carries the data.
 type NodeXfer = {
@@ -100,7 +101,7 @@ type NodeXfer = {
   nodes: { bone: string; label: string; bones: string[]; animated: boolean }[];
   keys: Map<string, { rot: THREE.Quaternion; pos: THREE.Vector3; keys: BoneKey[] }>;
 };
-export type AnimProject = { version: 1; clips: { rel: string; name: string; format: string; id?: string; lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; editedAt?: number; bones: Record<string, SerKey[]>; baked?: Record<string, SerKey[]>; grips?: SerGrip[] }[]; setDeltas: { match: string; bones: Record<string, SerKey[]> }[]; worklist?: Worklist | null };
+export type AnimProject = { version: 1; clips: { rel: string; name: string; format: string; id?: string; lengthScale?: number; clipEnd?: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; editedAt?: number; bones: Record<string, SerKey[]>; baked?: Record<string, SerKey[]>; grips?: SerGrip[]; markers?: Marker[] }[]; setDeltas: { match: string; bones: Record<string, SerKey[]> }[]; worklist?: Worklist | null };
 
 interface Equip { kind: string; maskTextures: Uint8Array[]; baseTextures: Uint8Array[]; tint: number[] | null; hatCategory: string | null; headMasked: boolean; layer: number; variant: ClothVariant; }
 /** Which texture an ItemVisual picked: textureChoice for meshes, baseTexture for composites. */
@@ -319,6 +320,7 @@ export class Actor {
   lengthScale = 1;
   clipEnd: number | null = null;
   freezeAt: number | null = null; // the base clip holds its pose from this tick on
+  markers: Marker[] = [];
   boneFreeze = new Map<string, number>(); // bone -> the tick its own clip motion holds from (per clip, like boneKeys)
   freezePoses = new Map<number, Map<string, { quat: THREE.Quaternion; pos: THREE.Vector3 }>>();
   freezePoseSig = '';
@@ -377,6 +379,7 @@ export class CharacterEngine {
   private get lengthScale() { return this.active.lengthScale; } private set lengthScale(v) { this.active.lengthScale = v; }
   private get clipEnd() { return this.active.clipEnd; } private set clipEnd(v) { this.active.clipEnd = v; }
   private get freezeAt() { return this.active.freezeAt; } private set freezeAt(v) { this.active.freezeAt = v; }
+  private get markers() { return this.active.markers; } private set markers(v) { this.active.markers = v; }
   private get boneFreeze() { return this.active.boneFreeze; } private set boneFreeze(v) { this.active.boneFreeze = v; }
   private get holdTick() { return this.active.holdTick; } private set holdTick(v) { this.active.holdTick = v; }
   private get framesCache() { return this.active.framesCache; } private set framesCache(v) { this.active.framesCache = v; }
@@ -4437,7 +4440,7 @@ export class CharacterEngine {
     this.editClipKey = clip.rel || clip.name; this.currentClip = clip;
     this.emitHistory(); this.emitActors();
     const saved = this.project.get(this.editClipKey); // restore any prior edits for this clip
-    this.lengthScale = saved?.lengthScale ?? 1; this.clipEnd = saved?.clipEnd ?? null; this.freezeAt = saved?.freezeAt ?? null; this.boneFreeze = new Map(saved?.boneFreeze ?? []);
+    this.lengthScale = saved?.lengthScale ?? 1; this.clipEnd = saved?.clipEnd ?? null; this.freezeAt = saved?.freezeAt ?? null; this.boneFreeze = new Map(saved?.boneFreeze ?? []); this.markers = (saved?.markers ?? []).map((m) => ({ ...m }));
     if (saved) for (const [n, k] of saved.keys) this.boneKeys.set(n, this.cloneKeys(k));
     if (saved?.grips) this.grips = this.cloneGrips(saved.grips);
     const gltf = await glbToGltf(conv ? conv.glb : r.glb);
@@ -4555,7 +4558,7 @@ export class CharacterEngine {
   private async sequenceText(it: SeqItem): Promise<string> {
     if (it.edit) return (await this.bakeClipEdit(it.clip, it.edit)).text;
     const rel = it.clip.rel || it.clip.name, e = this.project.get(rel);
-    if (e && (e.keys.size || e.lengthScale !== 1 || e.clipEnd != null || e.freezeAt != null || !!e.boneFreeze?.size)) {
+    if (e && (e.keys.size || e.lengthScale !== 1 || e.clipEnd != null || e.freezeAt != null || !!e.boneFreeze?.size || !!e.markers?.length)) {
       const r = await this.bakeAll(undefined, { only: [rel] });
       const f = r.files.find((x) => x.rel === rel); if (f) return f.text;
       if (r.errors.length) throw new Error(r.errors[0]);
@@ -4644,7 +4647,7 @@ export class CharacterEngine {
         if (this.boneBase.size) this.restoreBase();
         this.boneBase.clear(); this.propClipRel.clear(); this.poleTargets.clear();
         this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear();
-        this.editText = null; this.editClipName = 'Sequence'; this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map(); this.holdTick = null;
+        this.editText = null; this.editClipName = 'Sequence'; this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map(); this.markers = []; this.holdTick = null;
         this.rigs.setClip({ clip, rootRotationX: 0, best: true });
         this.framesCache = null; a.spanSecCache = null;
         a.gameFramed = true; // every entry is an .x: one floor for the whole run, so height mismatches between clips stay visible
@@ -5365,7 +5368,7 @@ export class CharacterEngine {
   }
   editedBoneNames(): string[] { return [...new Set([...this.boneKeys.keys(), ...this.liveEdits.keys()])]; }
   /** The clip currently loaded/playing carries unsaved edits (bone keys, retime or trim). */
-  hasCurrentEdits(): boolean { return this.boneKeys.size > 0 || this.grips.size > 0 || this.liveEdits.size > 0 || this.lengthScale !== 1 || this.clipEnd != null || this.freezeAt != null || this.boneFreeze.size > 0; }
+  hasCurrentEdits(): boolean { return this.boneKeys.size > 0 || this.grips.size > 0 || this.liveEdits.size > 0 || this.lengthScale !== 1 || this.clipEnd != null || this.freezeAt != null || this.boneFreeze.size > 0 || this.markers.length > 0; }
   /** Drop every edit for a clip so it plays vanilla again: its stored project entry, plus the live edits if it's the current clip. */
   forgetClipEdits(clip: { rel?: string; name: string }) {
     const key = clip.rel || clip.name;
@@ -5820,13 +5823,13 @@ export class CharacterEngine {
   /** Fold the current clip's live edits into the project store (so switching clips + bulk bake see them). */
   private syncCurrentToProject() {
     if (!this.editClipKey || !this.currentClip) return;
-    if (this.boneKeys.size || this.grips.size || this.lengthScale !== 1 || this.clipEnd != null || this.freezeAt != null || this.boneFreeze.size) {
+    if (this.boneKeys.size || this.grips.size || this.lengthScale !== 1 || this.clipEnd != null || this.freezeAt != null || this.boneFreeze.size || this.markers.length) {
       const keys = new Map<string, BoneKey[]>(); for (const [n, k] of this.boneKeys) keys.set(n, this.cloneKeys(k));
       const grips = this.cloneGrips(this.grips);
       // this runs on every read of the project too, so only a real change may move the "last edited" stamp
       const prev = this.project.get(this.editClipKey);
-      const same = !!prev && prev.lengthScale === this.lengthScale && prev.clipEnd === this.clipEnd && (prev.freezeAt ?? null) === this.freezeAt && this.sameFreeze(prev.boneFreeze, this.boneFreeze) && this.sameKeys(prev.keys, keys) && this.sameGrips(prev.grips, grips);
-      this.project.set(this.editClipKey, { clip: this.currentClip, keys, lengthScale: this.lengthScale, clipEnd: this.clipEnd, ...(this.freezeAt != null ? { freezeAt: this.freezeAt } : {}), ...(this.boneFreeze.size ? { boneFreeze: new Map(this.boneFreeze) } : {}), editedAt: same ? prev.editedAt : Date.now(), ...(grips.size ? { grips } : {}) });
+      const same = !!prev && prev.lengthScale === this.lengthScale && prev.clipEnd === this.clipEnd && (prev.freezeAt ?? null) === this.freezeAt && this.sameFreeze(prev.boneFreeze, this.boneFreeze) && this.sameKeys(prev.keys, keys) && this.sameGrips(prev.grips, grips) && this.sameMarkers(prev.markers, this.markers);
+      this.project.set(this.editClipKey, { clip: this.currentClip, keys, lengthScale: this.lengthScale, clipEnd: this.clipEnd, ...(this.freezeAt != null ? { freezeAt: this.freezeAt } : {}), ...(this.boneFreeze.size ? { boneFreeze: new Map(this.boneFreeze) } : {}), editedAt: same ? prev.editedAt : Date.now(), ...(grips.size ? { grips } : {}), ...(this.markers.length ? { markers: this.markers.map((m) => ({ ...m })) } : {}) });
     }
     else this.project.delete(this.editClipKey);
   }
@@ -5841,7 +5844,7 @@ export class CharacterEngine {
   /** Every clip that currently carries edits (across the session), for the bulk-export picker. */
   editedClips(): { rel: string; name: string; bones: number; editedAt: number }[] {
     this.syncCurrentToProject();
-    return [...this.project.entries()].filter(([, v]) => v.keys.size > 0 || !!v.grips?.size || v.lengthScale !== 1 || v.clipEnd != null || v.freezeAt != null || !!v.boneFreeze?.size).map(([rel, v]) => ({ rel, name: v.clip.name, bones: v.keys.size, editedAt: v.editedAt })).sort((a, b) => a.name.localeCompare(b.name));
+    return [...this.project.entries()].filter(([, v]) => v.keys.size > 0 || !!v.grips?.size || v.lengthScale !== 1 || v.clipEnd != null || v.freezeAt != null || !!v.boneFreeze?.size || !!v.markers?.length).map(([rel, v]) => ({ rel, name: v.clip.name, bones: v.keys.size, editedAt: v.editedAt })).sort((a, b) => a.name.localeCompare(b.name));
   }
   // --- node-edit transfer: copy a few nodes' edits, paste them onto many other animations ----------
   // Every edit is an app-space DELTA off the clip's own pose, so "hands 3cm forward, rotated 10 deg"
@@ -5930,7 +5933,7 @@ export class CharacterEngine {
   private cloneEntry(e: ProjEntry | null): ProjEntry | null {
     if (!e) return null;
     const keys = new Map<string, BoneKey[]>(); for (const [n, k] of e.keys) keys.set(n, this.cloneKeys(k));
-    return { clip: e.clip, keys, lengthScale: e.lengthScale, clipEnd: e.clipEnd, freezeAt: e.freezeAt, ...(e.boneFreeze?.size ? { boneFreeze: new Map(e.boneFreeze) } : {}), editedAt: e.editedAt, ...(e.grips?.size ? { grips: this.cloneGrips(e.grips) } : {}), ...(e.baked ? { baked: e.baked } : {}) };
+    return { clip: e.clip, keys, lengthScale: e.lengthScale, clipEnd: e.clipEnd, freezeAt: e.freezeAt, ...(e.boneFreeze?.size ? { boneFreeze: new Map(e.boneFreeze) } : {}), editedAt: e.editedAt, ...(e.grips?.size ? { grips: this.cloneGrips(e.grips) } : {}), ...(e.baked ? { baked: e.baked } : {}), ...(e.markers?.length ? { markers: e.markers.map((m) => ({ ...m })) } : {}) };
   }
   /** A clip's .x tick span, read once from its source bytes (no glb conversion). Null when unreadable. */
   private async tickSpanOf(c: Clip): Promise<[number, number] | null> {
@@ -5991,7 +5994,7 @@ export class CharacterEngine {
         wrote++;
       }
       if (wrote) { clips++; bones += wrote; entry.editedAt = Date.now(); }
-      else if (!entry.keys.size && entry.lengthScale === 1 && entry.clipEnd == null && entry.freezeAt == null && !entry.boneFreeze?.size) this.project.delete(rel);
+      else if (!entry.keys.size && entry.lengthScale === 1 && entry.clipEnd == null && entry.freezeAt == null && !entry.boneFreeze?.size && !entry.markers?.length) this.project.delete(rel);
     }
     if (!clips) { for (const [rel, e] of before) { if (e) this.project.set(rel, e); else this.project.delete(rel); } return { clips: 0, bones: 0, skipped, errors }; }
     if (this.editClipKey && before.has(this.editClipKey)) this.rebindCurrentFromProject(boneList);
@@ -6010,7 +6013,7 @@ export class CharacterEngine {
       const k = e?.keys.get(b);
       if (k) this.boneKeys.set(b, this.cloneKeys(k)); else this.boneKeys.delete(b);
     }
-    this.lengthScale = e?.lengthScale ?? 1; this.clipEnd = e?.clipEnd ?? null; this.freezeAt = e?.freezeAt ?? null;
+    this.lengthScale = e?.lengthScale ?? 1; this.clipEnd = e?.clipEnd ?? null; this.freezeAt = e?.freezeAt ?? null; this.markers = (e?.markers ?? []).map((m) => ({ ...m }));
     if (!bones) this.boneFreeze = new Map(e?.boneFreeze ?? []);
     if (!bones) this.grips = e?.grips ? this.cloneGrips(e.grips) : new Map(); // a whole-entry rebind (undo, load) carries the grips; a node paste never touches them
     this.refreshCurrentPose();
@@ -6036,7 +6039,7 @@ export class CharacterEngine {
     const before = new Map<string, ProjEntry | null>();
     for (const c of targets) { const rel = c.rel || c.name; if (this.project.has(rel)) { before.set(rel, this.cloneEntry(this.project.get(rel)!)); this.project.delete(rel); } }
     if (!before.size) return 0;
-    if (this.editClipKey && before.has(this.editClipKey)) { this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear(); this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map(); this.refreshCurrentPose(); }
+    if (this.editClipKey && before.has(this.editClipKey)) { this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear(); this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map(); this.markers = []; this.refreshCurrentPose(); }
     this.lastBulk = { label: `cleared edits on ${before.size} animation${before.size === 1 ? '' : 's'}`, before };
     this.onBoneEdit?.();
     return before.size;
@@ -6138,6 +6141,56 @@ export class CharacterEngine {
   lengthScaleOf(): number { return this.lengthScale; }
   /** Trim the current clip to end at `tick` (null = no trim). Clamped just past the first frame. */
   clipEndOf(): number | null { return this.clipEnd; }
+  // --- markers: named spots on the open clip's timeline, saved with its edits ---
+  markerList(): Marker[] { return this.markers.map((m) => ({ ...m })); }
+  private sameMarkers(a: Marker[] | undefined, b: Marker[] | undefined): boolean {
+    const x = a ?? [], y = b ?? [];
+    return x.length === y.length && x.every((m, i) => m.tick === y[i].tick && m.name === y[i].name);
+  }
+  private setMarkers(next: Marker[]) {
+    const before = this.markerList(), after = next.map((m) => ({ ...m })).sort((p, q) => p.tick - q.tick);
+    if (this.sameMarkers(before, after)) return;
+    const apply = (v: Marker[]) => { this.markers = v.map((m) => ({ ...m })); this.onBoneEdit?.(); };
+    apply(after);
+    this.pushAnim(() => apply(before), () => apply(after));
+  }
+  /** A marker on the playhead frame (one per frame); returns the one there if it already exists. */
+  addMarkerAtPlayhead(): Marker | null {
+    if (!this.editClipKey) return null;
+    const tick = this.snapTick(this.currentTick()), hit = this.markers.find((m) => m.tick === tick);
+    if (hit) return { ...hit };
+    let n = this.markers.length + 1; while (this.markers.some((m) => m.name === `Marker ${n}`)) n++;
+    const m = { tick, name: `Marker ${n}` };
+    this.setMarkers([...this.markers, m]);
+    return m;
+  }
+  removeMarker(tick: number) { this.setMarkers(this.markers.filter((m) => m.tick !== tick)); }
+  renameMarker(tick: number, name: string) { const v = name.trim(); if (v) this.setMarkers(this.markers.map((m) => (m.tick === tick ? { ...m, name: v } : m))); }
+  moveMarker(tick: number, to: number) {
+    const [lo, hi] = this.clipTickRange(), dest = Math.max(lo, Math.min(hi, this.snapTick(to)));
+    if (dest === tick || this.markers.some((m) => m.tick === dest)) return;
+    this.setMarkers(this.markers.map((m) => (m.tick === tick ? { ...m, tick: dest } : m)));
+  }
+  /** Move the playhead to the next or previous marker; returns it, or null at the end. */
+  jumpMarker(dir: -1 | 1): Marker | null {
+    const cur = this.snapTick(this.currentTick());
+    const hit = dir > 0 ? this.markers.find((m) => m.tick > cur) : [...this.markers].reverse().find((m) => m.tick < cur);
+    if (!hit) return null;
+    this.seekTick(hit.tick);
+    return { ...hit };
+  }
+  /** Move the playhead to the next or previous frame that has a key on the selected handles (any handle when none is selected). */
+  jumpKey(dir: -1 | 1): number | null {
+    const cur = this.snapTick(this.currentTick()), sel = this.selectedBoneNames();
+    const ticks = new Set<number>();
+    for (const [n, ks] of this.boneKeys) if (!sel.length || sel.includes(n)) for (const k of ks) ticks.add(k.tick);
+    const sorted = [...ticks].sort((a, b) => a - b);
+    const hit = dir > 0 ? sorted.find((x) => x > cur) : sorted.reverse().find((x) => x < cur);
+    if (hit == null) return null;
+    this.seekTick(hit);
+    return hit;
+  }
+
   freezeAtOf(): number | null { return this.freezeAt; }
   /** Hold the pose shown at `tick` from there on (null lets the clip play again), so past it only keyframes move the body.
    *  Posed keys past the change are re-based to look exactly as posed; neutral ones (the auto end anchors) hold the frozen pose. */
@@ -6800,7 +6853,7 @@ export class CharacterEngine {
     this.syncCurrentToProject();
     return {
       version: 1,
-      clips: [...this.project.entries()].map(([rel, v]) => ({ rel, name: v.clip.name, format: v.clip.format, id: v.clip.id, lengthScale: v.lengthScale, clipEnd: v.clipEnd, ...(v.freezeAt != null ? { freezeAt: v.freezeAt } : {}), ...(v.boneFreeze?.size ? { boneFreeze: Object.fromEntries(v.boneFreeze) } : {}), editedAt: v.editedAt, bones: this.serBones(v.keys), ...(v.baked ? { baked: this.serBones(v.baked) } : {}), ...(v.grips?.size ? { grips: this.serGrips(v.grips) } : {}) })),
+      clips: [...this.project.entries()].map(([rel, v]) => ({ rel, name: v.clip.name, format: v.clip.format, id: v.clip.id, lengthScale: v.lengthScale, clipEnd: v.clipEnd, ...(v.freezeAt != null ? { freezeAt: v.freezeAt } : {}), ...(v.boneFreeze?.size ? { boneFreeze: Object.fromEntries(v.boneFreeze) } : {}), editedAt: v.editedAt, bones: this.serBones(v.keys), ...(v.baked ? { baked: this.serBones(v.baked) } : {}), ...(v.grips?.size ? { grips: this.serGrips(v.grips) } : {}), ...(v.markers?.length ? { markers: v.markers } : {}) })),
       setDeltas: this.setDeltas.map((s) => ({ match: s.match, bones: this.serBones(s.keys) })),
       worklist: this.worklistDoc,
     };
@@ -6833,12 +6886,12 @@ export class CharacterEngine {
     for (const c of data.clips) if (!before.has(c.rel)) before.set(c.rel, null); // so undo drops the ones this load adds
     const prevSet = this.setDeltas, prevWork = this.worklistDoc;
     this.project.clear();
-    for (const c of data.clips) this.project.set(c.rel, { clip: { id: c.id ?? c.rel, name: c.name, format: c.format, rel: c.rel }, keys: this.desBones(c.bones), lengthScale: c.lengthScale ?? 1, clipEnd: c.clipEnd ?? null, ...(c.freezeAt != null ? { freezeAt: c.freezeAt } : {}), ...(c.boneFreeze && Object.keys(c.boneFreeze).length ? { boneFreeze: new Map(Object.entries(c.boneFreeze)) } : {}), editedAt: c.editedAt ?? Date.now(), ...(c.baked ? { baked: this.desBones(c.baked) } : {}), ...(c.grips?.length ? { grips: this.desGrips(c.grips) } : {}) });
+    for (const c of data.clips) this.project.set(c.rel, { clip: { id: c.id ?? c.rel, name: c.name, format: c.format, rel: c.rel }, keys: this.desBones(c.bones), lengthScale: c.lengthScale ?? 1, clipEnd: c.clipEnd ?? null, ...(c.freezeAt != null ? { freezeAt: c.freezeAt } : {}), ...(c.boneFreeze && Object.keys(c.boneFreeze).length ? { boneFreeze: new Map(Object.entries(c.boneFreeze)) } : {}), editedAt: c.editedAt ?? Date.now(), ...(c.baked ? { baked: this.desBones(c.baked) } : {}), ...(c.grips?.length ? { grips: this.desGrips(c.grips) } : {}), ...(c.markers?.length ? { markers: c.markers.map((m) => ({ tick: Number(m.tick), name: String(m.name) })) } : {}) });
     this.setDeltas = (data.setDeltas ?? []).map((s) => ({ match: s.match || '*', keys: this.desBones(s.bones) }));
     this.loadWorklist(data.worklist ?? null);
     this.boneKeys.clear(); this.liveEdits.clear(); this.grips.clear();
-    this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map();
-    if (this.editClipKey) { const saved = this.project.get(this.editClipKey); if (saved) { this.lengthScale = saved.lengthScale; this.clipEnd = saved.clipEnd; this.freezeAt = saved.freezeAt ?? null; this.boneFreeze = new Map(saved.boneFreeze ?? []); for (const [n, k] of saved.keys) this.boneKeys.set(n, this.cloneKeys(k)); if (saved.grips) this.grips = this.cloneGrips(saved.grips); } }
+    this.lengthScale = 1; this.clipEnd = null; this.freezeAt = null; this.boneFreeze = new Map(); this.markers = [];
+    if (this.editClipKey) { const saved = this.project.get(this.editClipKey); if (saved) { this.lengthScale = saved.lengthScale; this.clipEnd = saved.clipEnd; this.freezeAt = saved.freezeAt ?? null; this.boneFreeze = new Map(saved.boneFreeze ?? []); this.markers = (saved.markers ?? []).map((m) => ({ ...m })); for (const [n, k] of saved.keys) this.boneKeys.set(n, this.cloneKeys(k)); if (saved.grips) this.grips = this.cloneGrips(saved.grips); } }
     this.refreshCurrentPose();
     this.lastBulk = { label: `loaded a project over ${before.size} animation${before.size === 1 ? '' : 's'}`, before, setDeltas: prevSet, worklist: prevWork };
     this.onBoneEdit?.();
