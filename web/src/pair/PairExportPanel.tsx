@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CharacterEngine } from '../render/character-engine';
 import { nativeBridge } from '../platform/native-fs';
 import { makeZip } from '../anim-edit/zip';
+import { xClipToGlb } from '../anim-edit/glbwrite';
 import { Switch, Tool } from '../ui/Panel';
 import { IcoCopy, IcoDownload, IcoFolderDown } from '../ui/icons';
 import { defaultPairNames, heldNodeXml, holderNodeXml, offsetsRecord, type PairNames } from './grapple-export';
@@ -27,7 +28,7 @@ export function PairExportPanel({ engine, toast, missing }: Props) {
   const build = () => {
     const { files, errors } = engine.exportPairFiles({ holder: names.holderAnim, held: names.heldAnim });
     const enc = new TextEncoder();
-    const out = files.map((f) => ({ name: f.name + '.x', bytes: enc.encode(f.text) }));
+    const out = files.map((f) => ({ name: f.name + '.glb', bytes: xClipToGlb(f.text) }));
     if (files.length === 2) {
       out.push({ name: names.holderNode + '.xml', bytes: enc.encode(holderNodeXml(names, g)) });
       out.push({ name: names.heldNode + '.xml', bytes: enc.encode(heldNodeXml(names)) });

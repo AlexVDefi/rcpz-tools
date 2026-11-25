@@ -463,7 +463,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           <li>Edits autosave to this browser as one project.</li>
           <li>Back it up as <b>.json</b> under Export, Project file.</li>
-          <li>A project holds edits, not .x files.</li>
+          <li>A project holds edits, not .glb files.</li>
         </ul>
         <div style={helpHead}>Hotkeys</div>
         {row('Undo / Redo', `${bindLabel(k.undo)} / ${bindLabel(k.redo)}`)}

@@ -3987,7 +3987,7 @@ function WrapSeg<T extends string | number>({ value, options, onChange, label }:
 }
 
 type ExportKind = 'media' | 'anim' | 'pair' | 'project';
-const EXPORT_KINDS: { id: ExportKind; label: string }[] = [{ id: 'media', label: 'Image or video' }, { id: 'anim', label: 'Animation (.x)' }, { id: 'pair', label: 'Paired animation' }, { id: 'project', label: 'Project file' }];
+const EXPORT_KINDS: { id: ExportKind; label: string }[] = [{ id: 'media', label: 'Image or video' }, { id: 'anim', label: 'Animation (.glb)' }, { id: 'pair', label: 'Paired animation' }, { id: 'project', label: 'Project file' }];
 
 function ProjectFileSection({ name, dirty, onDownload, onOpenProjects }: { name: string | null; dirty: boolean; onDownload: () => void; onOpenProjects?: () => void }) {
   return (

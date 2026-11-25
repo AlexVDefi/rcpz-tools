@@ -240,7 +240,7 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
           {savedPicked.length === 1 && picked.length === 1 && <Tool onClick={() => setRenaming({ from: savedPicked[0].savedPose!.name, to: savedPicked[0].savedPose!.name })} title="Rename"><IcoPencil size={15} /></Tool>}
           {!!savedPicked.length && <Tool danger onClick={deleteSaved} title={`Delete ${plural(savedPicked.length, 'saved animation')}`}><IcoTrash size={15} /></Tool>}
           <button type="button" className={`pz-tool${xfer ? '' : ' pz-primary'}`} disabled={!exportable.length} onClick={() => onExport(exportable)}
-            title={exportable.length ? `Export ${plural(exportable.length, 'animation')} as .x` : 'Select edited or saved animations'}>
+            title={exportable.length ? `Export ${plural(exportable.length, 'animation')} as .glb` : 'Select edited or saved animations'}>
             <IcoDownload size={14} />Export{exportable.length ? ` ${exportable.length}` : ''}
           </button>
         </div>

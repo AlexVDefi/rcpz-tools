@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { GridItem } from './AssetGrid';
 import { nativeBridge } from './platform/native-fs';
 import { makeZip } from './anim-edit/zip';
+import { xClipToGlb } from './anim-edit/glbwrite';
 import { readExportNaming, writeExportNaming } from './projects';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseData } from './usePoseEditor';
@@ -28,7 +29,7 @@ const input = { height: 28, boxSizing: 'border-box', background: 'var(--well)', 
 const btn = { display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', fontSize: 12, borderRadius: 6, whiteSpace: 'nowrap' } as const;
 const label = { fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' } as const;
 
-/** The Export tab's Animation (.x) section: the open one under a new name, or a batch picked in the library. */
+/** The Export tab's Animation (.glb) section: the open one under a new name, or a batch picked in the library. */
 export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, currentClip, saveAsName, setSaveAsName, savable, onDownloadX, onSaveToFolder, toast }: Props<T>) {
   const [affix, setAffix] = useState<'prefix' | 'suffix'>(() => readExportNaming().affix);
   const [affixText, setAffixText] = useState(() => readExportNaming().text);
@@ -57,7 +58,7 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
     try {
       const { files, errors } = await bake();
       if (!files.length) { toast('Nothing to export' + (errors.length ? `: ${errors[0]}` : '')); return; }
-      const zip = makeZip(files.map((f) => ({ name: f.name + '.x', bytes: new TextEncoder().encode(f.text) })));
+      const zip = makeZip(files.map((f) => ({ name: f.name + '.glb', bytes: xClipToGlb(f.text) })));
       const a = document.createElement('a');
       const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' }));
       a.href = url; a.download = (affix === 'prefix' && affixText.trim() ? affixText.trim().replace(/_+$/, '') + '-' : '') + 'anims.zip';
@@ -75,7 +76,7 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
       if (!files.length) { toast('Nothing to export' + (errors.length ? `: ${errors[0]}` : '')); return; }
       const dir = await b.pickDirectory('anim-bulk-export'); if (!dir) return;
       const root = dir.replace(/[\\/]$/, '');
-      for (const f of files) await b.writeFile(`${root}/${f.name}.x`, new TextEncoder().encode(f.text));
+      for (const f of files) await b.writeFile(`${root}/${f.name}.glb`, xClipToGlb(f.text));
       toast(`Wrote ${files.length} clip${files.length === 1 ? '' : 's'} to ${root}${errors.length ? `. ${errors.length} skipped` : ''}`);
     } catch (e) { toast("Couldn't export: " + (e instanceof Error ? e.message : String(e))); }
     finally { setBusy(null); }
@@ -93,8 +94,8 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
             <div style={{ display: 'flex', gap: 6 }}>
               <input value={saveAsName} onChange={(e) => setSaveAsName(e.target.value)} placeholder={currentClip || 'AnimationSet name'}
                 title="Blank keeps the clip's name" style={{ ...input, flex: 1, minWidth: 0 }} />
-              <button className="secondary" onClick={onDownloadX} title="Download as .x" style={btn}><IcoDownload size={14} />.x</button>
-              {!!nativeBridge()?.writeFile && <Tool onClick={onSaveToFolder} title="Save .x to a folder"><IcoFolderDown /></Tool>}
+              <button className="secondary" onClick={onDownloadX} title="Download as .glb" style={btn}><IcoDownload size={14} />.glb</button>
+              {!!nativeBridge()?.writeFile && <Tool onClick={onSaveToFolder} title="Save .glb to a folder"><IcoFolderDown /></Tool>}
             </div>
           </div>
         )}
@@ -114,12 +115,12 @@ export function AnimExportPanel<T extends ExportClip>({ engine, rows, clips, cur
             <input value={affixText} onChange={(e) => setAffixText(e.target.value)} placeholder={affix === 'prefix' ? 'Child_' : '_Edited'}
               title="Added to each set name and file name" style={{ ...input, flex: 1, minWidth: 0 }} />
           </div>
-          <span style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'ui-monospace, monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title="File name">{sample}.x</span>
+          <span style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'ui-monospace, monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title="File name">{sample}.glb</span>
         </div>
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '10px 16px 14px' }}>
           {!!nativeBridge()?.writeFile && (
-            <button className="secondary" disabled={!rows.length || !!busy} onClick={() => void exportToFolder()} title="Write the .x files to a folder" style={btn}>
+            <button className="secondary" disabled={!rows.length || !!busy} onClick={() => void exportToFolder()} title="Write the .glb files to a folder" style={btn}>
               <IcoFolderDown size={14} />{busy === 'folder' ? 'Baking' : 'To folder'}
             </button>
           )}

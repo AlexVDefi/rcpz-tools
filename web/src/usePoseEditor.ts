@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { nativeBridge } from './platform/native-fs';
+import { xClipToGlb } from './anim-edit/glbwrite';
 import type { CharacterEngine, SerGrip } from './render/character-engine';
 
 export type PoseData = { clip: string; rel?: string; format?: string; id?: string; lo?: number; hi?: number; lengthScale: number; clipEnd: number | null; freezeAt?: number | null; boneFreeze?: Record<string, number>; bones: Record<string, { tick: number; rot: number[]; pos: number[] }[]>; grips?: SerGrip[]; saved?: number; thumb?: string }; // a saved animation-edit (rel/format/id + lo/hi let the poses browser auto-play the edited clip)
@@ -108,10 +109,10 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     const baked = eng.bakeEdits(saveAsName.trim() || undefined);
     if (!baked) { toast('Nothing to save yet'); return; }
     const a = document.createElement('a');
-    const url = URL.createObjectURL(new Blob([baked.text], { type: 'application/octet-stream' }));
-    a.href = url; a.download = baked.name + '.x'; document.body.appendChild(a); a.click(); a.remove();
+    const url = URL.createObjectURL(new Blob([xClipToGlb(baked.text) as BlobPart], { type: 'model/gltf-binary' }));
+    a.href = url; a.download = baked.name + '.glb'; document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
-    toast(`Downloaded ${baked.name}.x (${baked.bones} bone${baked.bones === 1 ? '' : 's'})`);
+    toast(`Downloaded ${baked.name}.glb (${baked.bones} bone${baked.bones === 1 ? '' : 's'})`);
   };
   const saveToFolder = async () => {
     const eng = engineRef.current; const b = nativeBridge();
@@ -119,7 +120,7 @@ export function usePoseEditor({ engineRef, editState, contextKey, saveAsName, ca
     const baked = eng.bakeEdits(saveAsName.trim() || undefined);
     if (!baked) { toast('Nothing to save yet'); return; }
     const dir = await b.pickDirectory('anim-save'); if (!dir) return;
-    try { const path = await b.writeFile(dir.replace(/[\\/]$/, '') + '/' + baked.name + '.x', new TextEncoder().encode(baked.text)); toast(`Saved to ${path}`); }
+    try { const path = await b.writeFile(dir.replace(/[\\/]$/, '') + '/' + baked.name + '.glb', xClipToGlb(baked.text)); toast(`Saved to ${path}`); }
     catch (e) { toast("Couldn't save the file: " + (e instanceof Error ? e.message : String(e))); }
   };
 
