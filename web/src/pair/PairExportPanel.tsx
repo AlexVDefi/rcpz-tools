@@ -88,7 +88,7 @@ export function PairExportPanel({ engine, toast, missing }: Props) {
         {Math.abs(g.side) > 0.001 && <div style={{ fontSize: 11, color: 'var(--muted)' }}>Side needs ProjectLifeZoid's grapple patch</div>}
         {p.stretch != null && Math.abs(p.stretch - 1) > 0.02 && <div style={{ fontSize: 11, color: 'var(--warn)' }}>Held clip plays at {Math.round(100 / p.stretch)}% speed in game</div>}
         <div>
-          <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 4, display: 'flex', alignItems: 'center' }}>
+          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', marginBottom: 4, display: 'flex', alignItems: 'center' }}>
             <span style={{ flex: 1 }}>GrappleOffsets.lua record</span>
             <Tool onClick={() => { void navigator.clipboard?.writeText(lua).then(() => toast('Copied GrappleOffsets record')); }} title="Copy record"><IcoCopy /></Tool>
           </div>

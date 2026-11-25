@@ -45,7 +45,7 @@ export function ShortcutHelp({ onClose, onRebind }: { onClose: () => void; onReb
         <div style={{ padding: '6px 16px 16px', overflow: 'auto', columnWidth: 220, columnGap: 28 }}>
           {groups(s).map((g) => (
             <div key={g.title} style={{ breakInside: 'avoid', paddingTop: 10 }}>
-              <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4 }}>{g.title}</div>
+              <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>{g.title}</div>
               {g.rows.map(([label, keys]) => (
                 <div key={g.title + label} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', fontSize: 12 }}>
                   <span style={{ flex: 1, minWidth: 0, color: 'var(--text)' }}>{label}</span>

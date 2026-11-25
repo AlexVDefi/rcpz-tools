@@ -12,8 +12,8 @@ import { usePoseEditor, type PoseData } from './usePoseEditor';
 import { PoseEditorPanel, type HoldAll } from './PoseEditorPanel';
 import { ModelPanel } from './ModelPanel';
 import { PhysicsPanel } from './physics/PhysicsSection';
-import { Chip, IconBtn, IconSegmented, Panel, PanelLayoutContext, Section, Segmented, Switch, Tool, useMobileUI, usePanelLayout, type PanelId } from './ui/Panel';
-import { IcoPose, IcoIdle, IcoHistory, IcoRotate, IcoBlocks, IcoBookmark, IcoBox, IcoCamera, IcoCheck, IcoChevron, IcoCopy, IcoDownload, IcoExpand, IcoExport, IcoEye, IcoEyeOff, IcoFilm, IcoFolderDown, IcoFolderOpen, IcoFrame, IcoGear, IcoGlobe, IcoGrid, IcoImage, IcoInfo, IcoLink, IcoList, IcoLock, IcoLoop, IcoMinus, IcoMove, IcoPause, IcoPencil, IcoPlay, IcoPlus, IcoRedo, IcoReset, IcoRestart, IcoSave, IcoShare, IcoShirt, IcoSideCollapse, IcoSideExpand, IcoSun, IcoSword, IcoTimeline, IcoTrash, IcoUndo, IcoUser, IcoUsers, IcoVideo, IcoX, Svg } from './ui/icons';
+import { Chip, Fields, IconBtn, IconSegmented, Line, Panel, PanelLayoutContext, Row, ScrubField, Section, Segmented, Switch, Tool, useMobileUI, usePanelLayout, type PanelId } from './ui/Panel';
+import { IcoPose, IcoIdle, IcoHistory, IcoRotate, IcoBlocks, IcoBookmark, IcoBox, IcoCamera, IcoCheck, IcoChevron, IcoCopy, IcoDownload, IcoExpand, IcoExport, IcoEye, IcoEyeOff, IcoFilm, IcoFolderDown, IcoFolderOpen, IcoFrame, IcoGear, IcoGlobe, IcoGrid, IcoImage, IcoInfo, IcoLink, IcoList, IcoLock, IcoLoop, IcoMinus, IcoMove, IcoPalette, IcoPause, IcoPencil, IcoPlay, IcoPlus, IcoRedo, IcoReset, IcoRestart, IcoSave, IcoShare, IcoShirt, IcoSideCollapse, IcoSideExpand, IcoSun, IcoSword, IcoTimeline, IcoTrash, IcoUndo, IcoUser, IcoUsers, IcoVideo, IcoX, Svg } from './ui/icons';
 import BodyTypePanel from './BodyTypePanel';
 import type { BodyRig } from './body/plz-body';
 import { readScene, writeScene, type SceneDoc, type ActorSave, type CharPreset, type ScenePreset } from './scene-doc';
@@ -397,6 +397,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   const [beardSel, setBeardSel] = useState('None');
   const [hairColor, setHairColor] = useState('#5a3a20');
   const [beardColor, setBeardColor] = useState('#5a3a20');
+  const [equipOpen, setEquipOpen] = useState(false);
   const [sceneOpen, setSceneOpen] = useState(false); // the scene/lighting menu over the display view
   const [camOpen, setCamOpen] = useState(false);
   const [physicsOn, setPhysicsOn] = useState(false);
@@ -713,7 +714,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   const poseDocked = !isMobile && !panelLayout.floating.pose; // a docked pose panel takes its own column, so it never covers the body
   /** Show a panel in the dock (replacing whatever docked panel was there) or in its own window if it was torn off. */
   const openPanel = (id: PanelId, open = true) => {
-    const set: Record<PanelId, (v: boolean) => void> = { scene: setSceneOpen, camera: setCamOpen, pose: setEditOpen, physics: setPhysPanelOpen, model: setModelOpen, prop: setInspectorOpen };
+    const set: Record<PanelId, (v: boolean) => void> = { equip: setEquipOpen, scene: setSceneOpen, camera: setCamOpen, pose: setEditOpen, physics: setPhysPanelOpen, model: setModelOpen, prop: setInspectorOpen };
     if (open && !floatingRef.current[id]) for (const k of Object.keys(set) as PanelId[]) if (k !== id && !floatingRef.current[k]) set[k](false);
     if (open) lastSheetTab.current = id;
     set[id](open);
@@ -971,14 +972,14 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     eng.onViewfinder = setViewfinder; // studio letterbox rect (CSS px)
     eng.onPhysics = (s) => { setPhysics(s); setPhysicsOn(eng.physicsViewOn()); setBoneTick((t) => t + 1); };
     eng.onHistory = (u, r) => { setCanUndo(u); setCanRedo(r); setSceneTick((t) => t + 1); }; // every tile/prop commit, undo and redo passes here
-    eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) { setDrawerOpen(false); setSceneOpen(false); } else openPanel('prop'); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
+    eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) { setDrawerOpen(false); setSceneOpen(false); setEquipOpen(false); } else openPanel('prop'); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
     eng.onActors = (list, id) => { setActors(list); setActiveId(id); };
     eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length && !isMobileRef.current) openPanel('model'); }; // a phone's sheet would cover the body the tap was aimed at
     eng.onActorWarn = (m) => notify(m);
     eng.onDuplicateActor = (srcId) => { void addSurvivorRef.current?.('duplicate', undefined, srcId); };
     eng.onMarquee = (r) => setMarqueeRect(r); // shift-drag box: draw it over the canvas
     eng.onTwist = (info) => setTwistInfo(info); // scroll-rotate: show the live angle + active axis over the bone
-    eng.onEditState = (s) => { setEditState(s); setEditOpen(s.active); if (s.active) { setSaveAsName(s.clip ? s.clip + '_Edited' : ''); setSceneOpen(false); setInspectorOpen(false); } else { setSelectedBones([]); setBoneSearch(''); } };
+    eng.onEditState = (s) => { setEditState(s); setEditOpen(s.active); if (s.active) { setSaveAsName(s.clip ? s.clip + '_Edited' : ''); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); } else { setSelectedBones([]); setBoneSearch(''); } };
     eng.onBoneSelect = setSelectedBones;
     eng.onDressState = setDressState; // skirt/dress toggle reflects worn-garment auto-show
     setDressState({ worn: eng.dressWornNow(), shown: eng.dressVisible() }); // seed from the already-loaded body
@@ -2639,92 +2640,82 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   const bodyEquip = engineRef.current?.bodyAttachState() ?? [];
   const equippedRows = (
     <>
-            {equipList.map((e) => {
-              const slots = e.type === 'held' ? heldSlots.get(e.name) : undefined;
-              const locs = e.type === 'held' ? optsByItem.get(e.name) : undefined;
-              const open = attachOpen === e.name;
-              const swatch: React.CSSProperties = { display: 'grid', placeItems: 'center', width: isMobile ? 36 : 24, height: isMobile ? 36 : 24, padding: 0, flexShrink: 0 };
-              const secLabel: React.CSSProperties = { fontSize: 11, color: 'var(--muted)', marginBottom: isMobile ? 6 : 4 };
+      {equipList.map((e) => {
+        const slots = e.type === 'held' ? heldSlots.get(e.name) : undefined;
+        const locs = e.type === 'held' ? optsByItem.get(e.name) : undefined;
+        const key = e.type + ':' + e.name, open = attachOpen === key;
+        const fitted = (slots ?? []).map((s) => engineRef.current?.heldAttachment(e.name, s.slot)).filter(Boolean).length;
+        const tint = e.type === 'clothing' && tintableClothing.has(e.name);
+        const state = e.hidden ? 'Hidden' : e.type === 'held' ? `${e.hand === 'left' ? 'Left' : 'Right'} hand${fitted ? `, ${fitted} part${fitted === 1 ? '' : 's'}` : ''}` : 'Worn';
+        return (
+          <Row key={key} id={'equip-' + key} open={open} onToggle={() => setAttachOpen(open ? null : key)} dim={e.hidden}
+            icon={e.type === 'held' ? <IcoSword size={14} /> : <IcoShirt size={14} />} name={nameToLabel.get(e.name) ?? e.name} nameTitle={e.name} state={state}
+            action={<>
+              <Tool title={e.hidden ? 'Show' : 'Hide'} onClick={() => toggleHide(e.name, !e.hidden)}>{e.hidden ? <IcoEyeOff size={15} /> : <IcoEye size={15} />}</Tool>
+              <Tool title="Remove" onClick={() => removeEquip(e.name, e.type)}><IcoX size={14} /></Tool>
+            </>}>
+            {e.type === 'held' && (
+              <Line>
+                <span style={{ fontSize: 11, color: 'var(--muted)', width: 64, flexShrink: 0 }}>Hand</span>
+                <SegWrap value={e.hand === 'left' ? 'left' : 'right'} onChange={(v) => setHeldHand(e.name, v)} mobile={isMobile}
+                  options={[{ id: 'right' as const, label: 'Right' }, { id: 'left' as const, label: 'Left' }]} />
+              </Line>
+            )}
+            {locs && locs.length > 0 && (
+              <Line>
+                <span style={{ fontSize: 11, color: 'var(--muted)', width: 64, flexShrink: 0 }}>Carry on</span>
+                <SegWrap value="__hands" mobile={isMobile}
+                  onChange={(v) => { const item = heldByName.get(e.name); if (v !== '__hands' && item) void placeOnBody(item, v); setAttachOpen(null); }}
+                  options={[{ id: '__hands', label: 'Hands' }, ...locs.map((o) => ({ id: o.slotType, label: o.slotName, title: o.location }))]} />
+              </Line>
+            )}
+            {slots && slots.map((s) => {
+              const cur = engineRef.current?.heldAttachment(e.name, s.slot) ?? null;
               return (
-                <div key={e.type + ':' + e.name} style={isMobile ? { borderBottom: '1px solid var(--line)', paddingBottom: 5, marginBottom: 5 } : undefined}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 6, padding: isMobile ? '6px 2px' : '4px 2px' }}>
-                    <span style={{ flex: 1, minWidth: 0, fontSize: isMobile ? 13 : 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', opacity: e.hidden ? 0.45 : 1 }} title={e.name}>{nameToLabel.get(e.name) ?? e.name}</span>
-                    <span style={{ fontSize: 10, color: 'var(--muted)', background: 'var(--raised)', borderRadius: 4, padding: '0 4px', flexShrink: 0 }}>{e.type === 'held' ? 'Held' : 'Worn'}</span>
-                    {e.type === 'held' && (
-                      <Tool active={open} title="Placement and attachments" onClick={() => setAttachOpen(open ? null : e.name)}><IcoGear size={15} /></Tool>
-                    )}
-                    {e.type === 'clothing' && tintableClothing.has(e.name) && (() => {
-                      void equipTick;
-                      const cur = engineRef.current?.clothingTint(e.name);
-                      return (
-                        <span title="Tint" style={{ ...swatch, position: 'relative', overflow: 'hidden', borderRadius: 6, border: '1px solid var(--line)' }}>
-                          <input type="color" value={cur ? rgb01Hex(cur) : '#ffffff'} onChange={(ev) => setClothTint(e.name, hexRgb(ev.target.value))}
-                            style={{ position: 'absolute', top: -8, left: -8, width: 'calc(100% + 16px)', height: 'calc(100% + 16px)', padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
-                        </span>
-                      );
-                    })()}
-                    <Tool title={e.hidden ? 'Show' : 'Hide'} onClick={() => toggleHide(e.name, !e.hidden)}>{e.hidden ? <IcoEyeOff size={15} /> : <IcoEye size={15} />}</Tool>
-                    <Tool title="Remove" onClick={() => removeEquip(e.name, e.type)}><IcoX size={14} /></Tool>
-                  </div>
-                  {open && e.type === 'held' && (
-                    <div style={{ padding: isMobile ? '2px 2px 12px 10px' : '2px 2px 8px 8px', margin: '0 0 4px 4px', borderLeft: '2px solid var(--accent)' }}>
-                      <div style={{ marginTop: isMobile ? 4 : 2 }}>
-                        <div style={secLabel}>Hand</div>
-                        <SegWrap value={e.hand === 'left' ? 'left' : 'right'} onChange={(v) => setHeldHand(e.name, v)} mobile={isMobile}
-                          options={[{ id: 'right' as const, label: 'Right' }, { id: 'left' as const, label: 'Left' }]} />
-                      </div>
-                      {locs && locs.length > 0 && (
-                        <div style={{ marginTop: isMobile ? 11 : 6 }}>
-                          <div style={secLabel}>Body location</div>
-                          <SegWrap value="__hands" mobile={isMobile}
-                            onChange={(v) => { const item = heldByName.get(e.name); if (v !== '__hands' && item) void placeOnBody(item, v); setAttachOpen(null); }}
-                            options={[{ id: '__hands', label: 'In hands' }, ...locs.map((o) => ({ id: o.slotType, label: o.slotName, title: o.location }))]} />
-                        </div>
-                      )}
-                      {slots && slots.map((s) => {
-                        void equipTick;
-                        const cur = engineRef.current?.heldAttachment(e.name, s.slot) ?? null;
-                        return (
-                          <div key={s.slot} style={{ marginTop: isMobile ? 11 : 6 }}>
-                            <div style={secLabel}>{s.slot}</div>
-                            <SegWrap value={cur ?? ''} mobile={isMobile} onChange={(v) => setAttachment(e.name, s.slot, s.options.find((o) => o.partName === v) ?? null)}
-                              options={[{ id: '', label: 'None' }, ...s.options.map((o) => ({ id: o.partName, label: o.partName }))]} />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                <Line key={s.slot}>
+                  <span style={{ fontSize: 11, color: 'var(--muted)', width: 64, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={s.slot}>{s.slot}</span>
+                  <select value={cur ?? ''} onChange={(ev) => setAttachment(e.name, s.slot, s.options.find((o) => o.partName === ev.target.value) ?? null)} aria-label={s.slot}
+                    style={{ flex: 1, minWidth: 0, height: isMobile ? 36 : 26, fontSize: 12, padding: '0 6px', borderRadius: 6, background: 'var(--well)', color: 'var(--text)' }}>
+                    <option value="">None</option>
+                    {s.options.map((o) => <option key={o.partName} value={o.partName}>{o.partName}</option>)}
+                  </select>
+                </Line>
               );
             })}
-            {bodyEquip.map((b) => {
-              const it = heldByName.get(b.itemName);
-              const slotName = (SLOTS as Record<string, { name: string }>)[b.slotType]?.name || b.slotType;
-              const open = attachOpen === 'body:' + b.slotType;
-              const secLabel: React.CSSProperties = { fontSize: 11, color: 'var(--muted)', marginBottom: isMobile ? 6 : 4 };
+            {tint && (() => {
+              const cur = engineRef.current?.clothingTint(e.name);
               return (
-                <div key={'body:' + b.slotType} style={isMobile ? { borderBottom: '1px solid var(--line)', paddingBottom: 5, marginBottom: 5 } : undefined}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 6, padding: isMobile ? '6px 2px' : '4px 2px' }}>
-                    <span style={{ flex: 1, minWidth: 0, fontSize: isMobile ? 13 : 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={b.itemName}>{nameToLabel.get(b.itemName) ?? b.itemName}</span>
-                    <span title={slotName} style={{ fontSize: 10, color: 'var(--muted)', background: 'var(--raised)', borderRadius: 4, padding: '0 4px', flexShrink: 0, maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{slotName}</span>
-                    {it && optsByItem.has(b.itemName) && (
-                      <Tool active={open} title="Hand or body" onClick={() => setAttachOpen(open ? null : 'body:' + b.slotType)}><IcoGear size={15} /></Tool>
-                    )}
-                    <Tool title="Remove" onClick={() => detachBody(b.slotType)}><IcoX size={14} /></Tool>
-                  </div>
-                  {open && it && (
-                    <div style={{ padding: isMobile ? '2px 2px 12px 10px' : '2px 2px 8px 8px', margin: '0 0 4px 4px', borderLeft: '2px solid var(--accent)' }}>
-                      <div style={{ marginTop: isMobile ? 4 : 2 }}>
-                        <div style={secLabel}>Placement</div>
-                        <SegWrap value={b.slotType} mobile={isMobile}
-                          onChange={(v) => { if (v === '__hands') void returnToHand(it, b.slotType); else void placeOnBody(it, v); setAttachOpen(null); }}
-                          options={[{ id: '__hands', label: 'In hands' }, ...(optsByItem.get(b.itemName) || []).map((o) => ({ id: o.slotType, label: o.slotName, title: o.location }))]} />
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <Line>
+                  <span style={{ fontSize: 11, color: 'var(--muted)', width: 64, flexShrink: 0 }}>Tint</span>
+                  <span title="Tint" style={{ position: 'relative', overflow: 'hidden', width: isMobile ? 36 : 26, height: isMobile ? 36 : 26, borderRadius: 6, border: '1px solid var(--line)' }}>
+                    <input type="color" value={cur ? rgb01Hex(cur) : '#ffffff'} onChange={(ev) => setClothTint(e.name, hexRgb(ev.target.value))}
+                      style={{ position: 'absolute', top: -8, left: -8, width: 'calc(100% + 16px)', height: 'calc(100% + 16px)', padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
+                  </span>
+                </Line>
               );
-            })}
+            })()}
+          </Row>
+        );
+      })}
+      {bodyEquip.map((b) => {
+        const it = heldByName.get(b.itemName);
+        const slotName = (SLOTS as Record<string, { name: string }>)[b.slotType]?.name || b.slotType;
+        const key = 'body:' + b.slotType, open = attachOpen === key;
+        return (
+          <Row key={key} id={'equip-' + key} open={open} onToggle={() => setAttachOpen(open ? null : key)}
+            icon={<IcoUser size={14} />} name={nameToLabel.get(b.itemName) ?? b.itemName} nameTitle={b.itemName} state={slotName}
+            action={<Tool title="Remove" onClick={() => detachBody(b.slotType)}><IcoX size={14} /></Tool>}>
+            {it && optsByItem.has(b.itemName) && (
+              <Line>
+                <span style={{ fontSize: 11, color: 'var(--muted)', width: 64, flexShrink: 0 }}>Carry on</span>
+                <SegWrap value={b.slotType} mobile={isMobile}
+                  onChange={(v) => { if (v === '__hands') void returnToHand(it, b.slotType); else void placeOnBody(it, v); setAttachOpen(null); }}
+                  options={[{ id: '__hands', label: 'Hands' }, ...(optsByItem.get(b.itemName) || []).map((o) => ({ id: o.slotType, label: o.slotName, title: o.location }))]} />
+              </Line>
+            )}
+          </Row>
+        );
+      })}
     </>
   );
 
@@ -2816,12 +2807,6 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
           renderThumb={(it) => <Thumb depKey={`c:${it.name}:${gender}:${clothOnBody}`} getUrl={() => thumbs.clothing(it, gender, clothOnBody)} />} />
       )}</div>
       <div style={{ display: tab === 'held' && !activeAnimal ? 'flex' : 'none', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-        {equipList.length + bodyEquip.length > 0 && (
-          <section data-tour="equipmenu" aria-label="Equipped" style={{ flexShrink: 0, maxHeight: '38%', overflowY: 'auto', padding: '6px 10px 4px', borderBottom: '1px solid var(--line)' }}>
-            <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted)', padding: '2px 2px 4px' }}>Equipped {equipList.length + bodyEquip.length}</div>
-            {equippedRows}
-          </section>
-        )}
         <div style={{ flex: 1, minHeight: 0 }}>{(
         <AssetGrid<typeof held[number] & GridItem>
           items={held as (typeof held[number] & GridItem)[]}
@@ -2968,11 +2953,12 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
 
   const sheetTabs: { id: PanelId; label: string }[] = [
     ...(editState.active ? [{ id: 'pose' as const, label: 'Pose' }] : []),
+    { id: 'equip', label: equipList.length + bodyEquip.length ? `Equip ${equipList.length + bodyEquip.length}` : 'Equip' },
     { id: 'physics', label: 'Physics' },
     { id: 'model', label: actors.length > 1 ? `Survivors ${actors.length}` : 'Survivors' },
     { id: 'scene', label: 'Scene' },
   ];
-  const sheetShown = sceneOpen || (editState.active && editOpen) || physPanelOpen || modelOpen;
+  const sheetShown = equipOpen || sceneOpen || (editState.active && editOpen) || physPanelOpen || modelOpen;
 
   const [slotW, setSlotW] = useState(0);
   useEffect(() => {
@@ -3140,6 +3126,9 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
             {!isMobile && (
               <Badged count={actors.length > 1 ? actors.length : undefined}><Tool active={modelOpen} onClick={() => openPanel('model', !modelOpen)} title="Survivors"><IcoUsers size={16} /></Tool></Badged>
             )}
+            {!isMobile && (
+              <Badged count={equipList.length + bodyEquip.length || undefined}><Tool active={equipOpen} onClick={() => openPanel('equip', !equipOpen)} title="Equipped items"><IcoShirt size={16} /></Tool></Badged>
+            )}
             {selectedProp && !isMobile && (
               <Badged count={selectedProp.count > 1 ? selectedProp.count : undefined}><Tool active={inspectorOpen} onClick={() => openPanel('prop', !inspectorOpen)} title={selectedProp.count > 1 ? 'Selected props' : 'Selected prop'}><IcoBox size={16} /></Tool></Badged>
             )}
@@ -3213,6 +3202,11 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
               clipsOf: (id) => { const k = actors.find((x) => x.id === id)?.animal?.key; return (k ? animalByKey.get(k)?.clips : null) ?? []; },
               onClip: (id, c) => { void playAnimalClip(id, c); },
             }} />
+        )}
+        {equipOpen && (
+          <Panel id="equip" tour="equipmenu" title="Equipped" sub={String(equipList.length + bodyEquip.length)} width={300} onClose={() => setEquipOpen(false)}>
+            {equipList.length + bodyEquip.length ? equippedRows : <div style={{ color: 'var(--muted)', fontSize: 12, padding: '8px 0' }}>Nothing equipped</div>}
+          </Panel>
         )}
         {sceneOpen && (
           <Panel id="scene" tour="scenemenu" title="Scene" width={290} onClose={() => setSceneOpen(false)}>
@@ -3903,7 +3897,7 @@ function BuildHotbar({ set, selected, onPick, thumb, buildMode, onMode }: {
         <>
           <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 59 }} />
           <div style={{ position: 'absolute', zIndex: 61, ...(vert ? { left: '100%', top: 0, marginLeft: 8 } : { bottom: '100%', left: 0, marginBottom: 8 }), width: 210, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, boxShadow: '0 8px 28px var(--scrim)', padding: 6 }}>
-            <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.05em', padding: '2px 6px 4px' }}>Hotbar</div>
+            <div style={{ fontSize: 11, color: 'var(--muted)', padding: '2px 6px 4px' }}>Hotbar</div>
             {toggle('Auto-fade when idle', cfg.autoFade, () => setCfg((c) => ({ ...c, autoFade: !c.autoFade })))}
             {toggle('Vertical bar', cfg.vertical, () => setCfg((c) => ({ ...c, vertical: !c.vertical })))}
           </div>
@@ -3999,65 +3993,66 @@ function SceneControls({ floorSel, onPreset, onClear, scene, shot }: {
 }) {
   const { light, setL, grid, setGrid, shadow, setShadow, names, setNames } = scene;
   const aspectName = ASPECTS.find(([, a]) => a === shot.studioAspect)?.[0] ?? null;
-  const label = { color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.05em', display: 'block', margin: '12px 0 6px' } as const;
-  const slider = (k: keyof Light, name: string, min: number, max: number) => {
-    const atDefault = Math.abs(light[k] - LIGHT_DEFAULT[k]) < 1e-6;
-    return (
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 5 }}>
-        <span style={{ width: 62, fontSize: 12, color: 'var(--muted)' }}>{name}</span>
-        <input type="range" aria-label={name} min={min} max={max} step={0.01} value={light[k]} onChange={(e) => setL(k, Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--accent)' }} />
-        <span style={{ width: 34, fontSize: 11, textAlign: 'right', fontFamily: 'monospace', color: 'var(--muted)' }}>{light[k].toFixed(2)}</span>
-        <Tool onClick={() => setL(k, LIGHT_DEFAULT[k])} disabled={atDefault} title={`Reset ${name} to ${LIGHT_DEFAULT[k]}`}><IcoReset size={12} /></Tool>
-      </div>
-    );
-  };
+  const field = (k: keyof Light, axis: string, min: number, max: number, title: string) => (
+    <ScrubField axis={axis} title={title} value={light[k]} step={0.005} wheelStep={0.05} digits={2} min={min} max={max} onChange={(v) => setL(k, v)} />
+  );
+  const lightDefault = (Object.keys(LIGHT_DEFAULT) as (keyof Light)[]).every((k) => Math.abs(light[k] - LIGHT_DEFAULT[k]) < 1e-6);
   const floorOpts = [{ id: '', label: 'None' }, ...FLOOR_PRESETS.map(([name]) => ({ id: 'preset:' + name, label: name }))];
+  const floorName = floorOpts.find((o) => o.id === (floorSel ?? ''))?.label ?? 'Tile';
+  const bgName = { transparent: 'Clear', solid: 'Solid', gradient: 'Gradient' }[shot.bg.mode];
+  const shown = [grid && 'Grid', shadow && 'Shadow', names && 'Names'].filter(Boolean).join(', ') || 'Nothing extra';
   return (
     <div>
-      {!shot.openCamera && (<>
-        <label style={{ ...label, marginTop: 0 }}>Camera</label>
-        <WrapSeg<CamPreset> label="Camera" value={shot.camPreset} options={CAMS} onChange={shot.setCamPreset} />
-      </>)}
-
-      <label style={{ ...label, ...(shot.openCamera ? { marginTop: 0 } : {}) }}>Framing</label>
-      <WrapSeg<string> label="Framing" value={aspectName} options={ASPECTS.map(([name]) => ({ id: name, label: name }))}
-        onChange={(name) => { const hit = ASPECTS.find(([n]) => n === name); if (hit) shot.setStudioAspect(hit[1]); }} />
-
-      <label style={label}>Background</label>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-        <div style={{ flex: 'none' }}>
+      {!shot.openCamera && (
+        <Row id="scene-camera" icon={<IcoCamera size={14} />} name="Camera" state={CAMS.find((c) => c.id === shot.camPreset)?.label}>
+          <WrapSeg<CamPreset> label="Camera" value={shot.camPreset} options={CAMS} onChange={shot.setCamPreset} />
+        </Row>
+      )}
+      <Row id="scene-framing" icon={<IcoFrame size={14} />} name="Framing" state={aspectName ?? 'Custom'}>
+        <WrapSeg<string> label="Framing" value={aspectName} options={ASPECTS.map(([name]) => ({ id: name, label: name }))}
+          onChange={(name) => { const hit = ASPECTS.find(([n]) => n === name); if (hit) shot.setStudioAspect(hit[1]); }} />
+      </Row>
+      <Row id="scene-bg" icon={<IcoPalette size={14} />} name="Background" state={bgName}
+        action={shot.bg.mode !== 'transparent' ? <ColorPicker value={shot.bg.color1} onChange={(hex) => shot.setBg({ ...shot.bg, color1: hex })} title="Color 1" /> : undefined}>
+        <Line>
           <Segmented<BgConfig['mode']> value={shot.bg.mode} onChange={(m) => shot.setBg({ ...shot.bg, mode: m })}
             options={[{ id: 'transparent', label: 'Clear', title: 'Transparent (PNG and GIF only)' }, { id: 'solid', label: 'Solid' }, { id: 'gradient', label: 'Gradient' }]} />
+        </Line>
+        {shot.bg.mode === 'gradient' && (
+          <Line>
+            <ColorPicker value={shot.bg.color2} onChange={(hex) => shot.setBg({ ...shot.bg, color2: hex })} title="Color 2" />
+            <ScrubField axis="Angle" value={shot.bg.angle} step={1} wheelStep={15} unit="°" min={0} max={360} onChange={(v) => shot.setBg({ ...shot.bg, angle: Math.round(v) })} />
+          </Line>
+        )}
+      </Row>
+      <Row id="scene-turntable" icon={<IcoRotate size={14} />} name="Turntable" state={shot.turntable ? 'Spins' : 'Off'} on={shot.turntable}
+        action={<Switch on={shot.turntable} onChange={shot.setTurntable} label="" title="Spin 360° over the clip" />} />
+      <Row id="scene-light" icon={<IcoSun size={14} />} name="Lighting" state={lightDefault ? 'Default' : 'Custom'}
+        action={lightDefault ? undefined : <Tool onClick={() => (Object.keys(LIGHT_DEFAULT) as (keyof Light)[]).forEach((k) => setL(k, LIGHT_DEFAULT[k]))} title="Reset lighting"><IcoReset size={13} /></Tool>}>
+        <Fields cols={2}>
+          {field('ambient', 'Ambient', 0, 1, 'Fill light everywhere')}
+          {field('keyBright', 'Key', 0, 1, 'Main light strength')}
+        </Fields>
+        <Fields cols={3}>
+          {field('kx', 'X', -2, 2, 'Main light side to side')}
+          {field('ky', 'Y', -2, 2, 'Main light height')}
+          {field('kz', 'Z', -2, 2, 'Main light front to back')}
+        </Fields>
+      </Row>
+      <Row id="scene-floor" icon={<IcoBlocks size={14} />} name="Floor" state={floorName}>
+        <WrapSeg<string> label="Floor" value={floorSel ?? ''} options={floorOpts}
+          onChange={(id) => { if (!id) onClear(); else { const p = FLOOR_PRESETS.find(([n]) => 'preset:' + n === id); if (p) onPreset(p[0], p[1]); } }} />
+      </Row>
+      <Row id="scene-display" icon={<IcoEye size={14} />} name="Display" state={shown}>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <Switch on={grid} onChange={setGrid} label="Grid" title="Floor grid" />
+          <Switch on={shadow} onChange={setShadow} label="Shadow" />
+          <Switch on={names} onChange={setNames} label="Names" title="Names over heads (in exports too)" />
         </div>
-        {shot.bg.mode !== 'transparent' && <ColorPicker value={shot.bg.color1} onChange={(hex) => shot.setBg({ ...shot.bg, color1: hex })} title="Color 1" />}
-        {shot.bg.mode === 'gradient' && <ColorPicker value={shot.bg.color2} onChange={(hex) => shot.setBg({ ...shot.bg, color2: hex })} title="Color 2" />}
-        {shot.bg.mode === 'gradient' && <input type="range" min={0} max={360} value={shot.bg.angle} onChange={(e) => shot.setBg({ ...shot.bg, angle: Number(e.target.value) })} title="Angle" aria-label="Gradient angle" style={{ width: 90, accentColor: 'var(--accent)' }} />}
+      </Row>
+      <div style={{ display: 'flex', marginTop: 8 }}>
+        <Tool onClick={scene.onReset} title="Reset scene"><IcoReset size={13} />Reset scene</Tool>
       </div>
-
-      <div style={{ marginTop: 12 }}>
-        <Switch on={shot.turntable} onChange={shot.setTurntable} label="Turntable" title="Spin 360° over the clip" />
-      </div>
-
-      <label style={label}>Lighting</label>
-      {slider('ambient', 'Ambient', 0, 1)}
-      {slider('keyBright', 'Key light', 0, 1)}
-      {slider('kx', 'Key X', -2, 2)}
-      {slider('ky', 'Key Y', -2, 2)}
-      {slider('kz', 'Key Z', -2, 2)}
-
-      <label style={label}>Floor</label>
-      <WrapSeg<string> label="Floor" value={floorSel ?? ''} options={floorOpts}
-        onChange={(id) => { if (!id) onClear(); else { const p = FLOOR_PRESETS.find(([n]) => 'preset:' + n === id); if (p) onPreset(p[0], p[1]); } }} />
-
-      <label style={label}>Display</label>
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <Switch on={grid} onChange={setGrid} label="Grid" title="Floor grid" />
-        <Switch on={shadow} onChange={setShadow} label="Shadow" />
-        <Switch on={names} onChange={setNames} label="Names" title="Names over heads (in exports too)" />
-      </div>
-
-      <button className="secondary" onClick={scene.onReset}
-        style={{ width: '100%', height: 28, padding: '0 8px', marginTop: 12, fontSize: 12, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IcoReset size={13} />Reset scene</button>
     </div>
   );
 }
@@ -4104,7 +4099,7 @@ function ExportSection({ studio, cloud }: { studio: StudioCtl; cloud: CloudCtl }
       {(() => {
         const e = s.exp; const setE = (patch: Partial<ExportOpts>) => s.setExp((o) => ({ ...o, ...patch }));
         const sel = { height: 24, background: 'var(--well)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 6, padding: '0 6px', fontSize: 12 } as const;
-        const hdr = { fontSize: 11, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', margin: '8px 0 2px' } as const;
+        const hdr = { fontSize: 11, color: 'var(--muted)', margin: '8px 0 2px' } as const;
         const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 } as const;
         const lab = { fontSize: 12, color: 'var(--text)' } as const;
         const resOpts = (vals: number[]) => vals.map((v) => <option key={v} value={v}>{v}p</option>);
@@ -4226,7 +4221,7 @@ function ShareResult({ url, playerUrl, onDelete }: { url: string; playerUrl: str
   return (
     <div style={{ marginTop: 8, background: 'var(--well)', borderRadius: 8, padding: 8 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-        <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)' }}>Latest share</span>
+        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>Latest share</span>
         <button className="iconbtn danger" disabled={deleting} onClick={del} title="Delete share" aria-label="Delete share">{deleting ? <span className="spinner" /> : <IcoTrash size={13} />}</button>
       </div>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

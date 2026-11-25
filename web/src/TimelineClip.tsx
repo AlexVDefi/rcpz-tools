@@ -145,7 +145,7 @@ export function ClipMenu({ engine, actorId, at, catalog, currentId, building, on
 
       <div style={{ borderTop: '1px solid var(--line)', paddingTop: 10, display: 'grid', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', flex: 1 }} title="Clips played in order, with fades">Sequence</span>
+          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', flex: 1 }} title="Clips played in order, with fades">Sequence</span>
           {!!entries.length && <Tool onClick={() => { if (window.confirm('Clear this sequence?')) write([]); }} title="Clear sequence"><IcoTrash size={13} /></Tool>}
         </div>
         {entries.map((e, i) => (

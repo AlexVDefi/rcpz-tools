@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Panel, Section, Switch, Tool, useMobileUI } from './ui/Panel';
-import { IcoChevron, IcoCopy, IcoEye, IcoEyeOff, IcoLock, IcoPlus, IcoTimeline, IcoTrash, IcoX, Svg } from './ui/icons';
+import { Fields, Line, Panel, Row, ScrubField, Switch, Tool, useMobileUI } from './ui/Panel';
+import { IcoChevron, IcoCopy, IcoEye, IcoEyeOff, IcoFilm, IcoLink, IcoLock, IcoMove, IcoPlus, IcoTimeline, IcoTrash, IcoUser, IcoUsers, IcoX } from './ui/icons';
 import type { CharacterEngine, ActorInfo } from './render/character-engine';
 import { AnimalPicker, coatLabel, type AnimalDef, type AnimalTex, type AnimalClip } from './AnimalPanel';
 import { PairSection } from './pair/PairSection';
@@ -32,15 +32,12 @@ export type ModelPanelProps = {
   onOpenTimeline?: () => void;
 };
 
-const secLabel: CSSProperties = { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 4 };
+const secLabel: CSSProperties = { fontSize: 11, fontWeight: 500, color: 'var(--muted)', marginBottom: 4 };
 const rowLabel: CSSProperties = { fontSize: 11, color: 'var(--muted)', flexShrink: 0 };
-const unit: CSSProperties = { fontSize: 11, color: 'var(--muted)' };
-const fieldStyle: CSSProperties = { width: 56, height: 24, boxSizing: 'border-box', fontSize: 12, padding: '0 4px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' };
 const selStyle: CSSProperties = { flex: 1, minWidth: 0, height: 24, fontSize: 12, padding: '0 4px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' };
 const menuItem: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, width: '100%', boxSizing: 'border-box', padding: '5px 7px', border: 0, borderRadius: 6, background: 'transparent', fontSize: 12, textAlign: 'left', cursor: 'pointer', color: 'var(--text)' };
 const AXIS = ['X', 'Y', 'Z'];
 const MAX_ACTORS = 8;
-const IcoFacing = () => <Svg size={12}><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></Svg>;
 
 export function ModelPanel({ engine, actors, activeId, selActors, selProps, boneTick, presetNames, onAdd, animals, bump, onClose, onExportPair, onGroupPhoto, onOpenTimeline }: ModelPanelProps) {
   void boneTick;
@@ -91,102 +88,80 @@ export function ModelPanel({ engine, actors, activeId, selActors, selProps, bone
       <div style={{ height: 12 }} />
       {a && (<>
         {a.animal && (
-          <Section id="model-animal" label="Animal">
-            {(<>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
-                <span style={{ ...rowLabel, width: 40 }}>Coat</span>
-                <select value={a.animal.texture ?? ''} onChange={(e) => animals.onCoat(a.id, e.target.value || null)} style={selStyle}>
-                  {!a.animal.texture && <option value="">{coatLabel(null)}</option>}
-                  {animals.coatsOf(a.id).map((c) => <option key={c.name} value={c.name}>{coatLabel(c.name)}{c.dead ? ' (dead)' : ''}</option>)}
-                </select>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
-                <span style={{ ...rowLabel, width: 40 }}>Clip</span>
-                <select value={eng?.actorById(a.id)?.currentClip?.id ?? ''} onChange={(e) => { const c = animals.clipsOf(a.id).find((x) => x.id === e.target.value); if (c) animals.onClip(a.id, c); }} style={selStyle}>
-                  {!eng?.actorById(a.id)?.currentClip && <option value="">No clip</option>}
-                  {animals.clipsOf(a.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
-            </>)}
-          </Section>
+          <Row id="model-animal" icon={<IcoUser size={14} />} name="Animal" state={coatLabel(a.animal.texture ?? null)} defaultOpen>
+            <Line>
+              <span style={{ ...rowLabel, width: 40 }}>Coat</span>
+              <select value={a.animal.texture ?? ''} onChange={(e) => animals.onCoat(a.id, e.target.value || null)} style={selStyle}>
+                {!a.animal.texture && <option value="">{coatLabel(null)}</option>}
+                {animals.coatsOf(a.id).map((c) => <option key={c.name} value={c.name}>{coatLabel(c.name)}{c.dead ? ' (dead)' : ''}</option>)}
+              </select>
+            </Line>
+            <Line>
+              <span style={{ ...rowLabel, width: 40 }}>Clip</span>
+              <select value={eng?.actorById(a.id)?.currentClip?.id ?? ''} onChange={(e) => { const c = animals.clipsOf(a.id).find((x) => x.id === e.target.value); if (c) animals.onClip(a.id, c); }} style={selStyle}>
+                {!eng?.actorById(a.id)?.currentClip && <option value="">No clip</option>}
+                {animals.clipsOf(a.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </Line>
+          </Row>
         )}
-        <Section id="model-transform" label="Transform">
-          {(<>
-            <div style={{ ...secLabel, marginTop: 0 }} title={a.driven ? 'Edits the key at the playhead' : undefined}>Position</div>
+        <Row id="model-transform" icon={<IcoMove size={14} />} name="Transform" state={`Facing ${facingDeg}°${a.stick ? ', on floor' : ''}`} defaultOpen>
+          <Fields cols={3}>
             {[0, 1, 2].map((i) => (
-              <div key={`p${i}`} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <span style={{ ...rowLabel, width: 12 }}>{AXIS[i]}</span>
-                <input type="range" aria-label={`Position ${AXIS[i]}`} min={-8} max={8} step={0.01} value={a.pos[i]} disabled={i === 1 && a.stick} onChange={(e) => setPos(i, Number(e.target.value))} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)', opacity: i === 1 && a.stick ? 0.4 : 1 }} />
-                <input type="number" aria-label={`Position ${AXIS[i]} value`} step={0.05} value={Number(a.pos[i].toFixed(3))} disabled={i === 1 && a.stick} onChange={(e) => setPos(i, Number(e.target.value))} style={fieldStyle} />
-              </div>
+              <ScrubField key={`p${i}`} axis={AXIS[i]} title={a.driven ? 'Edits the key at the playhead' : `Position ${AXIS[i]}`} value={a.pos[i]} step={0.005} wheelStep={0.05} digits={2}
+                min={-8} max={8} disabled={i === 1 && a.stick} onChange={(v) => setPos(i, v)} />
             ))}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }} title="Facing">
-              <span style={{ ...rowLabel, width: 12, display: 'grid' }}><IcoFacing /></span>
-              <input type="range" aria-label="Facing" min={-180} max={180} step={1} value={facingDeg} disabled={a.autoFace} onChange={(e) => { eng?.setActorFacingDeg(a.id, Number(e.target.value)); bump(); }} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)', opacity: a.autoFace ? 0.4 : 1 }} />
-              <input type="number" value={facingDeg} disabled={a.autoFace} onChange={(e) => { eng?.setActorFacingDeg(a.id, Number(e.target.value)); bump(); }} style={fieldStyle} />
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', marginTop: 8 }}>
-              <Switch on={a.stick} onChange={(v) => { eng?.setActorStick(a.id, v); bump(); }} label="Stick to floor" title="Stand on the prop or floor below" />
-              <Switch on={a.autoFace} onChange={(v) => { eng?.setActorAutoFace(a.id, v); bump(); }} label="Auto-face" title="Face the direction of travel" />
-            </div>
-          </>)}
-        </Section>
+          </Fields>
+          <Line>
+            <div style={{ width: 120 }}><ScrubField axis="Facing" value={facingDeg} step={0.5} wheelStep={15} unit="°" min={-180} max={180} disabled={a.autoFace} onChange={(v) => { eng?.setActorFacingDeg(a.id, Math.round(v)); bump(); }} /></div>
+          </Line>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px' }}>
+            <Switch on={a.stick} onChange={(v) => { eng?.setActorStick(a.id, v); bump(); }} label="Stick to floor" title="Stand on the prop or floor below" />
+            <Switch on={a.autoFace} onChange={(v) => { eng?.setActorAutoFace(a.id, v); bump(); }} label="Auto-face" title="Face the direction of travel" />
+          </div>
+        </Row>
 
         {eng && actors.filter((x) => !x.animal).length > 1 && (
-          <Section id="model-pair" label="Paired animation">
+          <Row id="model-pair" icon={<IcoUsers size={14} />} name="Paired animation" defaultOpen>
             <PairSection eng={eng} a={a} actors={actors} bump={bump} onExport={onExportPair} />
-          </Section>
+          </Row>
         )}
 
-        <Section id="model-follow" label="Follow" defaultOpen={false}>
-          {(<>
-            <div style={{ marginTop: 6 }}>
-              <Switch on={!!a.follow} disabled={!others.length} onChange={(v) => { eng?.setActorFollow(a.id, v ? { target: others[0].id, bone: null, offset: [0, 0, -0.8], lag: 0 } : null); bump(); }}
-                label="Follow" title={!others.length ? 'Add another survivor or animal first' : held ? 'Following unpairs it' : 'Its own position keys stack on top'} />
+        <Row id="model-follow" icon={<IcoLink size={14} />} name="Follow" on={!!fl} state={fl ? actors.find((x) => x.id === fl.target)?.name ?? 'Someone' : 'Off'}
+          action={<Switch on={!!a.follow} disabled={!others.length} onChange={(v) => { eng?.setActorFollow(a.id, v ? { target: others[0].id, bone: null, offset: [0, 0, -0.8], lag: 0 } : null); bump(); }}
+            label="" title={!others.length ? 'Add another survivor or animal first' : held ? 'Following unpairs it' : 'Its own position keys stack on top'} />}>
+          {fl && (<>
+            <Line>
+              <span style={{ ...rowLabel, width: 46 }}>Target</span>
+              <select value={fl.target} onChange={(e) => setFollow({ target: e.target.value })} style={selStyle}>
+                {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </Line>
+            <Line>
+              <span style={{ ...rowLabel, width: 46 }}>Handle</span>
+              <select value={fl.bone ?? ''} onChange={(e) => setFollow({ bone: e.target.value || null })} style={selStyle} title="Follow a hand or another handle">
+                <option value="">Whole body</option>
+                {(eng?.followBoneOptions(fl.target) ?? []).map((h) => <option key={h.bone} value={h.bone}>{h.label}</option>)}
+              </select>
+            </Line>
+            <div title="Turns with the target">
+              <Fields cols={3}>
+                {(['Right', 'Up', 'Fwd'] as const).map((lbl, i) => (
+                  <ScrubField key={lbl} axis={lbl} value={fl.offset[i]} step={0.005} wheelStep={0.05} digits={2} min={-4} max={4}
+                    onChange={(v) => { const o = [...fl.offset] as [number, number, number]; o[i] = v; setFollow({ offset: o }); }} />
+                ))}
+              </Fields>
             </div>
-            {fl && (<>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
-                <span style={{ ...rowLabel, width: 46 }}>Target</span>
-                <select value={fl.target} onChange={(e) => setFollow({ target: e.target.value })} style={selStyle}>
-                  {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
-                <span style={{ ...rowLabel, width: 46 }}>Handle</span>
-                <select value={fl.bone ?? ''} onChange={(e) => setFollow({ bone: e.target.value || null })} style={selStyle}
-                  title="Follow a hand or another handle">
-                  <option value="">Whole body</option>
-                  {(eng?.followBoneOptions(fl.target) ?? []).map((h) => <option key={h.bone} value={h.bone}>{h.label}</option>)}
-                </select>
-              </div>
-              <div style={{ ...secLabel, marginTop: 8 }} title="Turns with the target">Offset</div>
-              {(['Right', 'Up', 'Forward'] as const).map((lbl, i) => (
-                <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <span style={{ ...rowLabel, width: 46 }}>{lbl}</span>
-                  <input type="range" aria-label={`Offset ${lbl}`} min={-4} max={4} step={0.05} value={fl.offset[i]} onChange={(e) => { const o = [...fl.offset] as [number, number, number]; o[i] = Number(e.target.value); setFollow({ offset: o }); }} style={{ flex: 1, minWidth: 0, accentColor: 'var(--accent)' }} />
-                  <input type="number" step={0.1} value={Number(fl.offset[i].toFixed(2))} onChange={(e) => { const o = [...fl.offset] as [number, number, number]; o[i] = Number(e.target.value); setFollow({ offset: o }); }} style={fieldStyle} />
-                </div>
-              ))}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }} title="Target needs position keys">
-                <span style={{ ...rowLabel, width: 46 }}>Lag</span>
-                <input type="number" min={0} step={1} value={fl.lag} onChange={(e) => setFollow({ lag: Math.max(0, Math.round(Number(e.target.value))) })} style={fieldStyle} />
-                <span style={unit}>frames</span>
-              </div>
-              {followChain && <div style={{ fontSize: 11, marginTop: 8, color: followChain.loop ? 'var(--danger)' : 'var(--accent-text)', wordBreak: 'break-word' }}>{followChain.text}</div>}
-            </>)}
+            <Line title="Target needs position keys">
+              <div style={{ width: 120 }}><ScrubField axis="Lag" value={fl.lag} step={0.2} wheelStep={1} unit="fr" min={0} max={240} onChange={(v) => setFollow({ lag: Math.max(0, Math.round(v)) })} /></div>
+            </Line>
+            {followChain && <div style={{ fontSize: 11, color: followChain.loop ? 'var(--danger)' : 'var(--muted)', wordBreak: 'break-word' }}>{followChain.text}</div>}
           </>)}
-        </Section>
+        </Row>
 
-        <Section id="model-anim" label="Animation">
-          {(<>
-            <div style={{ fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title="Pick clips on the Animate tab">{a.clip.name ?? 'No clip'}</div>
-            {onOpenTimeline && (
-              <button type="button" className="secondary" onClick={onOpenTimeline} title="Open the timeline"
-                style={{ marginTop: 8, height: 28, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}><IcoTimeline size={14} />Timing</button>
-            )}
-            {held && <div style={{ fontSize: 11, color: 'var(--warn)', marginTop: 6 }}>Timed by {pair?.holderName}</div>}
-          </>)}
-        </Section>
+        <Row id="model-anim" icon={<IcoFilm size={14} />} name="Animation" state={a.clip.name ?? 'No clip'} stateTitle="Pick clips on the Animate tab"
+          action={onOpenTimeline ? <Tool onClick={onOpenTimeline} title="Open the timeline"><IcoTimeline size={14} /></Tool> : undefined}
+          warn={held ? <div style={{ fontSize: 11, color: 'var(--muted)', margin: '-4px 0 8px' }}>Timed by {pair?.holderName}</div> : undefined} />
       </>)}
       {!a && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Click a survivor</div>}
     </Panel>

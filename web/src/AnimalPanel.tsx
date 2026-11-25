@@ -8,7 +8,7 @@ export type AnimalDef = {
 };
 export type AnimalTex = { name: string; base: string; isMod: boolean; modName: string | null; dead?: boolean; score?: number };
 
-const secLabel: CSSProperties = { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginBottom: 6 };
+const secLabel: CSSProperties = { fontSize: 11, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 };
 const cardStyle = (on: boolean): CSSProperties => ({
   display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 4, padding: 4, borderRadius: 6, cursor: 'pointer', minWidth: 0,
   border: `1px solid ${on ? 'var(--accent)' : 'var(--line)'}`, background: on ? 'var(--accent-soft)' : 'var(--panel)', color: 'var(--text)',

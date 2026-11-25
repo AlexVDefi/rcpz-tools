@@ -4,7 +4,7 @@ import { Tool } from '../ui/Panel';
 import { IcoCheck, IcoExport, IcoLink, IcoPlay, IcoX, Svg } from '../ui/icons';
 
 const lbl: CSSProperties = { fontSize: 11, color: 'var(--muted)' };
-const head: CSSProperties = { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)', marginTop: 12 };
+const head: CSSProperties = { fontSize: 11, fontWeight: 600, color: 'var(--muted)', marginTop: 12 };
 const field: CSSProperties = { width: 58, height: 24, boxSizing: 'border-box', fontSize: 12, padding: '0 4px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' };
 const sel: CSSProperties = { flex: 1, minWidth: 0, height: 24, fontSize: 12, padding: '0 4px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' };
 const note: CSSProperties = { fontSize: 11, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 };

@@ -1,8 +1,8 @@
-import { Children, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
-import { IconBtn, IconMenu, IconSegmented, Panel, ScrubField, Segmented, Switch, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
+import { Gap, IconBtn, IconMenu, IconSegmented, Line, Panel, Row, ScrubField, Segmented, Switch, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
 import { Dialog } from './ui/Dialog';
 import { useWheelStep } from './ui/wheel';
 import { IcoAutoPose, IcoRotate, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHelp, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSpread, IcoSword, IcoTarget, IcoTrash, IcoTree, IcoUsers, IcoX } from './ui/icons';
@@ -208,37 +208,10 @@ function HoldDetail({ eng, nodes, bump }: { eng: CharacterEngine; nodes: string[
   );
 }
 
-/** One hold the selected handle can make: name, state and the one action that applies now; the rest folds away. */
-function LinkRow({ id, icon, name, nameTitle, state, stateTitle, on, action, warn, children }: {
-  id: string; icon: ReactNode; name: string; nameTitle?: string; state: string; stateTitle?: string; on: boolean;
-  action?: ReactNode; warn?: ReactNode; children?: ReactNode;
-}) {
-  const [o, toggle] = useSection(id, false);
-  const m = useMobileUI(), more = Children.toArray(children).length > 0, open = o && more;
-  return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: m ? 48 : 40 }}>
-        <button type="button" onClick={more ? toggle : undefined} aria-expanded={more ? open : undefined} disabled={!more} title={nameTitle}
-          style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', background: 'none', border: 'none', cursor: more ? 'pointer' : 'default', color: 'var(--text)', textAlign: 'left', opacity: 1 }}>
-          <span style={{ display: 'grid', color: on ? 'var(--text)' : 'var(--muted)', flexShrink: 0 }}>{icon}</span>
-          <span style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{name}</span>
-          <span title={stateTitle} style={{ fontSize: 11, color: on ? 'var(--text)' : 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{state}</span>
-          {more && <span style={{ display: 'grid', color: 'var(--muted)', flexShrink: 0, marginLeft: 'auto' }}><IcoChevron size={12} rot={open ? 180 : 0} /></span>}
-        </button>
-        {action}
-      </div>
-      {warn}
-      {open && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 12 }}>{children}</div>}
-    </div>
-  );
-}
-
 const RowAction = ({ on, label, onClick, title, disabled }: { on: boolean; label: string; onClick: () => void; title: string; disabled?: boolean }) => (
   <span className="pz-rowact"><Tool disabled={disabled} onClick={onClick} title={title}>{on ? <IcoHandOpen size={14} /> : <IcoHandGrab size={14} />}{on ? 'Release' : label}</Tool></span>
 );
 
-const Line = ({ children }: { children: ReactNode }) => <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{children}</div>;
-const Gap = () => <span style={{ flex: 1 }} />;
 const BlendField = ({ value, onChange }: { value: number; onChange: (v: number) => void }) => (
   <div style={{ width: 104 }} title="Frames to ease over"><ScrubField axis="Blend" value={value} step={0.2} wheelStep={1} unit="fr" min={0} max={30} onChange={(v) => onChange(Math.round(v))} /></div>
 );
@@ -251,7 +224,7 @@ function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string
   if (!st) return null;
   const state = st.w >= 0.999 ? (st.stay ? 'Riding' : 'In hand') : st.w <= 0.001 ? 'Released' : ease(st.w);
   return (
-    <LinkRow id="pose-row-follow" icon={<IcoSword size={14} />} name="Held item" nameTitle={st.label} state={state} on={st.held}
+    <Row id="pose-row-follow" icon={<IcoSword size={14} />} name="Held item" nameTitle={st.label} state={state} on={st.held}
       action={<RowAction on={st.held} label="Pick up" onClick={() => { if (st.held ? eng.followLetGo(prop) : eng.followPickUp(prop)) bump(); }} title={st.held ? 'Release at this frame' : 'Pick up at this frame'} />}>
       <Line>
         <span style={{ fontSize: 11, color: 'var(--muted)' }}>After release</span>
@@ -265,7 +238,7 @@ function FollowSection({ eng, prop, bump }: { eng: CharacterEngine; prop: string
         <Gap />
         {st.has && <Tool onClick={() => { eng.removeFollowLane(prop); bump(); }} title="Clear releases, hold all clip"><IcoTrash size={14} /></Tool>}
       </Line>
-    </LinkRow>
+    </Row>
   );
 }
 
@@ -277,7 +250,7 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
   const want = st.has ? st.target ?? '' : pick || st.options[0]?.bone || '';
   const options = st.target && !st.options.some((o) => o.bone === st.target) ? [{ bone: st.target, label: st.targetLabel ?? st.target, cm: -1 }, ...st.options] : st.options;
   return (
-    <LinkRow id="pose-row-contact" icon={<IcoUsers size={14} />} name={partner} nameTitle={`Hold onto ${partner}`} state={state} on={st.holding}
+    <Row id="pose-row-contact" icon={<IcoUsers size={14} />} name={partner} nameTitle={`Hold onto ${partner}`} state={state} on={st.holding}
       action={<RowAction on={st.holding} label="Hold" disabled={!st.holding && !want} onClick={() => { if (st.holding ? eng.contactOff(name) : eng.contactOn(name, want || undefined)) bump(); }} title={st.holding ? 'Release at this frame' : 'Hold from this frame'} />}
       warn={shortBy(st.short)}>
       <select value={want} onChange={(e) => { if (st.has) { if (eng.setContactTarget(name, e.target.value)) bump(); } else setPick(e.target.value); }}
@@ -290,7 +263,7 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
         <Tool active={eng.gripHereOnly()} onClick={() => { eng.setGripHereOnly(!eng.gripHereOnly()); bump(); }} title="Edit this frame only"><IcoFrame size={14} /></Tool>
         {st.has && <Tool onClick={() => { eng.removeContact(name); bump(); }} title="Remove this hold"><IcoTrash size={14} /></Tool>}
       </Line>
-    </LinkRow>
+    </Row>
   );
 }
 
@@ -309,7 +282,7 @@ function GripSection({ eng, hand, bump, holdAll }: { eng: CharacterEngine; hand:
   );
   const deg = Math.PI / 180;
   return (
-    <LinkRow id="pose-row-grip" icon={<IcoHandGrab size={14} />} name="Two-hand grip" nameTitle={st.item ? `Grip ${st.item} with both hands` : `Grip what the ${st.otherLabel} holds`}
+    <Row id="pose-row-grip" icon={<IcoHandGrab size={14} />} name="Two-hand grip" nameTitle={st.item ? `Grip ${st.item} with both hands` : `Grip what the ${st.otherLabel} holds`}
       state={state} stateTitle={st.blocked ?? st.item ?? undefined} on={st.holding}
       action={st.blocked ? undefined : <RowAction on={st.holding} label="Grip" onClick={() => { if (st.holding ? eng.gripOff(hand) : eng.gripOn(hand)) bump(); }} title={st.holding ? 'Release at this frame' : st.has ? 'Grip the last spot again' : 'Grip for the whole clip'} />}
       warn={st.blocked ? null : shortBy(st.short)}>
@@ -342,7 +315,7 @@ function GripSection({ eng, hand, bump, holdAll }: { eng: CharacterEngine; hand:
         </Line>
       </>)}
       {holdOpen && holdAll && <HoldAllModal poses={holdAll.poses} onClose={() => setHoldOpen(false)} onRun={(mode, release) => { setHoldOpen(false); holdAll.run(mode, release); }} />}
-    </LinkRow>
+    </Row>
   );
 }
 

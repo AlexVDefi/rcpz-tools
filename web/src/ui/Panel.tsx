@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { Children, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useWheelStep } from './wheel';
 
-export type PanelId = 'scene' | 'camera' | 'pose' | 'physics' | 'model' | 'prop';
+export type PanelId = 'equip' | 'scene' | 'camera' | 'pose' | 'physics' | 'model' | 'prop';
 export type FloatPos = { x: number; y: number };
 
 export type PanelLayout = {
@@ -174,34 +174,45 @@ const loadSections = (): Record<string, boolean> => { try { return JSON.parse(lo
 /** Open state of a collapsible section, kept per viewer across sessions. */
 export function useSection(id: string, defaultOpen = true): [boolean, () => void] {
   const [open, setOpen] = useState(() => loadSections()[id] ?? defaultOpen);
-  useEffect(() => { try { localStorage.setItem(SEC_KEY, JSON.stringify({ ...loadSections(), [id]: open })); } catch { /* per-viewer only */ } }, [id, open]);
+  useEffect(() => { if (!id) return; try { localStorage.setItem(SEC_KEY, JSON.stringify({ ...loadSections(), [id]: open })); } catch { /* per-viewer only */ } }, [id, open]);
   return [open, () => setOpen((v) => !v)];
 }
 
-export function Section({ id, label, defaultOpen = true, right, children }: { id: string; label: ReactNode; defaultOpen?: boolean; right?: ReactNode; children: ReactNode }) {
-  const [open, toggle] = useSection(id, defaultOpen);
-  const m = useMobileUI();
+/** A titled row: icon, name, its current state and one action, with the details folded away under it. */
+export function Row({ id, icon, name, nameTitle, state, stateTitle, on, action, warn, defaultOpen = false, open: openProp, onToggle, dim, children }: {
+  id: string; icon?: ReactNode; name: ReactNode; nameTitle?: string; state?: ReactNode; stateTitle?: string; on?: boolean;
+  action?: ReactNode; warn?: ReactNode; defaultOpen?: boolean; open?: boolean; onToggle?: () => void; dim?: boolean; children?: ReactNode;
+}) {
+  const [stored, toggleStored] = useSection(openProp === undefined ? id : '', defaultOpen);
+  const o = openProp ?? stored, toggle = onToggle ?? toggleStored;
+  const m = useMobileUI(), more = Children.toArray(children).length > 0, open = o && more;
   return (
-    <div style={{ borderTop: '1px solid var(--line)', margin: m ? '0 -14px' : '0 -12px', padding: m ? '0 14px' : '0 12px' }}>
-      <SectionHead label={label} open={open} onToggle={toggle} right={right} />
-      {open && <div style={{ paddingBottom: 10 }}>{children}</div>}
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: m ? 48 : 40 }}>
+        <button type="button" onClick={more ? toggle : undefined} aria-expanded={more ? open : undefined} disabled={!more} title={nameTitle}
+          style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', background: 'none', border: 'none', cursor: more ? 'pointer' : 'default', color: 'var(--text)', textAlign: 'left', opacity: 1 }}>
+          {icon && <span style={{ display: 'grid', color: on === false ? 'var(--muted)' : 'var(--text)', flexShrink: 0 }}>{icon}</span>}
+          <span style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flexShrink: 0, maxWidth: '70%', opacity: dim ? 0.45 : 1 }}>{name}</span>
+          {state != null && <span title={stateTitle} style={{ fontSize: 11, color: on ? 'var(--text)' : 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{state}</span>}
+          {more && <span style={{ display: 'grid', color: 'var(--muted)', flexShrink: 0, marginLeft: 'auto' }}><IcoChev open={open} /></span>}
+        </button>
+        {action}
+      </div>
+      {warn}
+      {open && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 12 }}>{children}</div>}
     </div>
   );
 }
 
-export function SectionHead({ label, open, onToggle, right }: { label: ReactNode; open: boolean; onToggle: () => void; right?: ReactNode }) {
-  const m = useMobileUI();
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: m ? 44 : 32 }}>
-      <button type="button" onClick={onToggle} aria-expanded={open}
-        style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '8px 0', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', textAlign: 'left' }}>
-        <svg width={9} height={9} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .12s' }}><path d="M9 6l6 6-6 6" /></svg>
-        <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
-      </button>
-      {right}
-    </div>
-  );
+export function Section({ id, label, defaultOpen = true, right, icon, state, children }: { id: string; label: ReactNode; defaultOpen?: boolean; right?: ReactNode; icon?: ReactNode; state?: ReactNode; children: ReactNode }) {
+  return <Row id={id} icon={icon} name={label} state={state} action={right} defaultOpen={defaultOpen}>{children}</Row>;
 }
+
+export const Line = ({ children, title }: { children: ReactNode; title?: string }) => <div title={title} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>{children}</div>;
+export const Gap = () => <span style={{ flex: 1 }} />;
+/** Equal columns of fields, e.g. X Y Z. */
+export const Fields = ({ cols, children }: { cols: number; children: ReactNode }) => <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 6 }}>{children}</div>;
+const IcoChev = ({ open }: { open: boolean }) => <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .12s' }}><path d="M6 9l6 6 6-6" /></svg>;
 
 export function Switch({ on, onChange, label, title, disabled }: { on: boolean; onChange: (v: boolean) => void; label: ReactNode; title?: string; disabled?: boolean }) {
   const m = useMobileUI(), tw = m ? 40 : 28, th = m ? 24 : 16;
@@ -318,20 +329,20 @@ export function IconSegmented<T extends string>({ value, options, onChange }: { 
 }
 
 /** A number field whose axis letter drags to scrub and that steps on scroll (Shift faster, Ctrl finer). */
-export function ScrubField({ axis, value, step, wheelStep = step * 2, digits = 0, unit, min, max, onChange, onScrub }: { axis: string; value: number; step: number; wheelStep?: number; digits?: number; unit?: string; min?: number; max?: number; onChange: (v: number) => void; onScrub?: (on: boolean) => void }) {
+export function ScrubField({ axis, value, step, wheelStep = step * 2, digits = 0, unit, min, max, onChange, onScrub, disabled, title }: { axis: string; value: number; step: number; wheelStep?: number; digits?: number; unit?: string; min?: number; max?: number; onChange: (v: number) => void; onScrub?: (on: boolean) => void; disabled?: boolean; title?: string }) {
   const m = useMobileUI();
   const drag = useRef<{ x: number; v: number } | null>(null);
   const clamp = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
   const [text, setText] = useState<string | null>(null);
   const wheel = useWheelStep<HTMLLabelElement>((s) => onChange(clamp(+(value + s.dir * wheelStep * (s.shift ? 10 : s.ctrl ? 0.1 : 1)).toFixed(Math.max(digits, 0) + 2))), onScrub);
   return (
-    <label ref={wheel} data-wheel className={`pz-field${m ? ' pz-mobile' : ''}`}>
+    <label ref={wheel} data-wheel aria-disabled={disabled || undefined} title={title} className={`pz-field${m ? ' pz-mobile' : ''}`} style={disabled ? { opacity: 0.45, pointerEvents: 'none' } : undefined}>
       <span title={`Drag to change ${axis}`}
-        onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, v: value }; onScrub?.(true); }}
+        onPointerDown={(e) => { if (e.button !== 0 || disabled) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, v: value }; onScrub?.(true); }}
         onPointerMove={(e) => { const d = drag.current; if (!d) return; const k = e.shiftKey ? 10 : e.ctrlKey ? 0.1 : 1; onChange(clamp(+(d.v + (e.clientX - d.x) * step * k).toFixed(Math.max(digits, 0) + 2))); }}
         onPointerUp={() => { if (drag.current) { drag.current = null; onScrub?.(false); } }}
         onLostPointerCapture={() => { if (drag.current) { drag.current = null; onScrub?.(false); } }}>{axis}</span>
-      <input inputMode="decimal" value={text ?? value.toFixed(digits)} onFocus={(e) => { setText(value.toFixed(digits)); e.currentTarget.select(); }}
+      <input inputMode="decimal" disabled={disabled} value={text ?? value.toFixed(digits)} onFocus={(e) => { setText(value.toFixed(digits)); e.currentTarget.select(); }}
         onChange={(e) => { setText(e.target.value); const v = Number(e.target.value); if (e.target.value.trim() !== '' && Number.isFinite(v)) onChange(clamp(v)); }}
         onBlur={() => setText(null)} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
       {unit && <em>{unit}</em>}
@@ -371,7 +382,7 @@ export function IconMenu({ icon, title, items }: { icon: ReactNode; title: strin
 }
 
 export const ui = {
-  label: { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted)' } as CSSProperties,
+  label: { fontSize: 11, fontWeight: 500, color: 'var(--muted)' } as CSSProperties,
   note: { fontSize: 11, color: 'var(--muted)', lineHeight: 1.5 } as CSSProperties,
   btn: (on = true, primary = false, danger = false): CSSProperties => ({ flex: 1, padding: '6px 8px', fontSize: 12, borderRadius: 6, border: `1px solid ${danger ? 'var(--danger)' : primary && on ? 'var(--accent)' : 'transparent'}`, background: primary && on ? 'var(--accent)' : 'var(--raised)', color: danger ? 'var(--danger)' : primary && on ? 'var(--on-accent)' : on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : 0.5, cursor: on ? 'pointer' : 'default' }),
   field: { fontSize: 11, padding: '3px 5px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' } as CSSProperties,
