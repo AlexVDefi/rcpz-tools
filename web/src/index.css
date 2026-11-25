@@ -49,6 +49,7 @@ code { background: #00000055; padding: 1px 5px; border-radius: 4px; }
 @keyframes thumbspin { to { transform: rotate(360deg); } }
 
 .pz-tool { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; min-width: 28px; padding: 0 6px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; line-height: 1; white-space: nowrap; transition: background .12s ease, color .12s ease, border-color .12s ease; }
+.pz-tool > svg { flex-shrink: 0; }
 .pz-tool:hover:not(:disabled) { background: rgba(255,255,255,.07); color: var(--text); filter: none; }
 .pz-tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
 .pz-tool[aria-pressed="true"]:hover:not(:disabled) { background: rgba(61,111,230,.3); color: #c4d5ff; }

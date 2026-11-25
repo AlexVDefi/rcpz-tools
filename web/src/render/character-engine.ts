@@ -426,6 +426,7 @@ export class CharacterEngine {
   scene = new THREE.Scene();
   perspCam = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
   isoCam: IsoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
+  orthoCam: IsoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100); // numpad axis views, until the view is turned
   camera: THREE.Camera = this.perspCam;
   camMode: 'orbit' | 'iso' = 'orbit';
   orbit: ReturnType<typeof makeOrbit>;
@@ -557,7 +558,7 @@ export class CharacterEngine {
     this.buildActorRing(this.active);
     this.orbit = makeOrbit(() => this.camera as THREE.PerspectiveCamera, canvas);
     // dragging the mouse in the locked PZ-iso view drops back to free orbit
-    this.orbit.onInteract = () => { this.autoFrame = false; if (this.camMode === 'iso') this.setCamMode('orbit'); };
+    this.orbit.onInteract = () => { this.autoFrame = false; if (this.camMode === 'iso') this.setCamMode('orbit'); else this.setOrthoView(false); };
     this.orbit.onAdjust = () => { this.autoFrame = false; }; // any pan/zoom/touch also ends auto-framing
     this.orbit.suspendTouch = (n) => this.propMode && !this.camLock && n >= 2 && this.selection.length > 0; // two fingers transform the selected prop(s), not the camera
     this.initTileInput(canvas);
@@ -1387,6 +1388,7 @@ export class CharacterEngine {
   setShot(patch: Partial<CameraShot>, opt: { keepFraming?: boolean; keepMode?: boolean } = {}) {
     const st = this.orbit.state, turn = patch.yaw != null || patch.pitch != null || patch.roll != null;
     if (this.camMode === 'iso' && !opt.keepMode && (turn || patch.lens !== undefined || patch.fstop != null)) this.setCamMode('orbit');
+    if (!opt.keepMode && (turn || patch.lens !== undefined || patch.fstop != null)) this.setOrthoView(false);
     if (this.camMode === 'iso') patch = { ...patch, yaw: undefined, pitch: undefined, roll: undefined }; // the iso angle is fixed
     this.autoFrame = false;
     if (patch.lens !== undefined) {
@@ -1482,11 +1484,11 @@ export class CharacterEngine {
       if (rh > h) { rh = h; rw = h * aspect; }
       const left = (w - rw) / 2, top = (h - rh) / 2;
       this.viewRect = { x: Math.round(left * pr), y: Math.round((h - top - rh) * pr), w: Math.round(rw * pr), h: Math.round(rh * pr) };
-      this.perspCam.aspect = aspect; this.isoCam.__aspect = aspect;
+      this.perspCam.aspect = aspect; this.isoCam.__aspect = aspect; this.orthoCam.__aspect = aspect;
       this.onViewfinder?.({ left, top, width: rw, height: rh });
     } else {
       this.viewRect = null;
-      this.perspCam.aspect = w / h; this.isoCam.__aspect = w / h;
+      this.perspCam.aspect = w / h; this.isoCam.__aspect = w / h; this.orthoCam.__aspect = w / h;
       this.onViewfinder?.(null);
     }
     this.blurSig = NaN; // setSize wiped the canvas, even at an unchanged size
@@ -1593,7 +1595,17 @@ export class CharacterEngine {
     this.onCamMode?.('orbit');
   }
 
-  /** Blender numpad views, taken relative to the active survivor's facing rather than world axes. */
+  orthoViewOn(): boolean { return this.camera === this.orthoCam; }
+  /** Swap the free camera between perspective and orthographic, scaling the distance so the subject keeps its size on screen. */
+  private setOrthoView(on: boolean) {
+    if (on === this.orthoViewOn() || this.camMode !== 'orbit') return;
+    const k = Math.tan((this.perspCam.fov * Math.PI / 180) / 2) / 0.42; // the ortho view spans radius * 0.42 each way (three-core apply)
+    this.orbit.state.radius *= on ? k : 1 / k;
+    this.camera = on ? this.orthoCam : this.perspCam;
+    this.fit(); this.orbit.apply();
+    this.onCamMode?.('orbit');
+  }
+  /** Blender numpad views, taken relative to the active survivor's facing rather than world axes; the axis views are orthographic. */
   viewNumpad(view: CameraView) {
     const st = this.orbit.state, step = Math.PI / 12, EDGE = 0.05;
     if (view === 'frame') { const { theta, phi } = st; this.recenter(); this.autoFrame = false; st.theta = theta; st.phi = phi; this.orbit.apply(); return; }
@@ -1618,6 +1630,7 @@ export class CharacterEngine {
       case 'orbitDown': st.phi = Math.min(Math.PI - EDGE, st.phi + step); break;
     }
     this.orbit.apply();
+    this.setOrthoView(!view.startsWith('orbit'));
   }
 
   /** Fit the whole body in view, centered, keeping the current orbit angle. This rig's retarget
@@ -1719,13 +1732,13 @@ export class CharacterEngine {
     this.vw = w; this.vh = h; this.viewRect = null;
     this.perspCam.aspect = w / h;
     this.applyLens();
-    this.isoCam.__aspect = w / h;
+    this.isoCam.__aspect = w / h; this.orthoCam.__aspect = w / h;
     this.orbit.apply();
     return () => {
       this.renderer.setPixelRatio(prev.pr);
       this.renderer.setSize(prev.vw / prev.pr, prev.vh / prev.pr, false);
       this.perspCam.aspect = prev.aspect; this.perspCam.updateProjectionMatrix();
-      this.isoCam.__aspect = prev.aspect;
+      this.isoCam.__aspect = prev.aspect; this.orthoCam.__aspect = prev.aspect;
       this.playing = prev.playing; this.turntable = prev.turntable;
       this.t = prev.t; this.spin = prev.spin;
       this.paused = false; this.exportQuality = 'frames';
@@ -2166,6 +2179,12 @@ export class CharacterEngine {
     canvas.addEventListener('pointerup', (e) => {
       if (this.modal) { if (e.button === 2) this.modalCancel(); else this.modalConfirm(); return; } // the release confirms (or right-click cancels) and nothing else, so the prop stays selected
       if (this.boneModal) { if (this.dragMove) { this.updateBoneModal(this.dragMove.x, this.dragMove.y); this.dragMove = null; } if (e.button === 2) this.cancelBoneModal(); else this.confirmBoneModal(); return; } // apply the final cursor position before confirming (coalescing may have one pending), then release confirms / right-click cancels
+      if (this.pending) { // drop the prop where it sits (a click/tap), or right-click to cancel; ahead of pose editing, as on pointerdown
+        const d = this.pendingDown; this.pendingDown = null;
+        if (e.button === 2) { this.cancelPropPlacement(); return; }
+        if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) { if (e.pointerType === 'touch') this.movePending(this.aimClient(e)); this.commitPending(); }
+        return;
+      }
       if (this.editMode) { // finish a pose drag (or a plain click that just selected)
         this.orbit.enabled = true;
         if (this.marquee?.bones) { // shift-drag box: add every node inside it to the selection
@@ -2179,12 +2198,6 @@ export class CharacterEngine {
         else if (this.editDownEmpty && Math.hypot(e.clientX - this.editDownEmpty.x, e.clientY - this.editDownEmpty.y) < 5 && this.selectedBones.length) { this.selectedBones = []; this.onBoneSelect?.([]); this.updateBoneHighlight(); } // a click (not an orbit drag) on empty space clears the bone selection
         this.editDownEmpty = null; this.editToggleOff = null;
         this.renderer.domElement.style.cursor = this.hoverBone ? 'grab' : '';
-        return;
-      }
-      if (this.pending) { // drop the prop where it sits (a click/tap), or right-click to cancel
-        const d = this.pendingDown; this.pendingDown = null;
-        if (e.button === 2) { this.cancelPropPlacement(); return; }
-        if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) { if (e.pointerType === 'touch') this.movePending(this.aimClient(e)); this.commitPending(); }
         return;
       }
       if (this.marquee) { // shift-drag box selects everything inside it; a shift-click toggles the one prop under the cursor

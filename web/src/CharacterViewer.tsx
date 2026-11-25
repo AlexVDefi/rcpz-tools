@@ -711,7 +711,6 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   const viewportRef = useRef<HTMLDivElement>(null), toolbarRef = useRef<HTMLDivElement>(null);
   const panelLayout = usePanelLayout(viewportRef, toolbarRef, 0, isMobile);
   const floatingRef = useRef(panelLayout.floating); floatingRef.current = panelLayout.floating;
-  const poseDocked = !isMobile && !panelLayout.floating.pose; // a docked pose panel takes its own column, so it never covers the body
   /** Show a panel in the dock (replacing whatever docked panel was there) or in its own window if it was torn off. */
   const openPanel = (id: PanelId, open = true) => {
     const set: Record<PanelId, (v: boolean) => void> = { equip: setEquipOpen, scene: setSceneOpen, camera: setCamOpen, pose: setEditOpen, physics: setPhysPanelOpen, model: setModelOpen, prop: setInspectorOpen };
@@ -722,6 +721,8 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   const lastSheetTab = useRef<PanelId>('scene');
   const openPanelRef = useRef(openPanel); openPanelRef.current = openPanel;
   const equipOpenRef = useRef(equipOpen); equipOpenRef.current = equipOpen;
+  const poseOpenRef = useRef(false); poseOpenRef.current = editState.active && editOpen;
+  const wasEditingRef = useRef(false);
   useEffect(() => { if (editState.active && isMobile) openPanel('pose'); }, [editState.active, isMobile]); // a phone has no Pose button: editing brings its tab up
   const [timelineOpen, setTimelineOpen] = useState(false); // the scene timeline outside pose editing (position keys, follow, paths)
   const [seqBuilding, setSeqBuilding] = useState<string | null>(null);
@@ -1011,14 +1012,19 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     eng.onViewfinder = setViewfinder; // studio letterbox rect (CSS px)
     eng.onPhysics = (s) => { setPhysics(s); setPhysicsOn(eng.physicsViewOn()); setBoneTick((t) => t + 1); };
     eng.onHistory = (u, r) => { setCanUndo(u); setCanRedo(r); setSceneTick((t) => t + 1); }; // every tile/prop commit, undo and redo passes here
-    eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) { setDrawerOpen(false); setSceneOpen(false); setEquipOpen(false); } else openPanel('prop'); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
+    eng.onPropSelect = (info) => { setSelectedProp(info); if (info) { if (isMobileRef.current) { setDrawerOpen(false); setSceneOpen(false); setEquipOpen(false); } else if (!poseOpenRef.current) openPanel('prop'); } }; // desktop: open the detail popover. mobile: the bottom bar owns it, so just free the canvas
     eng.onActors = (list, id) => { setActors(list); setActiveId(id); };
-    eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length && !isMobileRef.current) openPanel('model'); }; // a phone's sheet would cover the body the tap was aimed at
+    eng.onSceneSelect = (sel) => { setSceneSel(sel); if (sel.actors.length && !isMobileRef.current && !poseOpenRef.current) openPanel('model'); }; // a phone's sheet would cover the body the tap was aimed at
     eng.onActorWarn = (m) => notify(m);
     eng.onDuplicateActor = (srcId) => { void addSurvivorRef.current?.('duplicate', undefined, srcId); };
     eng.onMarquee = (r) => setMarqueeRect(r); // shift-drag box: draw it over the canvas
     eng.onTwist = (info) => setTwistInfo(info); // scroll-rotate: show the live angle + active axis over the bone
-    eng.onEditState = (s) => { setEditState(s); setEditOpen(s.active); if (s.active) { setSaveAsName(s.clip ? s.clip + '_Edited' : ''); setSceneOpen(false); setEquipOpen(false); setInspectorOpen(false); } else { setSelectedBones([]); setBoneSearch(''); } };
+    eng.onEditState = (s) => {
+      const starting = s.active && !wasEditingRef.current; wasEditingRef.current = s.active;
+      setEditState(s);
+      if (starting) openPanelRef.current('pose'); else if (!s.active) setEditOpen(false);
+      if (s.active) setSaveAsName(s.clip ? s.clip + '_Edited' : ''); else { setSelectedBones([]); setBoneSearch(''); }
+    };
     eng.onBoneSelect = setSelectedBones;
     eng.onDressState = setDressState; // skirt/dress toggle reflects worn-garment auto-show
     setDressState({ worn: eng.dressWornNow(), shown: eng.dressVisible() }); // seed from the already-loaded body
@@ -3363,7 +3369,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
             </svg>
           );
         })()}
-        {editState.active && editOpen && !poseDocked && (
+        {editState.active && editOpen && (
           <PoseEditorPanel
             pose={pose}
             engine={engineRef.current}
@@ -3385,15 +3391,6 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
         )}
         </PanelLayoutContext.Provider>
       </div>
-      {editState.active && editOpen && poseDocked && (
-        <aside aria-label="Pose" style={{ width: 312, flexShrink: 0, display: 'flex', flexDirection: 'column', minHeight: 0, borderLeft: '1px solid var(--line)', background: 'var(--float)' }}>
-          <PanelLayoutContext.Provider value={{ ...panelLayout, inFlow: true }}>
-            <PoseEditorPanel pose={pose} engine={engineRef.current} editState={editState} selectedBones={selectedBones} boneTick={boneTick}
-              onBrowseAnims={() => showLibrary('edited')} onSavedPoses={() => showLibrary('saved')} onExport={openEditorExport} idleName={idleClip?.name ?? null}
-              onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }} bump={() => setBoneTick((t) => t + 1)} holdAll={holdAll} clipLabel={clipLabel} />
-          </PanelLayoutContext.Provider>
-        </aside>
-      )}
       </div>
         <div style={{ flexShrink: 0, background: 'var(--float)', borderTop: '1px solid var(--line)' }}>
           {(editState.active || timelineOpen) && (() => {

@@ -64,8 +64,8 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   );
   const footer = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-      <Tool primary disabled={!savable} onClick={requestSave} title="Save animation">
-        <IcoSave size={14} />Save animation{dirty && savable && <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--sel)', marginLeft: 1 }} />}
+      <Tool primary disabled={!savable} onClick={requestSave} title={dirty && savable ? 'Save animation (unsaved changes)' : 'Save animation'}>
+        <IcoSave size={14} />Save{dirty && savable && <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--sel)', marginLeft: 1 }} />}
       </Tool>
       <Tool disabled={!eng?.canEditClip()} onClick={requestSaveAs} title={`Save as new (${bindLabel(k.saveAs)})`}><IcoSaveAs /></Tool>
       <span style={{ flex: 1 }} />
