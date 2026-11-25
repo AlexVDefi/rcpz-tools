@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom';
 import { clothingLocationsClash, listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
 import { SLOTS, BAG_REPLACEMENT, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
-import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem, type PhysicsSummary } from './render/character-engine';
+import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem, type PhysicsSummary, type PropXfValues } from './render/character-engine';
 import { SEQ_STORE, sigOf, type SeqEntry } from './sequence';
 import { parseCrowdFile, layoutCrowd, pickPoses, pickPosesFor, pickOutfit, rng, seedOf, DEFAULT_LAYOUT, type CrowdLayout, type CrowdEntry, type CrowdSlot, type PoseChoice, type Garment } from './crowd/crowd';
 import { PosePickerModal } from './crowd/PosePicker';
@@ -48,6 +48,7 @@ import { AnimalTab, type AnimalDef, type AnimalTex, type AnimalClip } from './An
 import { listVehicles, loadVehicleNames, resolveVehicle, randomVehiclePaint } from '@shared/vehicles.js';
 import type { VehicleAsset } from './render/vehicle-model';
 import { VehiclePaint } from './VehiclePaint';
+import { PropTransform } from './PropTransform';
 
 type AttachSlot = { slot: string; options: AttachOption[] };
 import { ThumbnailProvider } from './render/thumbnail-provider';
@@ -701,7 +702,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     }
   };
   type PropTexXf = { flipU: boolean; flipV: boolean; rot: number };
-  const [selectedProp, setSelectedProp] = useState<{ name: string; count: number; texXf: PropTexXf; sticky: boolean; align: boolean; attached: string | null; attachments: { slot: string; partName: string }[]; vehicle: { key: string; skin: number; paint: number[] } | null } | null>(null);
+  const [selectedProp, setSelectedProp] = useState<{ name: string; count: number; texXf: PropTexXf; sticky: boolean; align: boolean; attached: string | null; attachments: { slot: string; partName: string }[]; vehicle: { key: string; skin: number; paint: number[] } | null; xf: PropXfValues } | null>(null);
   const [marqueeRect, setMarqueeRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null); // shift-drag selection box, drawn over the canvas
   const [twistInfo, setTwistInfo] = useState<{ x: number; y: number; axis: 'view' | 'x' | 'y' | 'z'; dir: { x: number; y: number }; tilt: number } | null>(null); // scroll-rotate axis gizmo over the dragged bone
   const [editState, setEditState] = useState<{ active: boolean; clip: string | null; editable: boolean; bones: string[] }>({ active: false, clip: null, editable: false, bones: [] }); // animation pose editor
@@ -3273,7 +3274,6 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
         {selectedProp && inspectorOpen && !isMobile && (() => {
           const sp = selectedProp;
           const multi = sp.count > 1; // several props selected: shared actions only (texture/attachments are single-prop)
-          const secLabel: React.CSSProperties = { fontSize: 11, color: 'var(--muted)', marginBottom: 4 };
           const btn = (): React.CSSProperties => ({ height: 24, padding: '0 8px', fontSize: 12, borderRadius: 6, cursor: 'pointer', border: 'none', background: 'var(--raised)', color: 'var(--text)' });
           const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11, color: 'var(--muted)' };
           const slots = heldSlots.get(sp.name);
@@ -3289,62 +3289,48 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
                 <span style={{ flex: 1 }} />
                 <Tool danger onClick={() => engineRef.current?.deleteSelectedProp()} title={multi ? 'Delete all (Del)' : 'Delete (Del)'}><IcoTrash size={15} /></Tool>
               </div>
-              {multi && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>{isMobile ? 'Changes apply to all selected' : 'G, R and S act on all selected'}</div>}
-              {showGizmo && !multi && (
-                <div style={{ marginTop: 6 }}>
-                  <Segmented value={gizmoMode} onChange={applyGizmoMode}
-                    options={[{ id: 'translate', label: 'Move', title: 'Move (G)' }, { id: 'rotate', label: 'Rotate', title: 'Rotate (R)' }, { id: 'scale', label: 'Scale', title: 'Scale (S)' }]} />
-                </div>
+              {multi && <div style={{ fontSize: 11, color: 'var(--muted)' }}>G, R and S act on all selected. Hold Ctrl for fine steps.</div>}
+              {!multi && engineRef.current && (
+                <Row id="prop-transform" icon={<IcoMove size={14} />} name="Transform" state={showGizmo ? gizmoMode === 'translate' ? 'Move' : gizmoMode === 'rotate' ? 'Rotate' : 'Scale' : undefined} defaultOpen>
+                  {showGizmo && <Segmented value={gizmoMode} onChange={applyGizmoMode}
+                    options={[{ id: 'translate', label: 'Move', title: 'Move (G)' }, { id: 'rotate', label: 'Rotate', title: 'Rotate (R)' }, { id: 'scale', label: 'Scale', title: 'Scale (S)' }]} />}
+                  <PropTransform engine={engineRef.current} xf={sp.xf} />
+                </Row>
               )}
-              <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
-                <div style={secLabel}>Sticky</div>
-                <div style={row}>
-                  <Chip on={sp.sticky} onChange={setPropSticky} label="Sticky" title="Stick to what it's dropped on" />
-                  <span style={{ opacity: sp.sticky ? 1 : 0.4, pointerEvents: sp.sticky ? undefined : 'none' }}><Chip on={sp.align} onChange={setPropAlign} label="Align" title="Turn to match the surface" /></span>
-                  {multi
-                    ? <button className="secondary" onClick={detachProp} style={btn()}>Unstick all</button>
-                    : sp.attached
-                    ? <button className="secondary" onClick={detachProp} style={btn()}>Unstick</button>
-                    : <span style={{ opacity: 0.6 }} title={sp.sticky ? 'Drag onto something to stick' : undefined}>{sp.sticky ? 'Free' : 'Grounded'}</span>}
+              <Row id="prop-sticky" icon={<IcoLink size={14} />} name="Sticky" on={sp.sticky} state={multi ? undefined : sp.attached ? 'Stuck' : sp.sticky ? 'Free' : 'Grounded'}
+                action={<Switch on={sp.sticky} onChange={setPropSticky} label="" title="Stick to what it's dropped on" />}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ opacity: sp.sticky ? 1 : 0.4, pointerEvents: sp.sticky ? undefined : 'none' }}><Switch on={sp.align} onChange={setPropAlign} label="Align" title="Turn to match the surface" /></span>
+                  <span style={{ flex: 1 }} />
+                  {(multi || sp.attached) && <button className="secondary" onClick={detachProp} style={btn()}>{multi ? 'Unstick all' : 'Unstick'}</button>}
                 </div>
-                {!multi && sp.attached && (
-                  <div style={{ marginTop: 6, fontSize: 11, color: 'var(--accent-text)', wordBreak: 'break-all', lineHeight: 1.35 }}>On {sp.attached}</div>
-                )}
-              </div>
+                {!multi && sp.attached && <div style={{ fontSize: 11, color: 'var(--muted)', wordBreak: 'break-all', lineHeight: 1.35 }}>On {sp.attached}</div>}
+              </Row>
               {!multi && sp.vehicle && veh && (
-                <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
-                  <div style={secLabel}>Paint</div>
+                <Row id="prop-paint" icon={<IcoPalette size={14} />} name="Paint" defaultOpen>
                   <VehiclePaint paint={sp.vehicle.paint} onPaint={paintVehicle} onRandom={() => paintVehicle(randomVehiclePaint({ ...veh, forced: null }) as number[], true)} />
-                  {veh.skins.length > 1 && (
-                    <div style={{ marginTop: 8 }}>
-                      <SegWrap value={sp.vehicle.skin} onChange={(i) => { void skinVehicle(veh, i); }} options={veh.skins.map((s, i) => ({ id: i, label: s.split('/').pop() ?? s, title: s }))} />
-                    </div>
-                  )}
-                </div>
+                  {veh.skins.length > 1 && <SegWrap value={sp.vehicle.skin} onChange={(i) => { void skinVehicle(veh, i); }} options={veh.skins.map((s, i) => ({ id: i, label: s.split('/').pop() ?? s, title: s }))} />}
+                </Row>
               )}
               {!multi && !sp.vehicle && (
-              <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
-                <div style={secLabel}>Texture</div>
-                <div style={row}>
-                  <Chip on={sp.texXf.flipU} onChange={(v) => applyPropTexXf({ ...sp.texXf, flipU: v })} label="Flip U" />
-                  <Chip on={sp.texXf.flipV} onChange={(v) => applyPropTexXf({ ...sp.texXf, flipV: v })} label="Flip V" />
-                  <IconBtn small onClick={() => applyPropTexXf({ ...sp.texXf, rot: (sp.texXf.rot + 90) % 360 })} title="Rotate texture 90 degrees" badge={`${sp.texXf.rot}°`}><IcoRotate size={14} /></IconBtn>
-                </div>
-              </div>
+                <Row id="prop-texture" icon={<IcoImage size={14} />} name="Texture" state={sp.texXf.rot || sp.texXf.flipU || sp.texXf.flipV ? 'Changed' : undefined}>
+                  <div style={row}>
+                    <Chip on={sp.texXf.flipU} onChange={(v) => applyPropTexXf({ ...sp.texXf, flipU: v })} label="Flip U" />
+                    <Chip on={sp.texXf.flipV} onChange={(v) => applyPropTexXf({ ...sp.texXf, flipV: v })} label="Flip V" />
+                    <IconBtn small onClick={() => applyPropTexXf({ ...sp.texXf, rot: (sp.texXf.rot + 90) % 360 })} title="Rotate texture 90 degrees" badge={`${sp.texXf.rot}°`}><IcoRotate size={14} /></IconBtn>
+                  </div>
+                </Row>
               )}
               {!multi && slots?.length ? (
-                <div style={{ borderTop: '1px solid var(--line)', marginTop: 10, paddingTop: 9 }}>
-                  <div style={secLabel}>Attachments</div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {slots.map((s) => (
-                      <div key={s.slot} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
-                        <span style={{ minWidth: 50, color: 'var(--text)' }}>{s.slot}</span>
-                        <SegWrap value={cur(s.slot) ?? ''} onChange={(v) => setPropAttach(s.slot, s.options.find((o) => o.partName === v) ?? null)}
-                          options={[{ id: '', label: 'None' }, ...s.options.map((o) => ({ id: o.partName, label: o.partName }))]} />
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <Row id="prop-attachments" icon={<IcoSword size={14} />} name="Attachments" state={`${sp.attachments.length} on`} defaultOpen>
+                  {slots.map((s) => (
+                    <div key={s.slot} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
+                      <span style={{ minWidth: 50, color: 'var(--text)' }}>{s.slot}</span>
+                      <SegWrap value={cur(s.slot) ?? ''} onChange={(v) => setPropAttach(s.slot, s.options.find((o) => o.partName === v) ?? null)}
+                        options={[{ id: '', label: 'None' }, ...s.options.map((o) => ({ id: o.partName, label: o.partName }))]} />
+                    </div>
+                  ))}
+                </Row>
               ) : null}
             </Panel>
           );

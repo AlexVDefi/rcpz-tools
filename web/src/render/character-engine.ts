@@ -217,6 +217,8 @@ export type CameraView = 'frame' | 'front' | 'back' | 'right' | 'left' | 'top' |
 
 // A rigid transform snapshot (clones), used to undo/redo prop moves + gizmo edits.
 type Xform = { pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3 };
+type Vec3T = [number, number, number];
+export type PropXfValues = { pos: Vec3T; rot: Vec3T; scale: Vec3T };
 // One entry on the shared undo timeline: either a tile-cell transaction (before/after cell snapshots) or a
 // prop command (do/undo closures over live Object3Ds). undo()/redo() dispatch on `kind`.
 type HistoryEntry =
@@ -1883,6 +1885,9 @@ export class CharacterEngine {
   private propDragging: THREE.Object3D | null = null; // prop being actively dragged (free-drag/gizmo/modal); sticky follow is suspended for it
   private dragBeforeState: ObjState | null = null;    // placement state at the start of a free-drag (for undo)
   private dragFrame = 0;                              // scene frame captured at grab time, so one drag is one key
+  private gizmoFine: { raw: Xform; eff: Xform } | null = null; // a gizmo drag's own result vs the slowed one Ctrl leaves on the prop
+  private ctrlHeld = false;
+  private propXfBefore: PropState | null = null;
   private gizmoBeforeState: PropState | null = null;  // prop placement state at the start of a gizmo drag (for undo)
   private showGizmo = false;                          // Blender-style: gizmo handles hidden by default (a toggle shows them)
   private stickyDefault = true;                        // new props start sticky-armed (user default)
@@ -1897,7 +1902,7 @@ export class CharacterEngine {
   private static readonly MODAL_AXIS = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) } as const;
   private outline: { src: THREE.Mesh; out: THREE.Mesh }[] = []; // inverted-hull shell mirroring the selected prop
   private outlineMat: THREE.ShaderMaterial | null = null;
-  onPropSelect?: (info: { name: string; count: number; texXf: PropXf; sticky: boolean; align: boolean; attached: string | null; attachments: { slot: string; partName: string }[]; vehicle: VehicleInfo | null } | null) => void;
+  onPropSelect?: (info: { name: string; count: number; texXf: PropXf; sticky: boolean; align: boolean; attached: string | null; attachments: { slot: string; partName: string }[]; vehicle: VehicleInfo | null; xf: PropXfValues } | null) => void;
   onActorWarn?: (msg: string) => void;          // a rejected follow cycle and similar scene-level complaints
   onActors?: (list: ActorInfo[], activeId: string) => void;
   onSceneSelect?: (sel: { actors: string[]; props: number }) => void;
@@ -2106,7 +2111,7 @@ export class CharacterEngine {
 
     canvas.addEventListener('pointermove', (e) => {
       this.lastPointer = { x: e.clientX, y: e.clientY }; // reference for a modal transform started by a keypress
-      if (this.modal) { this.updateModal(e.clientX, e.clientY); return; } // grab/rotate/scale follows the mouse
+      if (this.modal) { const f = this.dragPoint(e); this.updateModal(f.x, f.y); return; } // grab/rotate/scale follows the mouse, Ctrl slows it
       if (this.boneModal) { this.dragMove = this.dragPoint(e); return; } // a pose-node G/R modal follows the mouse (coalesced to one update per rendered frame)
       if (this.marquee && (e.buttons & 1)) { // shift-drag: grow the selection box
         if (!this.marquee.moved && Math.hypot(e.clientX - this.marquee.x0, e.clientY - this.marquee.y0) >= 4) this.marquee.moved = true;
@@ -2689,7 +2694,7 @@ export class CharacterEngine {
     if (a.kind === 'held') return `held: ${who}${a.itemName}`;
     return `bone: ${who}${a.boneName}`;
   }
-  private propInfo(p: PlacedProp) { const v = p.obj.userData.vehicle as VehicleInfo | undefined; return { name: (p.obj.userData.propName as string) || 'prop', count: this.selection.length,  texXf: { ...p.uvXf }, sticky: p.sticky, align: p.align, attached: this.attachLabel(p.attach), attachments: p.attachSel ? [...p.attachSel.entries()].map(([slot, o]) => ({ slot, partName: o.partName })) : [], vehicle: v ? { key: v.key, skin: v.skin, paint: [...v.paint] } : null }; }
+  private propInfo(p: PlacedProp) { const v = p.obj.userData.vehicle as VehicleInfo | undefined; return { name: (p.obj.userData.propName as string) || 'prop', count: this.selection.length,  texXf: { ...p.uvXf }, sticky: p.sticky, align: p.align, attached: this.attachLabel(p.attach), attachments: p.attachSel ? [...p.attachSel.entries()].map(([slot, o]) => ({ slot, partName: o.partName })) : [], vehicle: v ? { key: v.key, skin: v.skin, paint: [...v.paint] } : null, xf: this.propXfOf(p) }; }
   private refreshSel(p: PlacedProp) { if (this.selectedProp === p.obj) this.onPropSelect?.(this.propInfo(p)); }
 
   // --- selection outline: a back-face shell, expanded a hair in screen space, drawn as a thin rim ---
@@ -2796,6 +2801,7 @@ export class CharacterEngine {
     const planeStart = new THREE.Vector3();
     if (!this.raycaster.ray.intersectPlane(plane, planeStart)) planeStart.copy(pivot);
     const center = this.worldToScreen(pivot);
+    this.fineCursor = { rawX: sp.x, rawY: sp.y, x: sp.x, y: sp.y };
     this.modal = {
       mode, axis: null, items, pivot, plane, planeStart, center,
       startAngle: Math.atan2(sp.y - center.y, sp.x - center.x), startDist: Math.hypot(sp.x - center.x, sp.y - center.y) || 1, axisT0: 0,
@@ -2807,8 +2813,9 @@ export class CharacterEngine {
   modalSetAxis(axis: 'x' | 'y' | 'z') {
     const m = this.modal; if (!m) return;
     m.axis = m.axis === axis ? null : axis; // pressing the same axis again clears the constraint
-    if (m.axis && m.mode === 'move' && this.lastPointer) m.axisT0 = this.axisParam(m.pivot, CharacterEngine.MODAL_AXIS[m.axis], this.lastPointer.x, this.lastPointer.y);
-    if (this.lastPointer) this.updateModal(this.lastPointer.x, this.lastPointer.y);
+    const c = this.fineCursor;
+    if (m.axis && m.mode === 'move') m.axisT0 = this.axisParam(m.pivot, CharacterEngine.MODAL_AXIS[m.axis], c.x, c.y);
+    this.updateModal(c.x, c.y);
     this.onModalChange?.(this.modalLabel());
   }
   private updateModal(cx: number, cy: number) {
@@ -2846,6 +2853,7 @@ export class CharacterEngine {
         o.updateMatrixWorld(true);
       }
     }
+    if (m.items.length === 1 && m.items[0].o.kind === 'prop') this.refreshSel(m.items[0].o.prop);
   }
   private pushMultiState(entries: { o: SceneObject; before: ObjState; after: ObjState }[]) {
     const changed = entries.filter((e) => !this.sameObjState(e.before, e.after));
@@ -3085,7 +3093,7 @@ export class CharacterEngine {
       const dragging = (e as unknown as { value: boolean }).value;
       this.orbit.enabled = !dragging;
       const p = this.selectedProp ? this.props.find((r) => r.obj === this.selectedProp) : null;
-      if (dragging) { this.gizmoBeforeState = p ? this.capturePropState(p) : null; this.propDragging = p ? p.obj : null; }
+      if (dragging) { this.gizmoBeforeState = p ? this.capturePropState(p) : null; this.propDragging = p ? p.obj : null; this.gizmoFine = p ? { raw: this.captureXform(p.obj), eff: this.captureXform(p.obj) } : null; }
       else if (p && this.gizmoBeforeState) {
         this.propDragging = null;
         this.rebakeAttach(p); // re-bake fine-tuned offset
@@ -3093,6 +3101,19 @@ export class CharacterEngine {
         this.gizmoBeforeState = null;
       } else this.propDragging = null;
     });
+    g.addEventListener('objectChange', () => {
+      const o = this.propDragging, f = this.gizmoFine; if (!o || !f) return;
+      const k = this.ctrlHeld ? 0.2 : 1;
+      f.eff.pos.addScaledVector(o.position.clone().sub(f.raw.pos), k);
+      const dq = o.quaternion.clone().multiply(f.raw.quat.clone().invert());
+      f.eff.quat.premultiply(new THREE.Quaternion().slerp(dq, k)).normalize();
+      for (const i of [0, 1, 2]) f.eff.scale.setComponent(i, f.eff.scale.getComponent(i) * Math.pow(o.scale.getComponent(i) / (f.raw.scale.getComponent(i) || 1), k));
+      f.raw = this.captureXform(o);
+      o.position.copy(f.eff.pos); o.quaternion.copy(f.eff.quat); o.scale.copy(f.eff.scale); o.updateMatrixWorld(true);
+      const p = this.props.find((r) => r.obj === o); if (p) this.refreshSel(p);
+    });
+    const ctrl = (e: KeyboardEvent) => { this.ctrlHeld = e.ctrlKey; };
+    window.addEventListener('keydown', ctrl); window.addEventListener('keyup', ctrl); window.addEventListener('blur', () => { this.ctrlHeld = false; });
     this.scene.add(g.getHelper());
     this.gizmo = g;
     return g;
@@ -3700,6 +3721,28 @@ export class CharacterEngine {
     this.onPlacing?.((obj.userData.propName as string) ?? null); // highlight the source item's thumbnail while the duplicate rides the cursor
     if (this.lastPointer) this.movePending({ clientX: this.lastPointer.x, clientY: this.lastPointer.y }); // snap to the cursor right away (Ctrl+D), don't sit at the origin until the mouse moves
     else { this.groundProp(obj); this.onPlacementHint?.('floor'); }
+  }
+  private propXfOf(p: PlacedProp): PropXfValues {
+    const o = p.obj, e = new THREE.Euler().setFromQuaternion(o.quaternion, 'YXZ'), base = p.baseScale * this.propMult;
+    return { pos: o.position.toArray() as Vec3T, rot: [e.x, e.y, e.z].map((r) => r * 180 / Math.PI) as Vec3T, scale: o.scale.toArray().map((s) => s / base) as Vec3T };
+  }
+  /** Wraps a drag or wheel burst on the transform fields in one undo step. */
+  propXfBatch(on: boolean) {
+    const p = this.selProps().length === 1 ? this.selProps()[0] : null;
+    if (on) { this.propXfBefore = p ? this.capturePropState(p) : null; return; }
+    if (p && this.propXfBefore) { this.rebakeAttach(p); this.pushPropStateHistory(p, this.propXfBefore, this.capturePropState(p)); }
+    this.propXfBefore = null;
+  }
+  /** Set one transform value of the single selected prop: position, rotation in degrees, or size where 1 is as placed. */
+  setSelectedPropXf(kind: 'pos' | 'rot' | 'scale', i: number, v: number) {
+    const sel = this.selProps(); if (sel.length !== 1 || !Number.isFinite(v)) return;
+    const p = sel[0], o = p.obj, before = this.propXfBefore ? null : this.capturePropState(p);
+    if (kind === 'pos') o.position.setComponent(i, v);
+    else if (kind === 'rot') { const e = new THREE.Euler().setFromQuaternion(o.quaternion, 'YXZ'), a = [e.x, e.y, e.z]; a[i] = v * Math.PI / 180; o.quaternion.setFromEuler(new THREE.Euler(a[0], a[1], a[2], 'YXZ')); }
+    else o.scale.setComponent(i, Math.max(0.01, v) * p.baseScale * this.propMult);
+    o.updateMatrixWorld(true);
+    if (before) { this.rebakeAttach(p); this.pushPropStateHistory(p, before, this.capturePropState(p)); }
+    this.refreshSel(p);
   }
   /** Reset every selected prop's rotation to 0 and scale to its calibrated default, keeping its footprint position. */
   resetSelectedProp() {

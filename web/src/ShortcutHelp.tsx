@@ -14,6 +14,7 @@ function groups(s: Settings): { title: string; rows: Row[] }[] {
     { title: 'General', rows: [
       ['Search everything', 'Ctrl+K'],
       ['Show this list', '?'],
+      ['Fine steps while dragging, scrolling or G/R/S', 'Hold Ctrl'],
       k('undo'), k('redo'),
       k('savePose'),
       k('toggleSidebar'),
