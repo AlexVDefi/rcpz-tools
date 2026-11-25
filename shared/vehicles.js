@@ -17,7 +17,7 @@ function facetOf(name) {
   return 'Cars';
 }
 
-const emptyAcc = () => ({ model: { file: null, scale: 1, offset: [0, 0, 0], rotate: [0, 0, 0] }, skins: [], wheels: new Map(), parts: new Map(), restLength: 0.2, forced: null, carModelName: null });
+const emptyAcc = () => ({ model: { file: null, scale: 1, offset: [0, 0, 0], rotate: [0, 0, 0] }, skins: [], wheels: new Map(), parts: new Map(), restLength: 0.2, stiffness: 20, travelCm: 500, forced: null, carModelName: null });
 
 const globRe = (pattern) => new RegExp(`^${String(pattern).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i');
 
@@ -49,6 +49,8 @@ function loadInto(acc, block, ctx, depth) {
     else if (ss[1] === 'part' && ss[2]) copyParts(t, acc, ss[2]);
   }
   const rest = prop(block, 'suspensionRestLength'); if (rest) acc.restLength = parseFloat(rest) || acc.restLength;
+  const k = parseFloat(prop(block, 'suspensionStiffness')); if (k > 0) acc.stiffness = k;
+  const travel = parseFloat(prop(block, 'maxSuspensionTravelCm')); if (travel >= 0) acc.travelCm = travel;
   const forced = prop(block, 'forcedColor'); if (forced) { const h = forced.trim().split(/\s+/).map(Number); if (h.length >= 3 && h.every(Number.isFinite)) acc.forced = h.slice(0, 3); }
   const cm = prop(block, 'carModelName'); if (cm) acc.carModelName = cm.trim();
   for (const c of block.children) {
@@ -130,7 +132,7 @@ export function listVehicles(index) {
       body: { mesh: body.mesh, texture: body.texture, meshScale: body.scale, invertX: body.invertX },
       scale: acc.model.scale, offset: acc.model.offset, rotate: acc.model.rotate,
       skins: acc.skins.length ? acc.skins : (body.texture ? [body.texture] : []),
-      wheels, restLength: acc.restLength, forced: acc.forced,
+      wheels, restLength: acc.restLength, stiffness: acc.stiffness, travelCm: acc.travelCm, forced: acc.forced,
     });
   }
   out.sort((a, b) => a.facet.localeCompare(b.facet) || a.label.localeCompare(b.label));
@@ -179,14 +181,15 @@ async function textureBytes(ctx, name) {
   return hit ? hit.src.readBytes(hit.realPath) : null;
 }
 
-/** Meshes, textures and part placement for one vehicle, in PZ units (BaseVehicle.updateTransform with the wheels at rest).
+/** Meshes, textures and part placement for one vehicle, in PZ units (BaseVehicle.updateTransform on a car settled on its springs).
  *  VehicleScript.Loaded() has already multiplied the model and wheel offsets by the model scale before updateTransform reads them. */
 export async function resolveVehicle(ctx, v, skin = 0) {
   const S = v.scale, o = v.offset, root = [-o[0] * S, o[1] * S, o[2] * S];
+  const sag = Math.min(9.8 / (4 * (v.stiffness || 20)), (v.travelCm ?? 500) * S / 100); // bullet's raycast springs at rest under the car's own weight
   const bs = S * v.body.meshScale, bodyMesh = await ctx.resolver.resolveMesh(v.body.mesh);
   const body = {
     glb: await meshGlb(ctx, v.body.mesh), texture: await textureBytes(ctx, v.skins[skin] ?? v.skins[0] ?? v.body.texture),
-    pos: root, rot: v.rotate, scale: [bs * (v.body.invertX ? -1 : 1), bs, bs],
+    pos: [root[0], root[1] - sag, root[2]], rot: v.rotate, scale: [bs * (v.body.invertX ? -1 : 1), bs, bs],
     turn: !!bodyMesh && bodyMesh.format !== 'txt', // a converted fbx/x body faces the other way to the txt wheels and the script offsets
   };
   const glbs = new Map(), texs = new Map(), wheels = [];
