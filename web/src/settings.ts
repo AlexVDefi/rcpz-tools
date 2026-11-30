@@ -43,6 +43,8 @@ export const KEY_ACTIONS: { id: string; label: string; def: Bind }[] = [
   { id: 'freezeBody', label: 'Freeze or unfreeze whole body', def: { key: 'f', shift: true } },
   { id: 'holdItem', label: 'Release or pick up held item', def: { key: 'h' } },
   { id: 'gripHand', label: 'Two-hand grip on or off', def: { key: 'h', shift: true } },
+  { id: 'applyTo', label: 'Copy edits to other poses', def: { key: 'u' } },
+  { id: 'doneNext', label: 'Gunworks: mark done and open next', def: { key: 'Enter', ctrl: true } },
   { id: 'propNodes', label: 'Held item handles', def: { key: 'p' } },
   { id: 'fingerNodes', label: 'Finger handles', def: { key: 'p', shift: true } },
   { id: 'equipPanel', label: 'Equipped items', def: { key: 'e', shift: true } },

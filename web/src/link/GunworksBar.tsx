@@ -4,7 +4,7 @@ import { LINK_STATE_ICON, linkStateText, type LinkJob, type LinkState } from './
 import { IcoChevron, IcoExport, IcoList, IcoReset, IcoX } from '../ui/icons';
 import { Dialog } from '../ui/Dialog';
 
-export interface BarClip { animName: string; label: string; rel: string; status: 'todo' | 'wip' | 'done'; edited: boolean }
+export interface BarClip { animName: string; label: string; rel: string; status: 'todo' | 'wip' | 'done'; edited: boolean; group?: string; carried?: boolean }
 
 const TONE: Record<LinkState, string> = { out: 'var(--muted)', unsent: 'var(--warn)', sent: 'var(--muted)', applied: 'var(--ok)', attention: 'var(--danger)' };
 
@@ -51,7 +51,7 @@ const pop = {
   border: '1px solid var(--line)', borderRadius: 8, padding: 10, boxShadow: '0 8px 24px var(--scrim)',
 } as const;
 
-function StepMenu({ clips, current, onReset, onMatch }: { clips: BarClip[]; current: string | null; onReset: () => void; onMatch: (fromRel: string, blend: number) => void }) {
+function StepMenu({ clips, current, unit, onReset, onMatch }: { clips: BarClip[]; current: string | null; unit: string; onReset: () => void; onMatch: (fromRel: string, blend: number) => void }) {
   const [open, setOpen] = useState(false);
   const here = clips.findIndex((c) => current && current.toLowerCase() === c.rel.toLowerCase());
   const others = clips.filter((_, i) => i !== here);
@@ -62,19 +62,19 @@ function StepMenu({ clips, current, onReset, onMatch }: { clips: BarClip[]; curr
   const row = { display: 'flex', alignItems: 'center', gap: 6 } as const;
   return (
     <div style={{ position: 'relative' }}>
-      <button className="iconbtn" onClick={() => setOpen((v) => !v)} title="Reset or match this step" aria-label="Reset or match this step" aria-pressed={open} style={ib(open)}><IcoReset size={14} /></button>
+      <button className="iconbtn" onClick={() => setOpen((v) => !v)} title={`Reset this ${unit}`} aria-label={`Reset this ${unit}`} aria-pressed={open} style={ib(open)}><IcoReset size={14} /></button>
       {open && (
         <div style={{ ...pop, width: 250, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button className="secondary" onClick={() => { onReset(); setOpen(false); }} title="Undo with Ctrl+Z"
             style={{ height: 28, padding: '0 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}><IcoReset size={13} />Reset {clips[here].label}</button>
           {others.length > 0 && pick && (
             <div style={row}>
-              <select value={pick.rel} onChange={(e) => setFrom(e.target.value)} title="Start from the end of this step" style={{ ...field, flex: 1, minWidth: 0 }}>
-                {others.map((c) => <option key={c.rel} value={c.rel}>{c.label}</option>)}
+              <select value={pick.rel} onChange={(e) => setFrom(e.target.value)} title="Start where this one ends" style={{ ...field, flex: 1, minWidth: 0 }}>
+                {others.map((c) => <option key={c.rel} value={c.rel}>Start where {c.label} ends</option>)}
               </select>
               <input type="number" min={0} max={60} value={blend} title="Blend frames"
                 onChange={(e) => setBlend(Math.max(0, Math.min(60, Math.round(Number(e.target.value) || 0))))} style={{ ...field, width: 46 }} />
-              <button onClick={() => { onMatch(pick.rel, blend); setOpen(false); }} title="Start from the chosen step's end" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Match</button>
+              <button onClick={() => { onMatch(pick.rel, blend); setOpen(false); }} title="Start where the chosen one ends" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Set</button>
             </div>
           )}
         </div>
@@ -120,7 +120,7 @@ function StepNav({ clips, current, onPick, onList, unit, narrow }: { clips: BarC
         <IcoChevron size={10} />
       </button>
       <button className="iconbtn" onClick={() => go(1)} title={`Next ${unit}`} aria-label={`Next ${unit}`} style={ib()}><IcoChevron size={12} rot={-90} /></button>
-      <span style={{ color: 'var(--muted)', fontSize: 11, whiteSpace: 'nowrap', padding: '0 4px' }} title={`${done} of ${clips.length} signed off`}>{done}/{clips.length}</span>
+      <span style={{ color: 'var(--muted)', fontSize: 11, whiteSpace: 'nowrap', padding: '0 4px' }} title={`${done} of ${clips.length} done`}>{done}/{clips.length}</span>
       {open && (
         <div role="listbox" aria-label={`${cap}s`} style={{ ...pop, left: 0, right: 'auto', width: 260, maxHeight: 340, overflowY: 'auto', padding: 4, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {clips.map((c, i) => (
@@ -193,7 +193,7 @@ export function GunworksBar({ job, link, lost, unsent, clips, current, busy, loa
       {sep}
       <StepNav clips={clips} current={current} onPick={onPick} onList={onList} unit={unit} narrow={narrow} />
       <span style={{ flex: 1 }} />
-      <StepMenu clips={clips} current={current} onReset={onReset} onMatch={onMatch} />
+      <StepMenu clips={clips} current={current} unit={unit === 'animation' ? 'pose' : unit} onReset={onReset} onMatch={onMatch} />
       {gun && <GunMenu>{gun}</GunMenu>}
       <LinkStateBadge state={link.state} reason={link.reason} max={170} iconOnly={narrow} />
       <button disabled={!!busy || lost || !loaded} onClick={onSend} style={{ height: 28, padding: '0 12px 0 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}

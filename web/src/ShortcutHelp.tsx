@@ -26,7 +26,7 @@ function groups(s: Settings): { title: string; rows: Row[] }[] {
     { title: 'Selected survivor or prop', rows: [['Move', 'G'], ['Rotate', 'R'], ['Scale', 'S'], ['Lock to an axis', 'X / Y / Z'], ['Confirm', 'Enter'], ['Duplicate', bindLabel(s.keys.duplicate)]] },
     { title: 'Pose editor', rows: [k('savePose'), k('saveAs'), ['Move handle', 'G'], ['Rotate handle', 'R'], ['Lock to an axis', 'X / Y / Z'], k('copyKeys'), k('pasteKeys'), k('selectAll'), k('deselectAll')] },
     { title: 'Keys and markers', rows: [k('keyPose'), k('autoKey'), k('prevKey'), k('nextKey'), k('smoothKeys'), k('addMarker'), k('prevMarker'), k('nextMarker'), ['Rename marker', 'Double-click'], ['Remove marker', 'Right-click']] },
-    { title: 'Freeze, hold and handles', rows: [k('freezeSel'), k('freezeBody'), k('holdItem'), k('gripHand'), k('propNodes'), k('fingerNodes'), k('equipPanel')] },
+    { title: 'Freeze, hold and handles', rows: [k('freezeSel'), k('freezeBody'), k('holdItem'), k('gripHand'), k('applyTo'), k('doneNext'), k('propNodes'), k('fingerNodes'), k('equipPanel')] },
     { title: 'Build', rows: [['Place / erase', 'E'], ['Next / previous piece', 'R / Shift+R'], ['Pick a piece', '1-9']] },
   ];
 }

@@ -2,8 +2,9 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { getSettings, bindLabel } from './settings';
 import type { CharacterEngine } from './render/character-engine';
 import type { PoseEditor } from './usePoseEditor';
-import { Gap, IconBtn, IconMenu, IconSegmented, Line, Panel, Row, ScrubField, Segmented, Switch, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
+import { Gap, IconBtn, IconMenu, IconSegmented, Line, Panel, Row, ScrubField, Segmented, Tool, ToolGroup, ui, useMobileUI, useSection } from './ui/Panel';
 import { Dialog } from './ui/Dialog';
+import { plainPart, type PoseUnit } from './ApplyToDialog';
 import { useWheelStep } from './ui/wheel';
 import { IcoAutoPose, IcoRotate, IcoBookmark, IcoChevron, IcoCopy, IcoExport, IcoFingers, IcoFrame, IcoHandGrab, IcoHandOpen, IcoHelp, IcoHere, IcoItemNodes, IcoLibrary, IcoLimb, IcoMagnet, IcoMirror, IcoMore, IcoMove, IcoNewAnim, IcoPaste, IcoPin, IcoPivot, IcoReset, IcoSave, IcoSaveAs, IcoSliders, IcoSpread, IcoSword, IcoTarget, IcoTrash, IcoTree, IcoUsers, IcoX } from './ui/icons';
 
@@ -23,11 +24,12 @@ type PoseEditorPanelProps = {
   onNewAnimation: (from: 'idle' | 'frame', frames: number, name: string) => void;
   idleName: string | null;
   bump: () => void;
-  holdAll?: HoldAll | null;  // carry the left-hand grip onto every pose of a Gunworks grip session
+  onApplyTo: (handles?: string[]) => void; // copy this pose's edits to other animations
+  unit: PoseUnit;
   clipLabel?: (name: string) => string;
 };
 
-export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, onSavedPoses, onNewAnimation, idleName, bump, holdAll, clipLabel }: PoseEditorPanelProps) {
+export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, onSavedPoses, onNewAnimation, idleName, bump, onApplyTo, unit, clipLabel }: PoseEditorPanelProps) {
   const [newOpen, setNewOpen] = useState(false);
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
@@ -43,6 +45,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
   const savable = edited.size > 0 || retimed || !!eng?.hasCurrentEdits();
   const clip = eng?.clipboardSize() ?? 0;
   const editedClips = eng?.editedClips() ?? []; // all clips (this session) that carry edits
+  const carryable = eng?.carryables() ?? [], carried = eng?.carriedHere() ?? [];
   const copyable = eng?.copyableNodeCount() ?? 0;  // nodes a Copy would take (the selection, else every edited node)
   const xfer = eng?.nodeXferInfo() ?? null;        // what the cross-clip node clipboard holds
   const setRot = (i: number, v: number) => { if (!primary || !cur) return; const eu = [...cur.euler] as [number, number, number]; eu[i] = v; eng!.setBoneEdit(primary, eu, cur.pos); bump(); };
@@ -97,6 +100,25 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
           </ToolGroup>
         </div>
       )}
+      {eng && (
+        <div style={{ marginBottom: 12 }}>
+          <button type="button" className="secondary" disabled={!carryable.length} onClick={() => onApplyTo()} style={{ width: '100%', height: 30, fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}
+            title={carryable.length ? `Copy your edits (${bindLabel(k.applyTo)})` : 'Move a handle first'}>
+            <IcoSpread size={14} />Copy edits to other {unit}s
+          </button>
+          {carried.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 8 }}>
+              <span style={{ fontSize: 11, color: 'var(--muted)', marginRight: 2 }}>Copied to this {unit}</span>
+              {carried.map((c) => (
+                <span key={c.bone} title={c.from ? `Copied from ${clipLabel ? clipLabel(c.from) : c.from}` : `Shared with other ${unit}s`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 2, height: 24, padding: '0 2px 0 8px', borderRadius: 6, background: 'var(--raised)', fontSize: 11 }}>
+                  {plainPart(c.label, c.bone)}<IconBtn small onClick={() => { eng.dropCarried(c.bone); bump(); }} title={`Remove from this ${unit}`}><IcoX size={10} /></IconBtn>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {primary && cur && eng ? (<>
         <div className="pz-card" style={{ borderRadius: 8, background: 'var(--well)', overflow: 'hidden' }}>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, padding: '9px 11px 7px' }}>
@@ -131,7 +153,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
         </div>
         <div style={{ height: 12 }} />
         {eng.followPropFor(primary) && <FollowSection eng={eng} prop={eng.followPropFor(primary)!} bump={bump} />}
-        {eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} bump={bump} holdAll={holdAll} />}
+        {eng.gripHandFor(primary) && <GripSection eng={eng} hand={eng.gripHandFor(primary)!} bump={bump} onApplyTo={onApplyTo} />}
         {eng.contactFor(primary) && eng.pairPartnerName() && <ContactSection eng={eng} name={eng.contactFor(primary)!} partner={eng.pairPartnerName()!} bump={bump} />}
       </>) : eng && (
         <div style={{ padding: '16px 10px 14px', borderRadius: 8, border: '1px dashed var(--line)', textAlign: 'center' }}>
@@ -267,11 +289,9 @@ function ContactSection({ eng, name, partner, bump }: { eng: CharacterEngine; na
   );
 }
 
-function GripSection({ eng, hand, bump, holdAll }: { eng: CharacterEngine; hand: string; bump: () => void; holdAll?: HoldAll | null }) {
+function GripSection({ eng, hand, bump, onApplyTo }: { eng: CharacterEngine; hand: string; bump: () => void; onApplyTo: (handles?: string[]) => void }) {
   const st = eng.gripState(hand);
-  const [holdOpen, setHoldOpen] = useState(false);
   if (!st) return null;
-  const canHoldAll = !!holdAll && hand === 'Bip01_L_Hand';
   const state = st.blocked ? 'Taken' : !st.has ? 'Off' : st.w >= 0.999 ? 'On' : st.w <= 0.001 ? 'Released' : ease(st.w);
   const follow = (k: keyof typeof st.follow, label: string, title: string) => (
     <Tool key={k} active={st.follow[k]} onClick={() => { eng.setGripFollow(hand, { [k]: !st.follow[k] }); bump(); }} title={title}>{label}</Tool>
@@ -307,14 +327,13 @@ function GripSection({ eng, hand, bump, holdAll }: { eng: CharacterEngine; hand:
       </>) : st.has && (
         <Line><Tool onClick={() => { if (eng.gripOn(hand, true)) bump(); }} title="Grip where the hand is now"><IcoHere size={14} />Grip where the hand is</Tool></Line>
       )}
-        {canHoldAll && st.holding && <Line><Tool onClick={() => setHoldOpen(true)} title="Hold the gun like this in every pose"><IcoSpread size={14} />Use on all poses</Tool></Line>}
+        {hand === 'Bip01_L_Hand' && st.holding && <Line><Tool onClick={() => onApplyTo([hand])} title="Hold the gun like this elsewhere"><IcoSpread size={14} />Copy grip to others</Tool></Line>}
         <Line>
           <BlendField value={eng.gripBlendFrames()} onChange={(v) => { eng.setGripBlendFrames(v); bump(); }} />
           <Gap />
           {st.has && <Tool onClick={() => { eng.removeGrip(hand); bump(); }} title="Remove grip"><IcoTrash size={14} /></Tool>}
         </Line>
       </>)}
-      {holdOpen && holdAll && <HoldAllModal poses={holdAll.poses} onClose={() => setHoldOpen(false)} onRun={(mode, release) => { setHoldOpen(false); holdAll.run(mode, release); }} />}
     </Row>
   );
 }
@@ -371,32 +390,6 @@ function NewAnimationModal({ clip, frame, idleName, unsaved, onClose, onCreate }
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
         <button className="secondary" onClick={onClose} style={secondaryBtn}>Cancel</button>
         <Tool primary disabled={!ok} onClick={() => onCreate(from, frames, name.trim())} title="Create">Create</Tool>
-      </div>
-    </ModalShell>
-  );
-}
-
-export type HoldAll = { poses: number; run: (mode: 'spot' | 'shift', release: boolean) => void };
-
-/** Carries the left hand's grip onto every pose in the session. */
-function HoldAllModal({ poses, onClose, onRun }: { poses: number; onClose: () => void; onRun: (mode: 'spot' | 'shift', release: boolean) => void }) {
-  const [mode, setMode] = useState<'spot' | 'shift'>('spot');
-  const [release, setRelease] = useState(true);
-  const label: CSSProperties = { fontSize: 11, color: 'var(--muted)', margin: '12px 0 6px' };
-  return (
-    <ModalShell title="Use on all poses" onClose={onClose}>
-      <div style={{ ...label, marginTop: 0 }}>Each pose holds</div>
-      <Segmented value={mode} onChange={setMode} options={[
-        { id: 'spot', label: 'Same spot on the gun', title: 'Best for a foregrip' },
-        { id: 'shift', label: 'Same change', title: 'Your change on top of each pose' },
-      ]} />
-      <div style={{ marginTop: 12 }}>
-        <Switch on={release} onChange={setRelease} label="Let go where the game does" title="Reloads, shoves and vaults" />
-      </div>
-      <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 12 }}>Poses you fixed by hand keep their grip.</div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-        <button className="secondary" onClick={onClose} style={secondaryBtn}>Cancel</button>
-        <Tool primary onClick={() => onRun(mode, release)} title={`Apply to ${poses} poses`}>Apply to {poses}</Tool>
       </div>
     </ModalShell>
   );

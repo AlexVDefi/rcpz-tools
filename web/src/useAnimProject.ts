@@ -19,9 +19,10 @@ type Args = {
   boneTick: number;          // bumped on every edit: what schedules an autosave
   bump: () => void;
   toast: (msg: string) => void;
+  paused?: boolean;          // a Gunworks session keeps its own draft
 };
 
-export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
+export function useAnimProject({ engineRef, boneTick, bump, toast, paused }: Args) {
   const [savedAt, setSavedAt] = useState<number | null>(null);      // last autosave
   const [restorable, setRestorable] = useState<{ clips: number; items: number; savedAt: number } | null>(null);
   const [quotaHit, setQuotaHit] = useState(false);
@@ -41,7 +42,7 @@ export function useAnimProject({ engineRef, boneTick, bump, toast }: Args) {
   // load, and a blank autosave landing first would wipe the very thing it is offering to restore.
   // Clearing the store is therefore an explicit act ("forget"), never a side effect of having no edits.
   useEffect(() => {
-    const eng = engineRef.current; if (!eng) return;
+    const eng = engineRef.current; if (!eng || paused) return;
     const id = setTimeout(() => {
       try {
         const p = eng.exportProject();
