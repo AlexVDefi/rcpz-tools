@@ -28,6 +28,7 @@ import { useAnimProject } from './useAnimProject';
 import { GunworksBar, type BarClip, type EndChoice } from './link/GunworksBar';
 import { isEditableClipFormat } from './anim-edit/xwrite';
 import { SessionPanel, type PoseNotes } from './link/SessionPanel';
+import { eventChoice } from './EventPicker';
 import { JoinDialog, type JoinPair } from './link/JoinDialog';
 import { ApplyToDialog, type ApplyRun, type ApplyTarget, type PoseUnit } from './ApplyToDialog';
 import { GunworksDrafts, GunworksWaiting } from './link/Drafts';
@@ -3459,7 +3460,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
                 events={gwJob && gwCurrent && gwMarkers.length ? {
                   label: 'Events',
                   items: gwCurrentEvents.map((e) => ({ label: eventLabel(e, gwMarkers, gwItems), title: `${eventLabel(e, gwMarkers, gwItems)} at ${Math.round(e.timePc * 100)}%`, timePc: e.timePc })),
-                  palette: gwMarkers.map((m) => ({ group: m.group, label: m.label })),
+                  palette: gwMarkers.map((m) => eventChoice(m, gwItems.find((x) => x.fullType === m.value)?.role, m.group.endsWith('(no model)'))),
                   onAdd: (i, t) => { const m = gwMarkers[i], tp = Math.round(t * 10000) / 10000, cur = gwCurrentEvents; const same = cur.findIndex((e) => e.event === m.event && Math.abs(e.timePc - tp) < 1e-3); const next = { event: m.event, timePc: tp, value: m.value }; gwSetClipEvents(gwCurrent.animName, cur, same >= 0 ? cur.map((e, j) => (j === same ? next : e)) : [...cur, next]); },
                   onMove: (i, t) => gwSetClipEvents(gwCurrent.animName, gwCurrentEvents, gwCurrentEvents.map((e, j) => (j === i ? { ...e, timePc: t } : e))),
                   onRemove: (i) => gwSetClipEvents(gwCurrent.animName, gwCurrentEvents, gwCurrentEvents.filter((_, j) => j !== i)),

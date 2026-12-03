@@ -1,3 +1,4 @@
+import { EventPicker, type EventChoice } from './EventPicker';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CharacterEngine, LaneKind, SceneKeyRef, PhysicsSummary } from './render/character-engine';
 import { KIND_TONE } from './render/physics-overlay';
@@ -100,7 +101,7 @@ function SecHead({ h, label, open, onClick, extra }: { h: number; label: string;
 export type EventLane = {
   label: string;
   items: { label: string; title: string; timePc: number }[];
-  palette: { group: string; label: string }[];
+  palette: EventChoice[];
   onAdd: (paletteIndex: number, timePc: number) => void;
   onMove: (index: number, timePc: number) => void;
   onRemove: (index: number) => void;
@@ -597,20 +598,8 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
           building={seq?.building === clipMenu.id} onBuild={(id) => seq?.build(id)} onClose={() => setClipMenu(null)} bump={bump} />
       )}
       {events && evMenu && (
-        <div onPointerDown={(e) => e.stopPropagation()} style={{ position: 'fixed', left: evAt.current.left, bottom: evAt.current.bottom, zIndex: 60, minWidth: 240, maxHeight: Math.max(160, Math.min(420, window.innerHeight - evAt.current.bottom - 16)), overflow: 'auto', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: 6, boxShadow: '0 8px 24px var(--scrim)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', padding: '2px 6px 6px' }}>
-            <span style={{ flex: 1, fontSize: 11, color: 'var(--muted)' }}>Add at the playhead</span>
-            <SheetTool title="Close" onClick={() => setEvMenu(false)}><IcoX /></SheetTool>
-          </div>
-          {[...new Set(events.palette.map((m) => m.group))].map((g) => (
-            <div key={g} style={{ marginBottom: 4 }}>
-              <div className="ds-lbl" style={{ padding: '4px 6px' }}>{g}</div>
-              {events.palette.map((m, i) => m.group !== g ? null : (
-                <button key={i} type="button" className="secondary" onClick={() => { events.onAdd(i, eng.playheadFrac()); setEvMenu(false); }}
-                  style={{ display: 'block', width: '100%', textAlign: 'left', padding: '4px 8px', fontSize: 12, border: 'none', background: 'transparent' }}>{m.label}</button>
-              ))}
-            </div>
-          ))}
+        <div onPointerDown={(e) => e.stopPropagation()} style={{ position: 'fixed', left: Math.max(8, Math.min(evAt.current.left, window.innerWidth - 548)), bottom: evAt.current.bottom, zIndex: 60, minWidth: 240, height: Math.max(220, Math.min(460, window.innerHeight - evAt.current.bottom - 16)), maxHeight: Math.max(220, Math.min(460, window.innerHeight - evAt.current.bottom - 16)), overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: 6, boxShadow: '0 8px 24px var(--scrim)' }}>
+          <EventPicker choices={events.palette} onPick={(i) => { events.onAdd(i, eng.playheadFrac()); setEvMenu(false); }} onClose={() => setEvMenu(false)} />
         </div>
       )}
       {mode === 'graph' ? (
