@@ -32,7 +32,7 @@ import { PhysicsOverlay } from './physics-overlay';
 import { toneHex } from '../ui/palette';
 import { sampleBone, samplePos, sampleCam, boneCurves, sceneCurves, camCurves, copyCurve, curvesEqual, scaleHandleTime, legacySceneCurve, setChannelValue, moveHandle, setHandleType, setInterp, setEasing, BONE_CHANNELS, SCENE_CHANNELS, CAM_CHANNELS, type Chan, type CamVals } from '../anim-edit/keycurves';
 
-import { changeAt, cloneCarry, envelope, isStill, mergeCarry, readCarry, restack, sameCarry, sample, type CarryFrame, type CarryOp, type CarrySample } from './carry';
+import { changeAt, cloneCarry, envelope, isStill, mergeCarry, readCarry, restack, sameCarry, sample, sampleHold, thinHold, type CarryFrame, type CarryOp, type CarrySample } from './carry';
 
 export interface Ctx { resolver: unknown; converter: unknown; }
 /** The active survivor's support intervals on its clip's tick timeline. */
@@ -7242,17 +7242,7 @@ export class CharacterEngine {
     return CharacterEngine.GRIP_DEFS.filter((d) => this.grips.get(d.hand)?.keys.some((k) => k.w > 1e-4) && this.bodyBones.has(d.prop) && d.chain.every((n) => this.bodyBones.has(n))).map((d) => d.chain);
   }
   /** Influence and spot at `tick`: smoothstep between keys, flat outside them. While easing in or out the spot is the held one. */
-  private sampleGrip(g: GripTrack, tick: number): { w: number; pos: THREE.Vector3; rot: THREE.Quaternion } | null {
-    const ks = g.keys; if (!ks.length) return null;
-    const at = (k: GripKey) => ({ w: k.w, pos: k.pos.clone(), rot: k.rot.clone() });
-    if (tick <= ks[0].tick) return at(ks[0]);
-    if (tick >= ks[ks.length - 1].tick) return at(ks[ks.length - 1]);
-    let i = 0; while (i < ks.length - 2 && tick >= ks[i + 1].tick) i++;
-    const a = ks[i], b = ks[i + 1], u = (tick - a.tick) / Math.max(1e-6, b.tick - a.tick), s = u * u * (3 - 2 * u);
-    const w = a.w + (b.w - a.w) * s;
-    if ((a.w >= 0.5) !== (b.w >= 0.5)) { const on = a.w >= 0.5 ? a : b; return { w, pos: on.pos.clone(), rot: on.rot.clone() }; }
-    return { w, pos: a.pos.clone().lerp(b.pos, s), rot: a.rot.clone().slerp(b.rot, s) };
-  }
+  private sampleGrip(g: GripTrack, tick: number): { w: number; pos: THREE.Vector3; rot: THREE.Quaternion } | null { return sampleHold(g.keys, tick); }
   private putGripKey(g: GripTrack, tick: number, w: number, pos: THREE.Vector3, rot: THREE.Quaternion, flags: { fz?: boolean; st?: boolean } = {}) {
     const k: GripKey = { tick, w, pos: pos.clone(), rot: rot.clone(), ...(flags.fz ? { fz: true as const } : {}), ...(flags.st ? { st: true as const } : {}) }, i = g.keys.findIndex((x) => x.tick === tick);
     if (i >= 0) g.keys[i] = k; else { g.keys.push(k); g.keys.sort((a, b) => a.tick - b.tick); }
@@ -7477,6 +7467,12 @@ export class CharacterEngine {
         const gq = gun1.q.clone().multiply(gun0.q.clone().invert());
         p.lerp(w0.p.clone().sub(gun0.p).applyQuaternion(gq).add(gun1.p), c.w);
         q.slerp(gq.clone().multiply(w0.q), c.w);
+      } else if (c && o!.frame === 'grip') {
+        const g1 = gunAt(), raw = changeAt({ d: o!.d }, u);
+        if (gun0 && g1) {
+          const rp = w0.p.clone().sub(gun0.p).applyQuaternion(gun0.q.clone().invert()).add(raw.p), rq = gun0.q.clone().invert().multiply(w0.q).multiply(raw.q);
+          p.lerp(rp.applyQuaternion(g1.q).add(g1.p), c.w); q.slerp(g1.q.clone().multiply(rq), c.w);
+        }
       } else if (c) {
         const fq = o!.frame === 'root' ? null : o!.frame === 'gun' && gun0 ? turn.clone().multiply(gun0.q) : chest.q;
         p.add(fq ? c.p.applyQuaternion(fq) : c.p); q.multiply(c.q);
@@ -7637,7 +7633,7 @@ export class CharacterEngine {
     const list = targets.filter((c) => (c.rel || c.name) !== homeKey);
     if (src.time === 'hold') list.push(home); // last, so every target is read against the source as it was
     const armOf = (id: string) => CharacterEngine.CARRY_LIMBS.find((l) => l.chain[2] === id)!;
-    const useLeft = !!src.left && opts.left !== 'body';
+    const useLeft = !!src.left && opts.left !== 'body', useGrip = useLeft && opts.left === 'spot';
     for (let i = 0; i < list.length; i++) {
       onProgress?.(i, list.length);
       const c = list[i], rel = c.rel || c.name, own = rel === homeKey, row: CarryRow = { rel, name: c.name, off: 0 };
@@ -7663,16 +7659,22 @@ export class CharacterEngine {
       let wrote = next.length > 0;
       if (look && useLeft) {
         const g = this.grips.get(def.hand), kind = this.gripOverride(g);
-        if (own && g) { g.base = this.cloneGripKeys(g.keys); wrote = true; }
+        if (own && g) { if (useGrip) g.base = this.cloneGripKeys(g.keys); wrote = true; }
         else if (kind === 'own') row.kept = true;
         else if (opts.release && look.item > 0.12) row.skipped = "left hand isn't on the gun";
         else {
-          const fresh: GripKey[] = look.seen.map((x, j) => {
-            const s = changeAt({ d: opts.left === 'shift' ? src.left!.shift : src.left!.spot }, us[j]), w = look.w[j] * (ease ? ease[j][1] : 1);
-            return opts.left === 'shift' ? { tick: x.t, w, pos: x.pos.clone().add(s.p), rot: x.rot.clone().multiply(s.q) } : { tick: x.t, w, pos: s.p, rot: s.q };
-          });
+          const fresh: GripKey[] = thinHold(look.seen.map((x, j) => {
+            const s = changeAt({ d: src.left!.spot }, us[j]);
+            return { tick: x.t, w: look.w[j] * (ease ? ease[j][1] : 1), pos: s.p, rot: s.q };
+          }));
           if (fresh.every((k) => k.w < 0.01)) row.skipped = "left hand never holds the gun";
-          else {
+          else if (!useGrip) {
+            if (g) this.grips.delete(def.hand); // a shared grip from an earlier copy: the nudge takes its place
+            const w = envelope(us, opts.easeIn, opts.easeOut, look.w);
+            next.push({ bone: def.hand, kind: 'limb', frame: 'grip', d: src.left!.shift, ...(w ? { w } : {}), from: src.clip });
+            if (look.w.some((v) => v < 0.5)) row.released = true;
+            wrote = true;
+          } else {
             const stacked = g?.base ? restack(fresh, g.base, g.keys) : { keys: fresh, fixed: false };
             if (stacked.fixed) row.fixed = true;
             if (fresh.some((k) => k.w < 0.5)) row.released = true;
@@ -7692,9 +7694,9 @@ export class CharacterEngine {
       this.active.carry = mergeCarry(stale, next);
       if (fixes.length) this.reseatLimbs(fixes);
       if (own) {
-        for (const n of [...next.flatMap((o) => (o.kind === 'limb' ? armOf(o.bone).chain : [o.bone])), ...(useLeft && this.grips.has(def.hand) ? def.chain : [])]) { this.boneKeys.delete(n); this.liveEdits.delete(n); }
+        for (const n of [...next.flatMap((o) => (o.kind === 'limb' ? armOf(o.bone).chain : [o.bone])), ...(useGrip && this.grips.has(def.hand) ? def.chain : [])]) { this.boneKeys.delete(n); this.liveEdits.delete(n); }
       } else if (this.boneKeys.size) row.fixed = row.fixed || next.some((o) => (o.kind === 'limb' ? armOf(o.bone).chain : [o.bone]).some((n) => this.boneKeys.has(n)));
-      row.off = this.carryError(frames, useLeft && this.grips.has(def.hand));
+      row.off = this.carryError(frames, useGrip && this.grips.has(def.hand));
     }
     onProgress?.(list.length, list.length);
     await this.playClip(home);

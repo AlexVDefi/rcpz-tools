@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type CarryFrame = 'body' | 'gun' | 'root';
+export type CarryFrame = 'body' | 'gun' | 'root' | 'grip';
 /** u 0..1 through the source clip, position change, rotation change (x y z w), elbow or knee swing in radians. */
 export type CarrySample = [u: number, px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number, swing: number];
 /** One handle's carried change. It sits under the clip's own keys, so an edit made on a pose stacks on top of it. */
@@ -65,17 +65,49 @@ export function readCarry(v: unknown): CarryOp[] {
 }
 
 export type HoldKey = { tick: number; w: number; pos: THREE.Vector3; rot: THREE.Quaternion };
-/** A new shared hold with the changes someone made by hand to the last one put back on top. */
+export type HoldSample = { w: number; pos: THREE.Vector3; rot: THREE.Quaternion };
+
+/** A grip track at `tick`: smoothstep between keys, flat outside them; while easing in or out the spot is the held one. */
+export function sampleHold(ks: HoldKey[], tick: number): HoldSample | null {
+  if (!ks.length) return null;
+  const at = (k: HoldKey) => ({ w: k.w, pos: k.pos.clone(), rot: k.rot.clone() });
+  if (tick <= ks[0].tick) return at(ks[0]);
+  if (tick >= ks[ks.length - 1].tick) return at(ks[ks.length - 1]);
+  let i = 0; while (i < ks.length - 2 && tick >= ks[i + 1].tick) i++;
+  const a = ks[i], b = ks[i + 1], u = (tick - a.tick) / Math.max(1e-6, b.tick - a.tick), s = u * u * (3 - 2 * u);
+  const w = a.w + (b.w - a.w) * s;
+  if ((a.w >= 0.5) !== (b.w >= 0.5)) { const on = a.w >= 0.5 ? a : b; return { w, pos: on.pos.clone(), rot: on.rot.clone() }; }
+  return { w, pos: a.pos.clone().lerp(b.pos, s), rot: a.rot.clone().slerp(b.rot, s) };
+}
+
+const TOL = { pos: 0.0015, rot: 0.5 * Math.PI / 180, w: 0.02 };
+// Where the grip barely holds, its spot barely shows, so a miss there counts for as little.
+const off = (a: HoldSample, b: HoldSample) => { const w = Math.max(a.w, b.w); return Math.max(w * a.pos.distanceTo(b.pos) / TOL.pos, w * a.rot.angleTo(b.rot) / TOL.rot, Math.abs(a.w - b.w) / TOL.w); };
+
+/** The fewest of these keys that still play back within a millimetre or two and half a degree of all of them. */
+export function thinHold<K extends HoldKey>(keys: K[]): K[] {
+  if (keys.length < 3) return keys;
+  const keep = new Set([0, keys.length - 1]);
+  for (;;) {
+    const sel = [...keep].sort((a, b) => a - b).map((i) => keys[i]);
+    let worst = -1, err = 1;
+    keys.forEach((k, i) => { if (keep.has(i)) return; const e = off(sampleHold(sel, k.tick)!, k); if (e > err) { err = e; worst = i; } });
+    if (worst < 0) return sel;
+    keep.add(worst);
+  }
+}
+
+/** A new shared hold with what someone changed by hand on the last one put back on top, read from the curves rather than key by key. */
 export function restack<K extends HoldKey>(next: K[], oldBase: HoldKey[], edited: HoldKey[]): { keys: K[]; fixed: boolean } {
-  const base = new Map(oldBase.map((k) => [k.tick, k])), mine = new Map(edited.map((k) => [k.tick, k]));
+  const ticks = [...new Set([...next, ...oldBase, ...edited].map((k) => k.tick))].sort((a, b) => a - b);
   let fixed = false;
-  const keys = next.map((k) => {
-    const b = base.get(k.tick), m = mine.get(k.tick);
-    if (!b || !m) return k;
+  const dense = ticks.map((tick) => {
+    const n = sampleHold(next, tick)!, b = sampleHold(oldBase, tick), m = sampleHold(edited, tick);
+    const proto = next.find((k) => k.tick === tick) ?? next[0];
+    if (!b || !m) return { ...proto, tick, w: n.w, pos: n.pos, rot: n.rot };
     const moved = b.pos.distanceTo(m.pos) > 1e-5 || Math.abs(b.rot.dot(m.rot)) < 0.9999999, reweighed = Math.abs(b.w - m.w) > 1e-4;
-    if (!moved && !reweighed) return k;
-    fixed = true;
-    return { ...k, w: reweighed ? m.w : k.w, pos: k.pos.clone().add(m.pos).sub(b.pos), rot: k.rot.clone().multiply(b.rot.clone().invert().multiply(m.rot)).normalize() };
+    if (moved || reweighed) fixed = true;
+    return { ...proto, tick, w: reweighed ? m.w : n.w, pos: n.pos.add(m.pos).sub(b.pos), rot: n.rot.multiply(b.rot.clone().invert().multiply(m.rot)).normalize() };
   });
-  return { keys, fixed };
+  return fixed ? { keys: thinHold(dense), fixed } : { keys: next, fixed };
 }
