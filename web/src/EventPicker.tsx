@@ -95,10 +95,10 @@ export function EventPicker({ choices, onPick, onClose }: { choices: EventChoice
 /** Where an event's item belongs in the picker, and what its event does in plain words. */
 export function eventChoice(m: { label: string; group: string; event: string; value: string }, role: string | undefined, noModel: boolean): EventChoice {
   const thing = m.group.replace(/ \(no model\)$/, '');
-  const action = m.event === 'gwPartToHand' ? 'Take it off the gun, into the left hand'
-    : m.event === 'gwPartToGun' ? 'Put it back on the gun'
-      : m.event === 'gwSetProp' ? (m.value ? 'Hold it in the left hand' : 'Empty the left hand')
-        : m.event === 'gwSetHandProp' ? (m.value ? 'Hold it in the right hand' : 'Empty the right hand')
+  const action = m.event === 'gwPartToHand' ? 'Gun → Hand'
+    : m.event === 'gwPartToGun' ? 'Hand → Gun'
+      : m.event === 'gwSetProp' ? (m.value ? 'Put in left hand' : 'Empty the left hand')
+        : m.event === 'gwSetHandProp' ? (m.value ? 'Put in right hand' : 'Empty the right hand')
           : m.label;
   if (m.event === 'changeWeaponSprite') return { thing: 'The gun', action: m.value === 'original' ? 'Close the action' : 'Open the action', section: 'Gun' };
   if (!m.value) return { thing: 'Empty a hand', action, section: 'Hands' };

@@ -923,7 +923,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
         if (hit('prevMarker') || hit('nextMarker')) { const mk = eng.jumpMarker(hit('nextMarker') ? 1 : -1); done(mk ? undefined : 'No more markers'); return; }
         if (hit('freezeSel')) {
           const targets = eng.freezeTargets(sel);
-          if (!targets.length) { done('Select a handle to freeze'); return; }
+          if (!targets.length) { done('Select a bone to freeze'); return; }
           const on = targets.some((b) => eng.boneFreezeTick(b) != null);
           eng.setBonesFrozen(targets, on ? null : eng.currentTick()); done(on ? 'Unfrozen' : `Frozen from frame ${frame()}`); return;
         }
@@ -940,8 +940,8 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
           const ok = st.holding ? eng.gripOff(hand) : eng.gripOn(hand);
           done(ok ? (st.holding ? 'Grip released' : 'Gripping') : undefined); return;
         }
-        if (hit('propNodes')) { eng.setPropNodes(!eng.propNodesOn()); done(`Held item handles ${eng.propNodesOn() ? 'on' : 'off'}`); return; }
-        if (hit('fingerNodes')) { eng.setFingerNodes(!eng.fingerNodesOn()); done(`Finger handles ${eng.fingerNodesOn() ? 'on' : 'off'}`); return; }
+        if (hit('propNodes')) { eng.setPropNodes(!eng.propNodesOn()); done(`Held item bones ${eng.propNodesOn() ? 'on' : 'off'}`); return; }
+        if (hit('fingerNodes')) { eng.setFingerNodes(!eng.fingerNodesOn()); done(`Finger bones ${eng.fingerNodesOn() ? 'on' : 'off'}`); return; }
       }
       if (editing && eng.pointerOverCanvas() && !eng.boneModalActive()) { // over the 3D view A takes every pose node; over the timeline the dopesheet takes it first
         if (matchBind(e, kbd.selectAll)) { e.preventDefault(); eng.selectAllHandles(); return; }
@@ -1432,8 +1432,8 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
       body: 'Click an item to wear or remove it.' },
     { target: '[data-tour="stage"]', interactive: true, title: 'Pose a limb',
       body: isMobile
-        ? 'In Animate, tap Edit pose, then drag a hand or foot handle.'
-        : 'Click the figure button (top right), then drag a hand or foot handle.' },
+        ? 'In Animate, tap Edit pose, then drag a hand or foot bone.'
+        : 'Click the figure button (top right), then drag a hand or foot bone.' },
     { target: '[data-tour="stage"]', interactive: true, title: 'Key it',
       body: 'With auto-key (red dot) on, posing sets a key at the playhead.' },
     { target: '[data-tour="side"]', tab: 'export', interactive: true, title: 'Export it',
@@ -2123,7 +2123,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   };
   const openApply = (handles?: string[]) => {
     const eng = engineRef.current; if (!eng) return;
-    if (!eng.carryables().length) { notify('Move a handle first'); return; }
+    if (!eng.carryables().length) { notify('Move a bone first'); return; }
     setApplyOpen({ handles, targets: applyTargets() });
   };
   const poseUnit: PoseUnit = gwJob ? (gwJob.task === 'grip' ? 'pose' : 'step') : 'animation';
@@ -2284,7 +2284,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     const n = eng.matchStartPose(pose, blend);
     eng.seekClipEdge(false);
     setBoneTick((t) => t + 1); setGwTick((t) => t + 1);
-    notify(n ? `Starts where ${srcLabel} ends, ${n} handles keyed` : `Already starts where ${srcLabel} ends`);
+    notify(n ? `Starts where ${srcLabel} ends, ${n} bones keyed` : `Already starts where ${srcLabel} ends`);
   });
   const gwCurrent = gwJob?.clips.find((c) => c.animName.toLowerCase() === (clips.find((x) => x.id === currentClipId)?.name ?? '').toLowerCase()) ?? null;
   const gwCurrentEvents = gwCurrent ? gwEvents[gwCurrent.animName] ?? gwCurrent.events : [];
@@ -4485,8 +4485,8 @@ function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, held
           <Segmented<'male' | 'female'> value={gender} onChange={setGender} options={[{ id: 'male', label: 'Male' }, { id: 'female', label: 'Female' }]} />
         </div>
         <div style={{ margin: '0 0 12px' }}>
-          <Switch on={dressShown} disabled={dressWorn} onChange={onToggleDress} label="Dress handles"
-            title={dressWorn ? 'On while a dress is worn' : 'Dress and skirt handles and mesh. Off lets props fit between the legs.'} />
+          <Switch on={dressShown} disabled={dressWorn} onChange={onToggleDress} label="Dress bones"
+            title={dressWorn ? 'On while a dress is worn' : 'Dress and skirt bones and mesh. Off lets props fit between the legs.'} />
         </div>
         {/* Character size, applied the way the game applies it: one uniform factor over the whole
             model. The floor, tiles and placed props stay world-size, so a scaled character can be

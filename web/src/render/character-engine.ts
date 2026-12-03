@@ -6076,7 +6076,7 @@ export class CharacterEngine {
     if (!x) return { clips: 0, bones: 0, skipped: 0, errors: ['Nothing copied yet'] };
     const pick = new Set(nodes.length ? nodes : x.nodes.map((n) => n.bone));
     const boneList = [...new Set(x.nodes.filter((n) => pick.has(n.bone)).flatMap((n) => n.bones))];
-    if (!boneList.length) return { clips: 0, bones: 0, skipped: 0, errors: ['Turn on a copied handle'] };
+    if (!boneList.length) return { clips: 0, bones: 0, skipped: 0, errors: ['Turn on a copied bone'] };
     this.syncCurrentToProject();
     const srcRel = this.nodeXferSourceRel();
     const before = new Map<string, ProjEntry | null>();

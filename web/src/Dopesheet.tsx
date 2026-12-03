@@ -337,7 +337,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
   const freezeTickAt = (clientX: number) => Math.max(lo, Math.min(tl.scaledEnd, snap(fToTick(fracAt(clientX) * SF))));
   const freezeHere = () => { eng.setBonesFrozen(selTargets, eng.currentTick()); bump(); };
   const unfreezeGroup = (bones: string[]) => { eng.setBonesFrozen(bones, null); bump(); };
-  const selFreezeTitle = !selTargets.length ? 'Select a handle first' : selFrozen ? 'Move freeze to playhead' : 'Freeze selected at playhead';
+  const selFreezeTitle = !selTargets.length ? 'Select a bone first' : selFrozen ? 'Move freeze to playhead' : 'Freeze selected at playhead';
   const selFreeze = freezeLanes.find((l) => l.bone === freezeSel)?.freeze ?? null;
   selFreezeRef.current = selFreeze?.bones ?? null;
   const pickFreeze = (key: string) => { setFreezeSel(key); if (keySel.size) setKeySel(new Set()); };
@@ -522,7 +522,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
         <IconMenu icon={<IcoMore />} title="More options" items={[
           { label: 'Auto-ends: first edit also keys both ends', icon: <IcoEnds />, badge: autoEnds ? 'On' : 'Off', onClick: toggleAutoEnds },
           { label: 'Survivor paths', icon: <IcoPath />, badge: showPaths ? 'On' : 'Off', onClick: () => { const n = !showPaths; setShowPaths(n); eng.setShowPaths(n); } },
-          { label: 'Selected handle only', icon: <IcoFilter />, badge: selOnly ? 'On' : 'Off', onClick: () => setSelOnly((v) => !v) },
+          { label: 'Selected bone only', icon: <IcoFilter />, badge: selOnly ? 'On' : 'Off', onClick: () => setSelOnly((v) => !v) },
           { label: 'Fit to view', icon: <IcoFit />, onClick: doFit },
         ]} />
         {onClose && <SheetTool title="Close timeline" onClick={onClose}><IcoX size={14} /></SheetTool>}
@@ -556,7 +556,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <SheetTool m on={autoEnds} title="First edit also keys both ends" onClick={toggleAutoEnds}><IcoEnds />Auto-ends</SheetTool>
-                <SheetTool m on={selOnly} title="Show selected handle only" onClick={() => setSelOnly((v) => !v)}><IcoFilter />Selected only</SheetTool>
+                <SheetTool m on={selOnly} title="Show selected bone only" onClick={() => setSelOnly((v) => !v)}><IcoFilter />Selected only</SheetTool>
                 {objLanes > 1 && <SheetTool m on={solo} title={solo ? 'Show everyone' : `Show only ${activeName}`} onClick={toggleSolo}><IcoUser />Focus on {activeName}</SheetTool>}
                 <SheetTool m on={loop} title="Loop playback" onClick={onToggleLoop}><IcoLoop />Loop</SheetTool>
               </div>
@@ -636,7 +636,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
             {evOpen && <div style={{ height: EVL }} />}
           </>)}
           <div title={`Keys for ${activeName}${activeClipName ? `, ${activeClipName}` : ''}`}>
-            <SecHead h={SECH} label={actorCount > 1 ? activeName : 'Handles'} open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
+            <SecHead h={SECH} label={actorCount > 1 ? activeName : 'Bones'} open={!sections.bones} onClick={() => setSections((v) => ({ ...v, bones: !v.bones }))} />
           </div>
           {summaryTicks.length > 0 && <div title="Every keyed frame" style={{ height: SUM, fontSize: 11, color: 'var(--muted)', lineHeight: `${SUM}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isMobile ? 'All' : 'Summary'}</div>}
           <div ref={gutterVpRef} style={{ height: sections.bones ? 0 : lanesShown, overflowY: 'hidden', paddingBottom: sections.bones ? 0 : 2 }}>
@@ -842,7 +842,7 @@ export function Dopesheet({ engine, boneTick, bump, keySel, setKeySel, scrubbing
               <div ref={lanesVpRef} className="ds-lanes" onScroll={syncGutterScroll} style={{ height: sections.bones ? 0 : lanesShown, overflowX: 'hidden', overflowY: 'auto', touchAction: 'pan-y', paddingBottom: sections.bones ? 0 : 2 }}>{/* the rotated key diamonds overhang their row by ~1px: without this a lone lane grows a scrollbar */}
               {!sections.bones && !tracks.length && (
                 <div style={{ height: Math.min(lanesShown, 48), display: 'grid', placeItems: 'center', fontSize: 11.5, color: 'var(--muted)', pointerEvents: 'none' }}>
-                  {selOnly && !eng.selectedBoneNames().length ? 'Pick a handle to see its keys' : `No keys on ${actorCount > 1 ? activeName : 'this animation'} yet`}
+                  {selOnly && !eng.selectedBoneNames().length ? 'Pick a bone to see its keys' : `No keys on ${actorCount > 1 ? activeName : 'this animation'} yet`}
                 </div>
               )}
               {(sections.bones ? [] : tracks).map((t, ti) => (

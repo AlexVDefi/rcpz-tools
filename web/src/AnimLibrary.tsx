@@ -163,15 +163,15 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
             selectTitle="Select (Shift for a range)"
             onRename={(it) => { if (it.savedPose) setRenaming({ from: it.savedPose.name, to: it.savedPose.name }); }}
             listExtra={(it) => {
-              if (it.savedPose) { const n = Object.keys(it.savedPose.data.bones || {}).length; return <span style={pill}>Saved{n ? ` · ${plural(n, 'handle')}` : ''}</span>; }
+              if (it.savedPose) { const n = Object.keys(it.savedPose.data.bones || {}).length; return <span style={pill}>Saved{n ? ` · ${plural(n, 'bone')}` : ''}</span>; }
               const n = editMap.get(it.rel)?.length;
               if (n) return <span style={pill}>{plural(n, 'handle')}</span>;
               return editedRels.has(it.rel) ? <span style={pill}>Retimed</span> : null;
             }}
             extraControls={(
               <ToolGroup>
-                <Tool disabled={!copyable} onClick={() => { const n = engine?.copyNodeEdits() ?? 0; bump(); toast(n ? `Copied ${plural(n, 'handle')}` : 'Nothing to copy'); }}
-                  title={copyable ? `Copy ${plural(copyable, 'edited handle')}` : 'Copy edits (edit a handle first)'}><IcoCopy size={15} /></Tool>
+                <Tool disabled={!copyable} onClick={() => { const n = engine?.copyNodeEdits() ?? 0; bump(); toast(n ? `Copied ${plural(n, 'bone')}` : 'Nothing to copy'); }}
+                  title={copyable ? `Copy ${plural(copyable, 'edited bone')}` : 'Copy edits (edit a bone first)'}><IcoCopy size={15} /></Tool>
                 {undoLabel && <Tool onClick={() => { engine?.undoLastBulk(); bump(); toast('Undone'); }} title={`Undo: ${undoLabel}`}><IcoUndo size={15} /></Tool>}
               </ToolGroup>
             )}
@@ -201,10 +201,10 @@ export function AnimLibrary<T extends LibClip>({ engine, clips, saved, scope, se
             <div style={{ width: 200 }}>
               <Segmented value={mode} onChange={setMode} options={[
                 { id: 'offset', label: 'Pose', title: 'Hold pose for the whole clip' },
-                { id: 'timeline', label: 'Timeline', disabled: !xfer.animated, title: xfer.animated ? 'Stretch keys to each clip' : "Copied handles aren't animated" },
+                { id: 'timeline', label: 'Timeline', disabled: !xfer.animated, title: xfer.animated ? 'Stretch keys to each clip' : "Copied bones aren't animated" },
               ]} />
             </div>
-            <Switch on={keepTarget} onChange={setKeepTarget} label="Keep theirs" title="Keep existing edits on these handles" />
+            <Switch on={keepTarget} onChange={setKeepTarget} label="Keep theirs" title="Keep existing edits on these bones" />
             <span style={{ flex: 1 }} />
             <button type="button" className="pz-tool pz-primary" disabled={!pastable.length || !activeNodes.length || busy} onClick={() => void paste()}
               title={!pastable.length ? 'Select animations to paste onto' : `Paste onto ${plural(pastable.length, 'animation')}`}>
