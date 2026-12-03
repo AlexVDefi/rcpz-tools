@@ -37,7 +37,7 @@ import { addedSteps } from './link/merge';
 import { GunSetup, type GwPick, type GwSetup, type ModelChoice } from './link/GunSetup';
 import { listModelScripts } from '@shared/character-core.js';
 import type { LinkItem, LinkMarker, LinkPalm } from './link/contract';
-import { eventLabel, gunStateAt } from './link/gun-events';
+import { eventLabel, gunStateAt, partsOnGunAt } from './link/gun-events';
 import type { LinkEvent, LinkState } from './link/contract';
 import type { GunworksLink } from './link/session';
 import type { LinkResultClip } from './link/contract';
@@ -2001,6 +2001,14 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   const gwFrac = useRef(0);
   const [gwLoaded, setGwLoaded] = useState<string | null>(null); // nothing is stored for a session until it has been read back
   const gwPreview = useRef<((t: number) => void) | null>(null);
+  const [gwShowSpot, setGwShowSpot] = useState(true);
+  /** Where a part fits on the session's gun: the slot and the option the gun's mount line gives it. */
+  const gwSlotOf = (gunHeld: string, fullType: string): { slot: string; opt: AttachOption } | null => {
+    const short = (fullType.split('.').pop() ?? fullType).toLowerCase();
+    for (const s of heldSlots.get(gunHeld) ?? []) { const opt = s.options.find((o) => (o.partName.split('.').pop() ?? o.partName).toLowerCase() === short); if (opt) return { slot: s.slot, opt }; }
+    return null;
+  };
+  const gwSlotsUsed = (gunHeld: string): string[] => [...new Set(gwItems.flatMap((i) => { const f = gwSlotOf(gunHeld, i.fullType); return f ? [f.slot] : []; }))];
   // Work not yet sent back, kept per session so a reload of this tab, or a new revision from Gunworks, never throws it away.
   type GwLocal = { basedOn: number; anim: AnimProject; events: Record<string, LinkEvent[]>; setup?: GwSetup; unsent?: boolean };
   const gwLocal = async (job: NonNullable<typeof gwJob>): Promise<GwLocal | null> => {
@@ -2068,6 +2076,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
       if (eng && gun && !eng.isHeld(gun.name)) await eng.toggleHeld(gun, 'right').catch(() => {});
       setTab('animate'); setDrawerOpen(true);
       setAnimScope('worklist'); setPoseNotes({});
+      eng?.setSteadyDefault(job.task === 'reload'); // the game's reload moves its own magazine around the hand; a pack's own is held still
       eng?.setAutoEndpoints(job.task !== 'grip'); // a grip is held: an edit must not fade back to the game's pose at the ends
       if (eng?.canEditClip()) { eng.enterEditMode(); openPanel('pose'); }
       notify(`Opened ${job.title}, ${job.clips.length} step${job.clips.length === 1 ? '' : 's'} to animate`);
@@ -2213,6 +2222,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     }
     if (choice === 'discard') void dropDraft(gwJob.id);
     if (gwJob.task === 'grip') engineRef.current?.setAutoEndpoints(true);
+    engineRef.current?.setSteadyDefault(false);
     gunworks.end(choice === 'keep' ? 'unsent' : undefined);
   };
   useEffect(() => {
@@ -2308,6 +2318,22 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     return [...action, ...mine, ...rest.filter((m) => m.group === 'Hands'), ...rest.filter((m) => m.group !== 'Hands' && !blind(m)), ...rest.filter(blind)];
   }, [gwJob, gwSetup, gwOpenType, gwItems]);
 
+  const gwLeftNow = (() => {
+    const eng = engineRef.current; if (!gwJob || !eng || !gwCurrent || gwJob.task !== 'reload') return null;
+    const gun = gwItems.find((i) => i.role === 'gun'); if (!gun) return null;
+    const left = gunStateAt(gwCurrentEvents, eng.playheadFrac()).left, item = gwItems.find((i) => i.fullType === left);
+    const fit = item ? gwSlotOf(gun.held, item.fullType) : null;
+    return item && fit ? { item, gun, fit } : null;
+  })();
+  const gwItemBar = gwLeftNow && engineRef.current ? (
+    <div style={{ marginBottom: 12, padding: '8px 10px', borderRadius: 8, background: 'var(--well)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span style={{ fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={gwLeftNow.item.fullType}>{gwLeftNow.item.label} in the left hand</span>
+      <button type="button" className="secondary" style={{ height: 28, fontSize: 12 }} title="Bend the left arm so it sits where it fits on the gun, keyed on this frame"
+        onClick={() => { const miss = engineRef.current!.handToMount(gwLeftNow.item.held, gwLeftNow.gun.held, gwLeftNow.fit.opt); setBoneTick((t) => t + 1); if (miss != null && miss > 0.005) notify(`The arm can't reach: ${(miss * 100).toFixed(1)} cm short`); }}>Move the hand to its spot on the gun</button>
+      <Switch on={gwShowSpot} onChange={setGwShowSpot} label="Show its spot on the gun" title="A faint copy where it fits" />
+      {engineRef.current.propMovesInClip('Bip01_Prop2') && <Switch on={engineRef.current.propSteady('Bip01_Prop2')} onChange={(v) => { engineRef.current?.setPropSteady('Bip01_Prop2', v); setBoneTick((t) => t + 1); }} label="Keep it still in the hand" title="Off: it moves the way the game's animation moves it" />}
+    </div>
+  ) : null;
   const gwPickOf = (m: ModelChoice): GwPick => ({ name: m.name, mesh: m.mesh, ...(m.texture ? { texture: m.texture } : {}), scale: m.scale, ...(m.pack ? { packModel: m.name.replace(/^GW_/, '') } : {}), held: m.pack ? m.name : `gw:${m.module}.${m.name}` });
   /** A picked model as something the survivor can hold: it sits on the hand bone when the model names no hand socket. */
   const gwHeldOf = (held: string, palm: LinkPalm | null = null) => {
@@ -2435,10 +2461,23 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
         if (hand && eng.heldHand(i.held) !== hand) void eng.setHeldHand(i.held, hand);
         void eng.setItemHidden(i.held, !hand);
       }
+      if (!gun || !eng.isHeld(gun.held)) return;
+      const on = partsOnGunAt(gwCurrentEvents, t), want = new Map<string, { opt: AttachOption; faint: boolean }>();
+      for (const i of gwItems) {
+        if (i.role !== 'magazine' && i.role !== 'part') continue;
+        const fit = gwSlotOf(gun.held, i.fullType); if (!fit) continue;
+        if (on.has(i.fullType)) want.set(fit.slot, { opt: fit.opt, faint: false });
+        else if (gwShowSpot && s.left === i.fullType && !want.has(fit.slot)) want.set(fit.slot, { opt: fit.opt, faint: true });
+      }
+      for (const slot of gwSlotsUsed(gun.held)) {
+        const w = want.get(slot), cur = eng.heldAttachment(gun.held, slot), curFaint = eng.heldAttachmentFaint(gun.held, slot);
+        if (w ? cur === w.opt.partName && curFaint === w.faint : !cur) continue;
+        void eng.setHeldAttachment(gun.held, slot, w ? w.opt : null, w?.faint).catch(() => undefined);
+      }
     };
     gwPreview.current(gwFrac.current);
     return () => { gwPreview.current = null; };
-  }, [gwJob, gwCurrent, gwCurrentEvents, gwItems, gwHeldTick, gwPalmEdit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gwJob, gwCurrent, gwCurrentEvents, gwItems, gwHeldTick, gwPalmEdit, gwShowSpot]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!gwJob || gwLoaded !== gwJob.id) return;
     const id = setTimeout(() => {
@@ -3440,7 +3479,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
             idleName={idleClip?.name ?? null}
             onNewAnimation={(from, frames, name) => { void newAnimation(from, frames, name); }}
             bump={() => setBoneTick((t) => t + 1)}
-            onApplyTo={openApply} unit={poseUnit} clipLabel={clipLabel}
+            onApplyTo={openApply} unit={poseUnit} itemBar={gwItemBar} clipLabel={clipLabel}
           />
         )}
         {physPanelOpen && engineRef.current && (

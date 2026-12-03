@@ -25,11 +25,12 @@ type PoseEditorPanelProps = {
   idleName: string | null;
   bump: () => void;
   onApplyTo: (handles?: string[]) => void; // copy this pose's edits to other animations
+  itemBar?: ReactNode;      // the Gunworks item in hand: where it goes on the gun
   unit: PoseUnit;
   clipLabel?: (name: string) => string;
 };
 
-export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, onSavedPoses, onNewAnimation, idleName, bump, onApplyTo, unit, clipLabel }: PoseEditorPanelProps) {
+export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTick, onBrowseAnims, onExport, onSavedPoses, onNewAnimation, idleName, bump, onApplyTo, unit, clipLabel, itemBar }: PoseEditorPanelProps) {
   const [newOpen, setNewOpen] = useState(false);
   void boneTick; // read fresh after each setBoneEdit
   const eng = engine;
@@ -119,6 +120,7 @@ export function PoseEditorPanel({ pose, engine, editState, selectedBones, boneTi
           )}
         </div>
       )}
+      {itemBar}
       {primary && cur && eng ? (<>
         <div className="pz-card" style={{ borderRadius: 8, background: 'var(--well)', overflow: 'hidden' }}>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, padding: '9px 11px 7px' }}>

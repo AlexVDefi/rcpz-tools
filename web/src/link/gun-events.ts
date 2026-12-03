@@ -16,6 +16,19 @@ export function gunStateAt(events: LinkEvent[], t: number): GunState {
   return s;
 }
 
+/** Parts on the gun at `t`: put back by an event, or there from the start when the first thing that happens to them is coming off. */
+export function partsOnGunAt(events: LinkEvent[], t: number): Set<string> {
+  const sorted = [...events].sort((a, b) => a.timePc - b.timePc), on = new Set<string>();
+  for (const e of sorted) if (e.value && (e.event === 'gwPartToHand' || e.event === 'gwPartToGun') && !sorted.some((x) => x !== e && x.value === e.value && x.timePc < e.timePc && (x.event === 'gwPartToHand' || x.event === 'gwPartToGun')) && e.event === 'gwPartToHand') on.add(e.value);
+  for (const e of sorted) {
+    if (e.timePc > t + 1e-6) break;
+    if (!e.value) continue;
+    if (e.event === 'gwPartToGun') on.add(e.value);
+    else if (e.event === 'gwPartToHand') on.delete(e.value);
+  }
+  return on;
+}
+
 /** What an event is called on the timeline: its palette label, with the item it moves when that matters. */
 export function eventLabel(e: LinkEvent, palette: LinkMarker[], items: LinkItem[]): string {
   const m = palette.find((x) => x.event === e.event && x.value === (e.value ?? ''));
