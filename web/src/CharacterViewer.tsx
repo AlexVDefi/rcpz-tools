@@ -2450,7 +2450,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     gwPreview.current = (t) => {
       const at = gunStateAt(gwCurrentEvents, t);
       const s = gwPalmEdit ? { ...at, right: gwPalmEdit, left: at.left === gwPalmEdit ? null : at.left } : at; // the prop being placed stays in the palm
-      const sig = `${s.open}|${s.left}|${s.right}`;
+      const on = partsOnGunAt(gwCurrentEvents, t), sig = `${s.open}|${s.left}|${s.right}|${[...on].sort().join(',')}`;
       if (sig === last) return;
       last = sig;
       setGwLeft(s.left ?? null);
@@ -2462,7 +2462,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
         void eng.setItemHidden(i.held, !hand);
       }
       if (!gun || !eng.isHeld(gun.held)) return;
-      const on = partsOnGunAt(gwCurrentEvents, t), want = new Map<string, AttachOption>();
+      const want = new Map<string, AttachOption>();
       for (const i of gwItems) {
         if (i.role !== 'magazine' && i.role !== 'part') continue;
         const fit = gwSlotOf(gun.held, i.fullType); if (!fit) continue;
