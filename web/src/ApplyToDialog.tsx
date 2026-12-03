@@ -60,10 +60,10 @@ export function ApplyToDialog({ engine, targets, unit, from, preset, onClose, on
   };
   const movers = picked.filter((i) => !(i.kind === 'hand' && grip)).map((i) => plainPart(i.label, i.id).toLowerCase());
   const says = [
-    movers.length ? `the ${listed(movers)} ${movers.length > 1 || movers[0].endsWith('s') ? 'move' : 'moves'} the same way as here` : '',
-    grip ? (opts.left === 'spot' ? 'the left hand holds this spot on the gun' : 'the left hand grip is nudged by the same amount') : gunMoves && !left ? 'the left hand follows the gun' : '',
+    movers.length ? `move the ${listed(movers)} the same way` : '',
+    grip ? (opts.left === 'spot' ? 'put the left hand on the same spot on the gun' : 'nudge the left hand grip by the same amount') : gunMoves && !left ? 'keep the left hand with the gun' : '',
   ].filter(Boolean);
-  const summary = !picked.length ? 'Tick something to copy.' : !sel.size ? `Tick the ${units} to copy to.` : `In ${count(sel.size)}, ${says.join(' and ')}.`;
+  const summary = !picked.length ? 'Tick something to copy.' : !sel.size ? `Tick the ${units} to copy to.` : `In ${count(sel.size)}, this will ${says.join(' and ')}.`;
   const fade = (k: 'easeIn' | 'easeOut', axis: string, title: string) => <ScrubField axis={axis} title={title} value={opts[k]} step={0.1} wheelStep={0.5} min={0} max={30} unit="frames" onChange={(v) => set({ [k]: Math.round(v) })} />;
   const section = (title: string, body: ReactNode) => <div><div style={head}>{title}</div>{body}</div>;
   return (
@@ -79,18 +79,18 @@ export function ApplyToDialog({ engine, targets, unit, from, preset, onClose, on
               {items.map((i) => <Chip key={i.id} on={ids.has(i.id)} label={plainPart(i.label, i.id)} onChange={(on) => setIds((s) => { const n = new Set(s); if (on) n.add(i.id); else n.delete(i.id); return n; })} />)}
             </div>
           ))}
-          {right && <Ask title="Right hand, and the gun in it" value={opts.right} onChange={(v) => set({ right: v })} options={[
-            { id: 'body', label: 'Same move from the body', eg: 'Best for most edits, like pulling the gun in' },
-            { id: 'gun', label: 'Same move along the barrel', eg: 'Best for sliding the gun forward or back' },
+          {right && <Ask title="Right hand" value={opts.right} onChange={(v) => set({ right: v })} options={[
+            { id: 'body', label: 'Move it the same way', eg: 'Best for most edits' },
+            { id: 'gun', label: 'Follow where the gun points', eg: 'Best for sliding the gun forward or back' },
           ]} />}
           {left && <Ask title="Left hand" value={opts.left} onChange={(v) => set({ left: v })} options={[
-            { id: 'spot', label: 'Hold the gun in this exact spot', eg: 'Best for a foregrip' },
+            { id: 'spot', label: 'Hold the gun right here', eg: 'Best for a foregrip' },
             { id: 'shift', label: `Nudge each ${unit}'s own grip`, eg: `Best when ${units} grip in different places` },
-            { id: 'body', label: 'Same move from the body', eg: "Best for a hand that isn't holding the gun" },
+            { id: 'body', label: 'Move it the same way', eg: "Best when it isn't holding the gun" },
           ]} />}
-          {(grip || (gunMoves && !left)) && <Ask title="If the left hand comes off the gun" value={opts.release ? 'leave' : 'stay'} onChange={(v) => set({ release: v === 'leave' })} options={[
-            { id: 'leave', label: 'Let it come off', eg: 'Best for most guns. Reloading looks normal' },
-            { id: 'stay', label: 'Keep it on the gun', eg: 'Best if the hand never lets go' },
+          {(grip || (gunMoves && !left)) && <Ask title="While reloading, shoving or vaulting" value={opts.release ? 'leave' : 'stay'} onChange={(v) => set({ release: v === 'leave' })} options={[
+            { id: 'leave', label: 'Let the left hand move freely', eg: 'Best for most guns' },
+            { id: 'stay', label: 'Keep the left hand on the gun', eg: 'Best if it should never let go' },
           ]} />}
           {animated && <Ask title="Your edit moves over time" value={time} onChange={setTime} options={[
             { id: 'hold', label: 'Copy this frame only', eg: 'Held from start to end' },
@@ -139,7 +139,7 @@ export function ApplyToDialog({ engine, targets, unit, from, preset, onClose, on
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px 10px 18px', borderTop: '1px solid var(--line)' }}>
-        <div aria-live="polite" style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.4 }}>{summary}<span style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>This adds to changes you already made there.</span></div>
+        <div aria-live="polite" style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.4 }}>{summary}<span style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>It won't undo changes you made there.</span></div>
         <button className="secondary" onClick={onClose} style={{ height: 30, padding: '0 12px', fontSize: 12, borderRadius: 6 }}>Cancel</button>
         <Tool primary disabled={!picked.length || !sel.size} title={`Copy to ${count(sel.size)}`} onClick={run}>Copy to {count(sel.size)}</Tool>
       </div>
