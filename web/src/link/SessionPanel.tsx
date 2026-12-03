@@ -76,13 +76,16 @@ export function SessionPanel({ clips, current, unit, top, bottom, busy, notes, u
                 {rows.map((c) => {
                   const on = c === here, note = notes[c.animName];
                   return (
-                    <div key={c.rel} ref={on ? row : undefined} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 6px', minHeight: 30, borderRadius: 6, background: on ? 'var(--raised)' : 'transparent' }}>
+                    <div key={c.rel} ref={on ? row : undefined} style={{ borderRadius: 6, background: on ? 'var(--raised)' : 'transparent' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 6px', minHeight: 30 }}>
                       <DoneBox on={c.status === 'done'} label={c.label} onClick={() => onDone([c.animName], c.status !== 'done')} />
-                      <button type="button" onClick={() => onPick(c.rel)} title={`${c.animName}${c.edited ? ', edited here' : c.carried ? `, copied from another ${word}` : ''}`} aria-current={on || undefined}
+                      <button type="button" onClick={() => onPick(c.rel)} title={`${c.animName}${c.edited ? ', edited here' : c.carried ? `, copied from another ${word}` : ''}${c.note ? `. ${c.note}` : ''}`} aria-current={on || undefined}
                         style={{ all: 'unset', cursor: 'pointer', flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, height: 30, fontSize: 12, color: on ? 'var(--text)' : c.status === 'done' ? 'var(--muted)' : 'var(--text)', fontWeight: on ? 600 : 400 }}>
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.label}</span>
                       </button>
                       {note?.text ? <span title={note.title} style={{ fontSize: 11, color: note.warn ? 'var(--text)' : 'var(--muted)', fontWeight: note.warn ? 600 : 400, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{note.text}</span> : (c.edited || c.carried) && <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{c.edited ? 'edited' : 'copied'}</span>}
+                    </div>
+                    {on && c.note && <div style={{ padding: '0 8px 7px 32px', fontSize: 11, lineHeight: 1.45, color: 'var(--muted)' }}>{c.note}</div>}
                     </div>
                   );
                 })}

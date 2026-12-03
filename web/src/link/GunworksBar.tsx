@@ -4,7 +4,7 @@ import { LINK_STATE_ICON, linkStateText, type LinkJob, type LinkState } from './
 import { IcoChevron, IcoExport, IcoList, IcoReset, IcoX } from '../ui/icons';
 import { Dialog } from '../ui/Dialog';
 
-export interface BarClip { animName: string; label: string; rel: string; status: 'todo' | 'wip' | 'done'; edited: boolean; group?: string; carried?: boolean }
+export interface BarClip { animName: string; label: string; rel: string; status: 'todo' | 'wip' | 'done'; edited: boolean; group?: string; carried?: boolean; note?: string }
 
 const TONE: Record<LinkState, string> = { out: 'var(--muted)', unsent: 'var(--warn)', sent: 'var(--muted)', applied: 'var(--ok)', attention: 'var(--danger)' };
 

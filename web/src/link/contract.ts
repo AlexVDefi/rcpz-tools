@@ -56,6 +56,8 @@ export interface LinkClip {
   base: string;
   /** For a grip: the game's clip this one replaces. */
   replaces?: string;
+  /** A line about the step worth knowing before editing it. */
+  note?: string;
   events: LinkEvent[];
   done?: boolean;
 }

@@ -2105,7 +2105,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
     const marks = eng.poseMarks();
     return gwOrder.map((c) => {
       const m = marks.get(c.base.toLowerCase());
-      return { animName: c.animName, label: c.label, rel: c.base, status: eng.worklistItem(c.animName)?.status ?? 'todo', edited: !!m?.edited, group: c.group, carried: !!m?.carried };
+      return { animName: c.animName, label: c.label, rel: c.base, status: eng.worklistItem(c.animName)?.status ?? 'todo', edited: !!m?.edited, group: c.group, carried: !!m?.carried, note: c.note };
     });
   };
   // ---- carrying a pose's changes onto others: the session's poses, the worklist's, or any clip ----
