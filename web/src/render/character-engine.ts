@@ -7444,27 +7444,22 @@ export class CharacterEngine {
     this.rigs.bodyRig()?.root.updateMatrixWorld(true);
     return g.gunObj.matrixWorld.clone().multiply(partMatrix(option.parentAttachment ?? null, option.selfAttachment ?? null));
   }
-  /** Bend the arm holding `item` so the item lands where it fits on the gun, keyed at the playhead. Returns how far off it ends, in metres. */
-  handToMount(item: string, gun: string, option: AttachOption): number | null {
+  /** Key the prop bone holding `item` at the playhead so the item sits exactly where it fits on the gun. Returns how far off it ends, in metres. */
+  propToMount(item: string, gun: string, option: AttachOption): number | null {
     const h = this.held.get(item), want = this.mountedFrame(gun, option); if (!h || !want) return null;
-    const def = CharacterEngine.CARRY_LIMBS.find((l) => !l.leg && CharacterEngine.PROP_HAND.some(([p, hand]) => p === h.prop && hand === l.chain[2]));
-    if (!def || !def.chain.every((n) => this.bodyBones.has(n))) return null;
-    const chain = def.chain, before = this.snapshotEdits(chain), hb = this.bodyBones.get(chain[2])!;
-    for (let i = 0; i < 3; i++) {
-      this.rigs.bodyRig()?.root.updateMatrixWorld(true);
-      const delta = want.clone().multiply(h.gunObj.matrixWorld.clone().invert());
-      const target = delta.multiply(hb.matrixWorld), T = new THREE.Vector3(), Q = new THREE.Quaternion();
-      target.decompose(T, Q, new THREE.Vector3());
-      const [R, M, E] = chain.map((n) => this.bodyBones.get(n)!.getWorldPosition(new THREE.Vector3()));
-      this.solveIk(chain, T, this.computePoleDir(chain, R, E, M), R.distanceTo(M), M.distanceTo(E));
-      if (hb.parent) { hb.quaternion.copy(hb.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(Q)); hb.updateMatrixWorld(true); }
-      for (const n of chain) { const b = this.bodyBones.get(n)!, base = this.boneBase.get(n); if (base) this.writeEdit(n, base.quat.clone().invert().multiply(b.quaternion), b.position.clone().sub(base.pos)); }
-      this.applyBoneOverrides();
-    }
+    const pb = this.bodyBones.get(h.prop); if (!pb?.parent) return null;
+    const before = this.snapshotEdits([h.prop]);
+    this.rigs.bodyRig()?.root.updateMatrixWorld(true);
+    const seat = pb.matrixWorld.clone().invert().multiply(h.gunObj.matrixWorld);
+    const base = this.followPoseOf(h.prop) ?? this.boneBase.get(h.prop); if (!base) return null;
+    const p = new THREE.Vector3(), q = new THREE.Quaternion();
+    pb.parent.matrixWorld.clone().invert().multiply(want).multiply(seat.invert()).decompose(p, q, new THREE.Vector3());
+    this.writeEdit(h.prop, base.quat.clone().invert().multiply(q), p.sub(base.pos));
+    this.applyBoneOverrides();
     this.rigs.bodyRig()?.root.updateMatrixWorld(true);
     const miss = new THREE.Vector3().setFromMatrixPosition(h.gunObj.matrixWorld).distanceTo(new THREE.Vector3().setFromMatrixPosition(want));
     this.onBoneEdit?.();
-    this.pushBoneHistory(before, this.snapshotEdits(chain));
+    this.pushBoneHistory(before, this.snapshotEdits([h.prop]));
     return miss;
   }
   // --- carried changes: a handle's edit measured on one pose, applied under the keys of any other ---
@@ -9523,7 +9518,7 @@ export class CharacterEngine {
   }
 
   /** Mount (or, with option=null, clear) a weapon part in the given slot of a held gun. */
-  async setHeldAttachment(name: string, slot: string, option: AttachOption | null, faint = false) {
+  async setHeldAttachment(name: string, slot: string, option: AttachOption | null) {
     const h = this.held.get(name);
     if (!h) return;
     const prev = h.parts.get(slot);
@@ -9537,7 +9532,6 @@ export class CharacterEngine {
     isolateSubMesh(obj, r.subMesh); // modular model file: keep only the named part
     const tex = r.texture ? await bytesToTexture(r.texture, false) : this.white();
     const mat = makeMaterial(tex, this.lightingObj(), true);
-    if (faint) { mat.transparent = true; mat.opacity = 0.35; mat.depthWrite = false; }
     obj.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (!m.geometry.getAttribute('normal')) m.geometry.computeVertexNormals(); m.material = mat; m.frustumCulled = false; } });
     const partHolder = new THREE.Object3D();
     partHolder.matrixAutoUpdate = false;
@@ -9547,10 +9541,7 @@ export class CharacterEngine {
     h.gunObj.add(partHolder);          // child of the gun mesh, so it inherits the hold + animation
     h.parts.set(slot, partHolder);
     h.attachSel.set(slot, option);
-    if (faint) partHolder.userData.faint = true;
   }
-  /** Whether the part fitted in a slot is only the faint guide. */
-  heldAttachmentFaint(name: string, slot: string): boolean { return !!this.held.get(name)?.parts.get(slot)?.userData.faint; }
 
   unequipHeld(name: string) {
     const h = this.held.get(name);

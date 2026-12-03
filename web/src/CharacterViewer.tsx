@@ -2001,7 +2001,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   const gwFrac = useRef(0);
   const [gwLoaded, setGwLoaded] = useState<string | null>(null); // nothing is stored for a session until it has been read back
   const gwPreview = useRef<((t: number) => void) | null>(null);
-  const [gwShowSpot, setGwShowSpot] = useState(true);
+  const [gwLeft, setGwLeft] = useState<string | null>(null);
   /** Where a part fits on the session's gun: the slot and the option the gun's mount line gives it. */
   const gwSlotOf = (gunHeld: string, fullType: string): { slot: string; opt: AttachOption } | null => {
     const short = (fullType.split('.').pop() ?? fullType).toLowerCase();
@@ -2321,16 +2321,15 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   const gwLeftNow = (() => {
     const eng = engineRef.current; if (!gwJob || !eng || !gwCurrent || gwJob.task !== 'reload') return null;
     const gun = gwItems.find((i) => i.role === 'gun'); if (!gun) return null;
-    const left = gunStateAt(gwCurrentEvents, eng.playheadFrac()).left, item = gwItems.find((i) => i.fullType === left);
+    const item = gwItems.find((i) => i.fullType === gwLeft);
     const fit = item ? gwSlotOf(gun.held, item.fullType) : null;
     return item && fit ? { item, gun, fit } : null;
   })();
   const gwItemBar = gwLeftNow && engineRef.current ? (
     <div style={{ marginBottom: 12, padding: '8px 10px', borderRadius: 8, background: 'var(--well)', display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span style={{ fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={gwLeftNow.item.fullType}>{gwLeftNow.item.label} in the left hand</span>
-      <button type="button" className="secondary" style={{ height: 28, fontSize: 12 }} title="Bend the left arm so it sits where it fits on the gun, keyed on this frame"
-        onClick={() => { const miss = engineRef.current!.handToMount(gwLeftNow.item.held, gwLeftNow.gun.held, gwLeftNow.fit.opt); setBoneTick((t) => t + 1); if (miss != null && miss > 0.005) notify(`The arm can't reach: ${(miss * 100).toFixed(1)} cm short`); }}>Move the hand to its spot on the gun</button>
-      <Switch on={gwShowSpot} onChange={setGwShowSpot} label="Show its spot on the gun" title="A faint copy where it fits" />
+      <button type="button" className="secondary" style={{ height: 28, fontSize: 12 }} title="Adds a key on this frame that puts it exactly where it sits when fitted. The hand stays where it is."
+        onClick={() => { const miss = engineRef.current!.propToMount(gwLeftNow.item.held, gwLeftNow.gun.held, gwLeftNow.fit.opt); setBoneTick((t) => t + 1); if (miss == null) notify("Couldn't find its spot on the gun"); }}>Snap to its spot on the gun</button>
       {engineRef.current.propMovesInClip('Bip01_Prop2') && <Switch on={engineRef.current.propSteady('Bip01_Prop2')} onChange={(v) => { engineRef.current?.setPropSteady('Bip01_Prop2', v); setBoneTick((t) => t + 1); }} label="Keep it still in the hand" title="Off: it moves the way the game's animation moves it" />}
     </div>
   ) : null;
@@ -2454,6 +2453,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
       const sig = `${s.open}|${s.left}|${s.right}`;
       if (sig === last) return;
       last = sig;
+      setGwLeft(s.left ?? null);
       if (gun && open && eng.isHeld(open.held)) { void eng.setItemHidden(gun.held, s.open); void eng.setItemHidden(open.held, !s.open); }
       for (const i of gwItems) {
         if (i.role === 'gun' || i.role === 'open' || i.held === open?.held || !eng.isHeld(i.held)) continue;
@@ -2462,22 +2462,21 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
         void eng.setItemHidden(i.held, !hand);
       }
       if (!gun || !eng.isHeld(gun.held)) return;
-      const on = partsOnGunAt(gwCurrentEvents, t), want = new Map<string, { opt: AttachOption; faint: boolean }>();
+      const on = partsOnGunAt(gwCurrentEvents, t), want = new Map<string, AttachOption>();
       for (const i of gwItems) {
         if (i.role !== 'magazine' && i.role !== 'part') continue;
         const fit = gwSlotOf(gun.held, i.fullType); if (!fit) continue;
-        if (on.has(i.fullType)) want.set(fit.slot, { opt: fit.opt, faint: false });
-        else if (gwShowSpot && s.left === i.fullType && !want.has(fit.slot)) want.set(fit.slot, { opt: fit.opt, faint: true });
+        if (on.has(i.fullType)) want.set(fit.slot, fit.opt);
       }
       for (const slot of gwSlotsUsed(gun.held)) {
-        const w = want.get(slot), cur = eng.heldAttachment(gun.held, slot), curFaint = eng.heldAttachmentFaint(gun.held, slot);
-        if (w ? cur === w.opt.partName && curFaint === w.faint : !cur) continue;
-        void eng.setHeldAttachment(gun.held, slot, w ? w.opt : null, w?.faint).catch(() => undefined);
+        const w = want.get(slot) ?? null, cur = eng.heldAttachment(gun.held, slot);
+        if (w ? cur === w.partName : !cur) continue;
+        void eng.setHeldAttachment(gun.held, slot, w).catch(() => undefined);
       }
     };
     gwPreview.current(gwFrac.current);
     return () => { gwPreview.current = null; };
-  }, [gwJob, gwCurrent, gwCurrentEvents, gwItems, gwHeldTick, gwPalmEdit, gwShowSpot]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gwJob, gwCurrent, gwCurrentEvents, gwItems, gwHeldTick, gwPalmEdit]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!gwJob || gwLoaded !== gwJob.id) return;
     const id = setTimeout(() => {
