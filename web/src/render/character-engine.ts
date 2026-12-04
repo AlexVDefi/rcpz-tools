@@ -7417,9 +7417,10 @@ export class CharacterEngine {
   }
   // --- a held prop held still in its hand, instead of moved around it by the clip ---
   private steadyDefault = false;
-  /** Gunworks reload sessions hold their props still unless a clip says otherwise. */
+  /** Gunworks reload sessions hold the left-hand prop still unless a clip says otherwise. */
   setSteadyDefault(on: boolean) { if (this.steadyDefault === on) return; this.steadyDefault = on; this.refreshCarry(); this.onBoneEdit?.(); }
-  propSteady(prop: string): boolean { return this.active.steady.get(prop) ?? this.steadyDefault; }
+  // The gun's own prop is placed by the clip; its bind pose against the hand is not a grip.
+  propSteady(prop: string): boolean { return this.active.steady.get(prop) ?? (this.steadyDefault && prop === CharacterEngine.LEFT_PROP); }
   /** Whether this clip moves the prop at all, so the choice only shows where it means something. */
   propMovesInClip(prop: string): boolean { return this.clipAnimatesProp(prop); }
   setPropSteady(prop: string, on: boolean) {
