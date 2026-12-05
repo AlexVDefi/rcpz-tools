@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LINK_STATE_ICON, linkStateText, type LinkJob, type LinkState } from './contract';
-import { IcoChevron, IcoExport, IcoList, IcoReset, IcoX } from '../ui/icons';
+import { IcoCheck, IcoChevron, IcoExport, IcoList, IcoReset, IcoX } from '../ui/icons';
 import { Dialog } from '../ui/Dialog';
 
 export interface BarClip { animName: string; label: string; rel: string; status: 'todo' | 'wip' | 'done'; edited: boolean; group?: string; carried?: boolean; note?: string }
 
-const TONE: Record<LinkState, string> = { out: 'var(--muted)', unsent: 'var(--warn)', sent: 'var(--muted)', applied: 'var(--ok)', attention: 'var(--danger)' };
+const TONE: Record<LinkState, string> = { out: 'var(--muted)', unsent: 'var(--muted)', sent: 'var(--muted)', applied: 'var(--muted)', attention: 'var(--danger)' };
 
 /** A job's state as an icon and the words both apps use for it. */
 export function LinkStateBadge({ state, reason, max = 260, iconOnly = false }: { state: LinkState; reason?: string; max?: number; iconOnly?: boolean }) {
@@ -44,7 +44,7 @@ export const IcoGun = ({ size = 15 }: { size?: number }) => (
   </svg>
 );
 
-const ib = (on = false) => ({ width: 28, height: 28, ...(on ? { borderColor: 'transparent', background: 'var(--accent-soft)', color: 'var(--accent-text)' } : {}) }) as const;
+const ib = { width: 28, padding: 0 } as const;
 const field = { height: 28, boxSizing: 'border-box', fontSize: 12, padding: '0 6px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--well)', color: 'var(--text)' } as const;
 const pop = {
   position: 'absolute', top: '100%', right: 0, marginTop: 6, zIndex: 40, background: 'var(--panel)',
@@ -59,24 +59,25 @@ function StepMenu({ clips, current, unit, onReset, onMatch }: { clips: BarClip[]
   const [blend, setBlend] = useState(6);
   const pick = others.find((c) => c.rel === from) ?? others[Math.max(0, here - 1)] ?? others[0];
   if (here < 0) return null;
-  const row = { display: 'flex', alignItems: 'center', gap: 6 } as const;
   return (
     <div style={{ position: 'relative' }}>
-      <button className="iconbtn" onClick={() => setOpen((v) => !v)} title={`Reset this ${unit}`} aria-label={`Reset this ${unit}`} aria-pressed={open} style={ib(open)}><IcoReset size={14} /></button>
+      <button className="pz-tool" onClick={() => setOpen((v) => !v)} title={`Reset this ${unit}`} aria-label={`Reset this ${unit}`} aria-pressed={open} style={ib}><IcoReset size={14} /></button>
       {open && (
-        <div style={{ ...pop, width: 250, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <button className="secondary" onClick={() => { onReset(); setOpen(false); }} title="Undo with Ctrl+Z"
-            style={{ height: 28, padding: '0 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}><IcoReset size={13} />Reset {clips[here].label}</button>
-          {others.length > 0 && pick && (
-            <div style={row}>
-              <select value={pick.rel} onChange={(e) => setFrom(e.target.value)} title="Start where this one ends" style={{ ...field, flex: 1, minWidth: 0 }}>
-                {others.map((c) => <option key={c.rel} value={c.rel}>Start where {c.label} ends</option>)}
+        <div style={{ ...pop, width: 280, padding: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <button className="pz-tool" onClick={() => { onReset(); setOpen(false); }} title="Undo with Ctrl+Z"
+            style={{ justifyContent: 'flex-start', gap: 8, padding: '0 8px', fontSize: 12, fontWeight: 500, color: 'var(--text)' }}><IcoReset size={13} />Reset {clips[here].label}</button>
+          {others.length > 0 && pick && (<>
+            <span aria-hidden="true" style={{ height: 1, margin: '3px 4px', background: 'rgba(255,255,255,.08)' }} />
+            <span style={{ padding: '2px 8px 0', fontSize: 11, color: 'var(--muted)' }}>Start where another {unit} ends</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 4px 4px 8px' }}>
+              <select value={pick.rel} onChange={(e) => setFrom(e.target.value)} aria-label={`${unit} to start from`} style={{ ...field, flex: 1, minWidth: 0 }}>
+                {others.map((c) => <option key={c.rel} value={c.rel}>{c.label}</option>)}
               </select>
-              <input type="number" min={0} max={60} value={blend} title="Blend frames"
+              <input type="number" min={0} max={60} value={blend} title="Blend frames" aria-label="Blend frames"
                 onChange={(e) => setBlend(Math.max(0, Math.min(60, Math.round(Number(e.target.value) || 0))))} style={{ ...field, width: 46 }} />
-              <button onClick={() => { onMatch(pick.rel, blend); setOpen(false); }} title="Start where the chosen one ends" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Set</button>
+              <button className="pz-tool pz-primary" onClick={() => { onMatch(pick.rel, blend); setOpen(false); }} title="Start where the chosen one ends" style={{ fontSize: 12 }}>Set</button>
             </div>
-          )}
+          </>)}
         </div>
       )}
     </div>
@@ -87,8 +88,8 @@ function GunMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div style={{ position: 'relative' }}>
-      <button className="iconbtn" onClick={() => setOpen((v) => !v)} title="Gun setup" aria-label="Gun setup" aria-pressed={open}
-        style={ib(open)}><IcoGun size={15} /></button>
+      <button className="pz-tool" onClick={() => setOpen((v) => !v)} title="Gun setup" aria-label="Gun setup" aria-pressed={open}
+        style={ib}><IcoGun size={15} /></button>
       {open && <div style={{ ...pop, width: 300 }}>{children}</div>}
     </div>
   );
@@ -108,40 +109,47 @@ function StepNav({ clips, current, onPick, onList, unit, narrow }: { clips: BarC
   const at = clips.findIndex((c) => current && current.toLowerCase() === c.rel.toLowerCase());
   const done = clips.filter((c) => c.status === 'done').length;
   const go = (d: number) => { const n = clips[(Math.max(0, at) + d + clips.length) % clips.length]; if (n) onPick(n.rel); };
-  const dot = (c: BarClip) => (c.status === 'done' ? 'var(--ok)' : c.edited || c.status === 'wip' ? 'var(--warn)' : 'var(--muted)');
   const cap = unit === 'animation' ? 'Animation' : 'Step';
   return (
-    <div ref={wrap} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
-      <button className="iconbtn" onClick={() => go(-1)} title={`Previous ${unit}`} aria-label={`Previous ${unit}`} style={ib()}><IcoChevron size={12} rot={90} /></button>
-      <button className="secondary" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="listbox" title={at >= 0 ? clips[at].animName : `Pick a ${unit}`}
-        style={{ height: 28, minWidth: 0, maxWidth: narrow ? 130 : 220, padding: '0 8px', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, border: '1px solid transparent', background: open ? 'var(--raised)' : 'transparent' }}>
-        {at >= 0 && <span style={{ width: 7, height: 7, borderRadius: 999, background: dot(clips[at]), flexShrink: 0 }} />}
+    <div ref={wrap} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 0, minWidth: 0 }}>
+      <button className="pz-tool" onClick={() => go(-1)} title={`Previous ${unit}`} aria-label={`Previous ${unit}`} style={{ ...ib, width: 24 }}><IcoChevron size={12} rot={90} /></button>
+      <button className="pz-tool" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="listbox" title={at >= 0 ? clips[at].animName : `Pick a ${unit}`}
+        style={{ minWidth: 0, maxWidth: narrow ? 150 : 260, padding: '0 8px', gap: 7, fontSize: 12, color: 'var(--text)', background: open ? 'var(--raised)' : undefined }}>
+        {at >= 0 && <Mark clip={clips[at]} />}
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{at >= 0 ? clips[at].label : `Pick a ${unit}`}</span>
-        <IcoChevron size={10} />
+        <span style={{ color: 'var(--muted)', fontWeight: 500 }} title={`${done} of ${clips.length} done`}>{done}/{clips.length}{narrow ? '' : ' done'}</span>
+        <span style={{ color: 'var(--muted)', display: 'grid' }}><IcoChevron size={10} /></span>
       </button>
-      <button className="iconbtn" onClick={() => go(1)} title={`Next ${unit}`} aria-label={`Next ${unit}`} style={ib()}><IcoChevron size={12} rot={-90} /></button>
-      <span style={{ color: 'var(--muted)', fontSize: 11, whiteSpace: 'nowrap', padding: '0 4px' }} title={`${done} of ${clips.length} done`}>{done}/{clips.length}</span>
+      <button className="pz-tool" onClick={() => go(1)} title={`Next ${unit}`} aria-label={`Next ${unit}`} style={{ ...ib, width: 24 }}><IcoChevron size={12} rot={-90} /></button>
       {open && (
         <div role="listbox" aria-label={`${cap}s`} style={{ ...pop, left: 0, right: 'auto', width: 260, maxHeight: 340, overflowY: 'auto', padding: 4, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {clips.map((c, i) => (
             <button key={c.rel} role="option" aria-selected={i === at} onClick={() => { onPick(c.rel); setOpen(false); }} title={c.animName}
               style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 6, fontSize: 12, background: i === at ? 'var(--raised)' : 'transparent' }}>
-              <span style={{ width: 7, height: 7, borderRadius: 999, background: dot(c), flexShrink: 0 }} />
+              <Mark clip={c} />
               <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.label}</span>
-              {c.status === 'done' && <span style={{ fontSize: 10.5, color: 'var(--muted)' }}>done</span>}
+              <span style={{ fontSize: 10.5, color: 'var(--muted)' }}>{c.status === 'done' ? 'Done' : c.edited || c.status === 'wip' ? 'Edited' : ''}</span>
             </button>
           ))}
-          {onList && (
-            <button onClick={() => { onList(); setOpen(false); }} className="secondary"
-              style={{ marginTop: 4, height: 28, fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IcoList size={13} />Open in the library</button>
-          )}
+          {onList && (<>
+            <span aria-hidden="true" style={{ height: 1, margin: '3px 4px', background: 'rgba(255,255,255,.08)' }} />
+            <button onClick={() => { onList(); setOpen(false); }} className="pz-tool"
+              style={{ justifyContent: 'flex-start', gap: 8, padding: '0 8px', fontSize: 12, fontWeight: 500, borderRadius: 6 }}><IcoList size={12} />Open in the library</button>
+          </>)}
         </div>
       )}
     </div>
   );
 }
 
-const sep = <span aria-hidden="true" style={{ width: 1, height: 18, background: 'var(--line)', flexShrink: 0 }} />;
+/** Done is a tick, edited a filled dot, untouched an empty ring. */
+function Mark({ clip }: { clip: BarClip }) {
+  if (clip.status === 'done') return <span aria-hidden="true" style={{ display: 'grid', width: 10, flexShrink: 0, color: 'var(--text)' }}><IcoCheck size={11} /></span>;
+  const edited = clip.edited || clip.status === 'wip';
+  return <span aria-hidden="true" style={{ width: 7, height: 7, margin: '0 1.5px', borderRadius: 999, flexShrink: 0, boxSizing: 'border-box', background: edited ? 'var(--text)' : 'transparent', border: edited ? 0 : '1.5px solid var(--muted)' }} />;
+}
+
+const sep = <span aria-hidden="true" style={{ width: 1, height: 16, margin: '0 4px', background: 'rgba(255,255,255,.1)', flexShrink: 0 }} />;
 
 /** The Gunworks session: which gun, which step, and the way back. Docks in the app header, or as a toolbar row on the stage. */
 export function GunworksBar({ job, link, lost, unsent, clips, current, busy, loaded, onPick, onSend, onEnd, onList, onReset, onMatch, gun, variant = 'strip' }: {
@@ -171,36 +179,39 @@ export function GunworksBar({ job, link, lost, unsent, clips, current, busy, loa
   const [ending, setEnding] = useState(false);
   const [width, setWidth] = useState(1000);
   const box = useRef<HTMLDivElement | null>(null);
+  const header = variant === 'header';
   useEffect(() => {
-    const el = box.current; if (!el) return;
+    const el = header ? box.current?.parentElement : box.current; if (!el) return;
     const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [header]);
   const unit = job.task === 'grip' ? 'animation' : 'step';
-  const header = variant === 'header', narrow = width < 640;
+  const narrow = width < 640;
+  const due = unsent || link.state === 'out' || link.state === 'attention';
   return (
     <div ref={box} role="toolbar" aria-label="Gunworks session" style={header ? {
-      display: 'flex', alignItems: 'center', gap: 6, width: '100%', maxWidth: 820, minWidth: 0, height: 32, boxSizing: 'border-box',
-      padding: '0 2px 0 10px', borderRadius: 8, border: '1px solid var(--line)', background: 'var(--well)', fontSize: 12,
+      display: 'flex', alignItems: 'center', gap: 2, maxWidth: 820, minWidth: 0, height: 32, boxSizing: 'border-box',
+      padding: 2, borderRadius: 9, background: 'var(--well)', fontSize: 12,
     } : {
-      display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flexShrink: 0, minWidth: 0,
-      padding: '5px 6px 5px 10px', borderBottom: '1px solid var(--line)', background: 'var(--panel)', fontSize: 12,
+      display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', flexShrink: 0, minWidth: 0,
+      padding: '4px 6px', borderBottom: '1px solid var(--line)', background: 'var(--panel)', fontSize: 12,
     }}>
-      <span title={`${job.title}, from Gunworks Studio (${job.pack.name})`} style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--accent-text)', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>
+      <span title={`${job.title}, from Gunworks Studio (${job.pack.name})`} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 4px 0 8px', color: 'var(--muted)', fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>
         <IcoGun size={14} />{!narrow && (header ? 'Gunworks' : job.title)}
       </span>
       {sep}
       <StepNav clips={clips} current={current} onPick={onPick} onList={onList} unit={unit} narrow={narrow} />
-      <span style={{ flex: 1 }} />
+      {header ? sep : <span style={{ flex: 1 }} />}
       <StepMenu clips={clips} current={current} unit={unit === 'animation' ? 'pose' : unit} onReset={onReset} onMatch={onMatch} />
       {gun && <GunMenu>{gun}</GunMenu>}
-      <LinkStateBadge state={link.state} reason={link.reason} max={170} iconOnly={narrow} />
-      <button disabled={!!busy || lost || !loaded} onClick={onSend} style={{ height: 28, padding: '0 12px 0 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
+      {sep}
+      <span style={{ padding: '0 6px', display: 'flex', justifyContent: 'flex-end', minWidth: narrow ? 0 : 168 }}><LinkStateBadge state={link.state} reason={link.reason} max={170} iconOnly={narrow} /></span>
+      <button className={due ? 'pz-tool pz-primary' : 'pz-tool'} disabled={!!busy || lost || !loaded} onClick={onSend} style={{ fontSize: 12, padding: '0 11px 0 9px', gap: 6 }}
         title={lost ? 'Gunworks Studio was closed' : !loaded ? 'Gun still loading' : 'Bake and send to Gunworks Studio'}>
-        <IcoExport size={14} />{busy ?? 'Send back'}
+        <IcoExport size={13} />{busy ?? 'Send back'}
       </button>
-      <button className="iconbtn" onClick={() => (unsent ? setEnding(true) : onEnd())} title="End session (scene stays open)" aria-label="End the session" style={ib()}><IcoX size={12} /></button>
+      <button className="pz-tool" onClick={() => (unsent ? setEnding(true) : onEnd())} title="End session (scene stays open)" aria-label="End the session" style={ib}><IcoX size={12} /></button>
       {ending && createPortal(<EndDialog unit={unit} canSend={!lost && loaded && !busy} onClose={() => setEnding(false)} onChoose={(c) => { setEnding(false); onEnd(c); }} />, document.body)}
     </div>
   );
