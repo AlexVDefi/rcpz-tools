@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CarryOptions, CharacterEngine } from './render/character-engine';
 import { Dialog } from './ui/Dialog';
 import { Chip, IconBtn, ScrubField, Tool } from './ui/Panel';
@@ -36,12 +36,20 @@ function Ask<T extends string>({ title, value, onChange, options }: { title: str
 }
 
 /** Pick what to copy from this pose, how it should move in the others, and which others. */
-export function ApplyToDialog({ engine, targets, unit, from, preset, onClose, onRun }: { engine: CharacterEngine; targets: ApplyTarget[]; unit: PoseUnit; from: string; preset?: string[]; onClose: () => void; onRun: (r: ApplyRun) => void }) {
+export function ApplyToDialog({ engine, targets, unit, from, preset, initial, onClose, onRun, onKeep }: {
+  engine: CharacterEngine; targets: ApplyTarget[]; unit: PoseUnit; from: string; preset?: string[];
+  /** Targets to start ticked, instead of all of them. */
+  initial?: string[];
+  onClose: () => void; onRun: (r: ApplyRun) => void;
+  /** Take the edit now and paste it later, onto whatever is picked then. */
+  onKeep?: (r: Omit<ApplyRun, 'rels'>) => void;
+}) {
   const items = useMemo(() => engine.carryables(), [engine]);
   const [ids, setIds] = useState<Set<string>>(() => { const p = items.filter((i) => preset?.includes(i.id)).map((i) => i.id); return new Set(p.length ? p : items.map((i) => i.id)); });
   const [opts, setOpts] = useState<CarryOptions>(remembered);
   const [time, setTime] = useState<'hold' | 'timeline'>('hold');
-  const [sel, setSel] = useState<Set<string>>(() => new Set(targets.length <= 250 ? targets.map((t) => t.rel) : []));
+  const [sel, setSel] = useState<Set<string>>(() => new Set(initial?.length ? initial : targets.length <= 250 ? targets.map((t) => t.rel) : []));
+  const anchor = useRef<string | null>(null);
   const [q, setQ] = useState('');
   const units = `${unit}s`, count = (n: number) => `${n} ${n === 1 ? unit : units}`;
   const picked = items.filter((i) => ids.has(i.id));
@@ -54,10 +62,17 @@ export function ApplyToDialog({ engine, targets, unit, from, preset, onClose, on
   const gunMoves = right || picked.some((i) => i.id === 'Bip01_Prop1');
   const grip = left && opts.left !== 'body';
   const open = targets.filter((t) => !t.done);
+  const tick = (rel: string, on: boolean, range: boolean) => {
+    const order = shown.map((t) => t.rel), a = anchor.current ? order.indexOf(anchor.current) : -1, b = order.indexOf(rel);
+    toggle(range && a >= 0 && b >= 0 ? order.slice(Math.min(a, b), Math.max(a, b) + 1) : [rel], on);
+    anchor.current = rel;
+  };
+  const remember = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify({ left: opts.left, right: opts.right, release: opts.release })); } catch { /* per-viewer only */ } };
   const run = () => {
-    try { localStorage.setItem(OPT_KEY, JSON.stringify({ left: opts.left, right: opts.right, release: opts.release })); } catch { /* per-viewer only */ }
+    remember();
     onRun({ ids: [...ids], time: animated ? time : 'hold', rels: targets.filter((t) => sel.has(t.rel)).map((t) => t.rel), opts });
   };
+  const keep = () => { remember(); onKeep?.({ ids: [...ids], time: animated ? time : 'hold', opts }); };
   const movers = picked.filter((i) => !(i.kind === 'hand' && grip)).map((i) => plainPart(i.label, i.id).toLowerCase());
   const says = [
     movers.length ? `move the ${listed(movers)} the same way` : '',
@@ -111,6 +126,7 @@ export function ApplyToDialog({ engine, targets, unit, from, preset, onClose, on
             <Tool title={`Tick every ${unit} shown`} onClick={() => toggle(shown.map((t) => t.rel), true)}>All</Tool>
             <Tool title="Untick all" onClick={() => setSel(new Set())}>None</Tool>
             {open.length > 0 && open.length < targets.length && <Tool title={`Tick ${units} not marked done`} onClick={() => setSel(new Set(open.map((t) => t.rel)))}>Not done</Tool>}
+            <span style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' }} title="Shift-click ticks every one in between">Shift-click: range</span>
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 8px 10px' }}>
             {!match.length && <div style={{ padding: 12, fontSize: 12, color: 'var(--muted)' }}>No {units} match</div>}
@@ -125,7 +141,7 @@ export function ApplyToDialog({ engine, targets, unit, from, preset, onClose, on
                   )}
                   {rows.map((t) => (
                     <label key={t.rel} title={t.name} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: groups.length > 1 ? '4px 8px 4px 28px' : '4px 8px', borderRadius: 6, fontSize: 12, cursor: 'pointer' }}>
-                      <input type="checkbox" checked={sel.has(t.rel)} onChange={(e) => toggle([t.rel], e.target.checked)} style={{ margin: 0, accentColor: 'var(--accent)' }} />
+                      <input type="checkbox" checked={sel.has(t.rel)} onChange={() => undefined} onClick={(e) => tick(t.rel, e.currentTarget.checked, e.shiftKey)} style={{ margin: 0, accentColor: 'var(--accent)' }} />
                       <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.label}</span>
                       {t.carried && <span style={{ fontSize: 11, color: 'var(--muted)' }}>copied before</span>}
                       {t.done && <span title="Marked done" style={{ display: 'grid', color: 'var(--muted)' }}><IcoCheck size={12} /></span>}
@@ -141,6 +157,7 @@ export function ApplyToDialog({ engine, targets, unit, from, preset, onClose, on
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px 10px 18px', borderTop: '1px solid var(--line)' }}>
         <div aria-live="polite" style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.4 }}>{summary}<span style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>It won't undo changes you made there.</span></div>
         <button className="secondary" onClick={onClose} style={{ height: 30, padding: '0 12px', fontSize: 12, borderRadius: 6 }}>Cancel</button>
+        {onKeep && <button className="secondary" disabled={!picked.length} onClick={keep} title={`Copy now and paste onto other ${units} later`} style={{ height: 30, padding: '0 12px', fontSize: 12, borderRadius: 6 }}>Paste later</button>}
         <Tool primary disabled={!picked.length || !sel.size} title={`Copy to ${count(sel.size)}`} onClick={run}>Copy to {count(sel.size)}</Tool>
       </div>
     </Dialog>

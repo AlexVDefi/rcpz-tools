@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clothingLocationsClash, listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
 import { SLOTS, BAG_REPLACEMENT, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
-import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem, type PhysicsSummary, type PropXfValues } from './render/character-engine';
+import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem, type PhysicsSummary, type PropXfValues, type CarrySource, type CarryOptions } from './render/character-engine';
 import { SEQ_STORE, sigOf, type SeqEntry } from './sequence';
 import { parseCrowdFile, layoutCrowd, pickPoses, pickPosesFor, pickOutfit, rng, seedOf, DEFAULT_LAYOUT, type CrowdLayout, type CrowdEntry, type CrowdSlot, type PoseChoice, type Garment } from './crowd/crowd';
 import { PosePickerModal } from './crowd/PosePicker';
@@ -26,10 +26,10 @@ import { STATUS_COLOR, STATUS_LABEL, nextStatus } from './anim-worklist';
 import { useAnimProject } from './useAnimProject';
 import { GunworksBar, type BarClip, type EndChoice } from './link/GunworksBar';
 import { isEditableClipFormat } from './anim-edit/xwrite';
-import { SessionPanel, type PoseNotes } from './link/SessionPanel';
+import { SessionPanel, type HeldEdit, type PoseNotes } from './link/SessionPanel';
 import { eventChoice } from './EventPicker';
 import { JoinDialog, type JoinPair } from './link/JoinDialog';
-import { ApplyToDialog, type ApplyRun, type ApplyTarget, type PoseUnit } from './ApplyToDialog';
+import { ApplyToDialog, plainPart, type ApplyRun, type ApplyTarget, type PoseUnit } from './ApplyToDialog';
 import { GunworksDrafts, GunworksWaiting } from './link/Drafts';
 import { dropDraft, keepWork, readWork } from './link/draft-store';
 import { addedSteps } from './link/merge';
@@ -1995,7 +1995,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const gwJob = gunworks?.job ?? null;
   const gwOpened = useRef<string | null>(null);
   const [gwBusy, setGwBusy] = useState<string | null>(null);
-  const [, setGwTick] = useState(0); // re-reads the bar's step status after an edit or a send
+  const [gwTick, setGwTick] = useState(0); // re-reads the bar's step status after an edit or a send
   const [gwEvents, setGwEvents] = useState<Record<string, LinkEvent[]>>({});
   const gwFrac = useRef(0);
   const [gwLoaded, setGwLoaded] = useState<string | null>(null); // nothing is stored for a session until it has been read back
@@ -2108,7 +2108,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     });
   };
   // ---- carrying a pose's changes onto others: the session's poses, the worklist's, or any clip ----
-  const [applyOpen, setApplyOpen] = useState<{ handles?: string[]; targets: ApplyTarget[] } | null>(null);
+  const [applyOpen, setApplyOpen] = useState<{ handles?: string[]; targets: ApplyTarget[]; initial?: string[] } | null>(null);
+  const [gwHeld, setGwHeld] = useState<(HeldEdit & { src: CarrySource; opts: CarryOptions }) | null>(null);
+  const [gwPics, setGwPics] = useState<Record<string, { url: string; stamp: number }>>({});
+  useEffect(() => { setGwHeld(null); setGwPics({}); }, [gwJob?.id]);
   const [poseNotes, setPoseNotes] = useState<PoseNotes>({});
   const bumpPoses = () => { setGwTick((t) => t + 1); setBoneTick((t) => t + 1); };
   const applyTargets = (): ApplyTarget[] => {
@@ -2120,11 +2123,31 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (listed.length) return listed.map((c) => row(c, plainClipName(c.name), eng!.worklistItem(c.name)!.group));
     return clips.filter((c) => c.rel !== home && isEditableClipFormat(c.format)).map((c) => row(c, plainClipName(c.name), ''));
   };
-  const openApply = (handles?: string[]) => {
+  const openApply = (handles?: string[], initial?: string[]) => {
     const eng = engineRef.current; if (!eng) return;
     if (!eng.carryables().length) { notify('Move a bone first'); return; }
-    setApplyOpen({ handles, targets: applyTargets() });
+    setApplyOpen({ handles, targets: applyTargets(), initial });
   };
+  const keepForLater = (r: Omit<ApplyRun, 'rels'>) => {
+    const eng = engineRef.current; setApplyOpen(null);
+    const src = eng?.carrySource(r.ids, r.time);
+    if (!src) { notify('Nothing is edited on this frame'); return; }
+    setGwHeld({ src, opts: r.opts, rel: src.key, from: clipLabel(src.clip), parts: src.picks.map((p) => plainPart(p.label, p.id)).join(', ') });
+    notify(`Copied. Pick the ${poseUnit}s and press Paste`);
+  };
+  const gwPictures = () => guard(async () => {
+    const eng = engineRef.current; if (!eng || !gwJob || gwBusy) return;
+    const rels = gwClips().map((c) => c.rel), stamps = eng.clipStamps(rels);
+    const want = rels.filter((r) => gwPics[r]?.stamp !== stamps[r]).flatMap((r) => { const c = clipByRel(r); return c ? [c] : []; });
+    if (!want.length) return;
+    setGwBusy(`Drawing 0 of ${want.length}`);
+    try {
+      const got = await eng.poseSheet(want, 160, getComputedStyle(document.documentElement).getPropertyValue('--well').trim() || '#1b1c1f', (n, total) => setGwBusy(`Drawing ${Math.min(n + 1, total)} of ${total}`));
+      setGwPics((p) => ({ ...p, ...got }));
+    } finally { setGwBusy(null); syncAfterBulk(); }
+  });
+  const gwPicStamps = useMemo(() => (Object.keys(gwPics).length && engineRef.current ? engineRef.current.clipStamps(Object.keys(gwPics)) : {}), [gwPics, gwTick, boneTick]);
+  const gwPicsShown = Object.fromEntries(Object.entries(gwPics).map(([rel, p]) => [rel, { url: p.url, stale: gwPicStamps[rel] !== p.stamp }]));
   const poseUnit: PoseUnit = gwJob ? (gwJob.task === 'grip' ? 'pose' : 'step') : 'animation';
   const openApplyRef = useRef(openApply); openApplyRef.current = openApply;
   const runApply = (r: ApplyRun) => guard(async () => {
@@ -2132,10 +2155,15 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     if (!eng) return;
     const src = eng.carrySource(r.ids, r.time);
     if (!src) throw new Error('nothing is edited on this frame');
-    const picked = new Set(r.rels), targets = clips.filter((c) => picked.has(c.rel));
+    await carryRun(src, r.rels, r.opts);
+  });
+  const pasteHeld = (rels: string[]) => guard(async () => { if (gwHeld) await carryRun(gwHeld.src, rels, gwHeld.opts); });
+  const carryRun = async (src: CarrySource, rels: string[], opts: CarryOptions) => {
+    const eng = engineRef.current; if (!eng) return;
+    const picked = new Set(rels), targets = clips.filter((c) => picked.has(c.rel));
     setGwBusy(`Copying 0 of ${targets.length}`);
     try {
-      const rows = await eng.carryTo(src, targets, r.opts, (n, total) => setGwBusy(`Copying ${Math.min(n + 1, total)} of ${total}`));
+      const rows = await eng.carryTo(src, targets, opts, (n, total) => setGwBusy(`Copying ${Math.min(n + 1, total)} of ${total}`));
       const own = rows.filter((x) => picked.has(x.rel)), ok = own.filter((x) => !x.skipped && !x.kept);
       setPoseNotes((prev) => {
         const next = { ...prev };
@@ -2147,7 +2175,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const far = ok.filter((x) => x.off > 0.005).length, fixed = ok.filter((x) => x.fixed).length, kept = own.filter((x) => x.kept).length, skipped = own.filter((x) => x.skipped);
       toastSuccess([`Copied to ${ok.length} ${poseUnit}${ok.length === 1 ? '' : 's'}`, far ? `a hand falls short in ${far}` : '', kept + skipped.length ? `${kept + skipped.length} not changed` : '', fixed ? `${fixed} kept your edits` : ''].filter(Boolean).join(', '));
     } finally { setGwBusy(null); syncAfterBulk(); }
-  });
+  };
   const syncAfterBulk = () => {
     const eng = engineRef.current; if (!eng) return;
     if (eng.canEditClip() && !eng.isEditing()) eng.enterEditMode();
@@ -3330,10 +3358,11 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           <SessionPanel title={gwJob.title} from={gwJob.pack.name} link={gwLink} lost={gunworks.status === 'closed'} unsent={gwUnsent} loaded={gwLoaded === gwJob.id} sending={gwBusy} gun={gwGun}
             onReset={resetGwStep} onMatch={(rel, blend) => { void matchGwStepStart(rel, blend); }} onSend={sendToGunworks} onEnd={endGw}
             clips={gwClips()} current={clips.find((c) => c.id === currentClipId)?.rel ?? null} unit={gwJob.task === 'grip' ? 'animation' : 'step'} top={panelLayout.top} bottom={panelLayout.bottom} busy={gwBusy} notes={poseNotes} undo={/^(copied|fixed)/.test(engineRef.current?.lastBulkLabel() ?? '') ? engineRef.current!.lastBulkLabel() : null}
-            onPick={(rel) => { const c = clipByRel(rel); if (c) void playClip(c); setGwTick((t) => t + 1); }} onDone={gwMarkDone} onDoneNext={gwDoneNext} onApply={() => openApply()} onJoin={gwJob.task === 'reload' && gwJob.clips.length > 1 ? () => { void openJoin(); } : undefined} onUndo={undoPoses} />
+            onPick={(rel) => { const c = clipByRel(rel); if (c) void playClip(c); setGwTick((t) => t + 1); }} onDone={gwMarkDone} onDoneNext={gwDoneNext} onApply={(rels) => openApply(undefined, rels)}
+            held={gwHeld} pics={gwPicsShown} onPaste={(rels) => { void pasteHeld(rels); }} onDropHeld={() => setGwHeld(null)} onPictures={() => { void gwPictures(); }} onLibrary={() => showLibrary('worklist')} onJoin={gwJob.task === 'reload' && gwJob.clips.length > 1 ? () => { void openJoin(); } : undefined} onUndo={undoPoses} />
         )}
         {joinOpen && gwJob && <JoinDialog steps={gwOrder.map((c) => ({ rel: clipByRel(c.base)?.rel ?? c.base, label: c.label }))} gap={joinOpen.gap} onClose={() => setJoinOpen(null)} onRun={(pairs, blend) => { void joinGwSteps(pairs, blend); }} />}
-        {applyOpen && engineRef.current && <ApplyToDialog engine={engineRef.current} targets={applyOpen.targets} unit={poseUnit} from={clipLabel(clips.find((c) => c.id === currentClipId)?.name ?? 'this one')} preset={applyOpen.handles} onClose={() => setApplyOpen(null)} onRun={(r) => { void runApply(r); }} />}
+        {applyOpen && engineRef.current && <ApplyToDialog engine={engineRef.current} targets={applyOpen.targets} unit={poseUnit} from={clipLabel(clips.find((c) => c.id === currentClipId)?.name ?? 'this one')} preset={applyOpen.handles} initial={applyOpen.initial} onClose={() => setApplyOpen(null)} onRun={(r) => { void runApply(r); }} onKeep={gwJob ? keepForLater : undefined} />}
         <PanelLayoutContext.Provider value={{ ...panelLayout, tabs: sheetTabs, show: (id) => openPanel(id)}}>
         {modelOpen && (
           <ModelPanel engine={engineRef.current} actors={actors} activeId={activeId} selActors={sceneSel.actors} selProps={sceneSel.props} onGroupPhoto={isMobile ? undefined : () => setGroupOpen(true)}

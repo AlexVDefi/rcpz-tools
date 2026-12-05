@@ -7683,13 +7683,13 @@ export class CharacterEngine {
     const back = this.currentTick(), wasEditing = this.editMode;
     this.syncCurrentToProject();
     const before = new Map<string, ProjEntry | null>(), rows: CarryRow[] = [];
-    const list = targets.filter((c) => (c.rel || c.name) !== homeKey);
-    if (src.time === 'hold') list.push(home); // last, so every target is read against the source as it was
+    const list = targets.filter((c) => (c.rel || c.name) !== src.key);
+    if (src.time === 'hold' && homeKey === src.key) list.push(home); // last, so every target is read against the source as it was
     const armOf = (id: string) => CharacterEngine.CARRY_LIMBS.find((l) => l.chain[2] === id)!;
     const useLeft = !!src.left && opts.left !== 'body', useGrip = useLeft && opts.left === 'spot';
     for (let i = 0; i < list.length; i++) {
       onProgress?.(i, list.length);
-      const c = list[i], rel = c.rel || c.name, own = rel === homeKey, row: CarryRow = { rel, name: c.name, off: 0 };
+      const c = list[i], rel = c.rel || c.name, own = rel === src.key, row: CarryRow = { rel, name: c.name, off: 0 };
       rows.push(row);
       if (!isEditableClipFormat(c.format)) { row.skipped = "can't be edited"; continue; }
       const prev = this.cloneEntry(this.project.get(rel) ?? null);
@@ -7758,6 +7758,42 @@ export class CharacterEngine {
     if (before.size) this.lastBulk = { label: `copied to ${before.size} animation${before.size === 1 ? '' : 's'}`, before };
     this.onBoneEdit?.();
     return rows;
+  }
+  /** When each clip's stored edits last changed, so a picture of it can tell it is out of date. */
+  clipStamps(rels: string[]): Record<string, number> {
+    this.syncCurrentToProject();
+    return Object.fromEntries(rels.map((r) => [r, this.project.get(r)?.editedAt ?? 0]));
+  }
+  /** A small picture of each clip half way through, edits and held items included, seen from the live camera. */
+  async poseSheet(targets: Clip[], h: number, bg: string, onProgress?: (done: number, total: number) => void): Promise<Record<string, { url: string; stamp: number }>> {
+    const home = this.currentClip, out: Record<string, { url: string; stamp: number }> = {};
+    if (!home) return out;
+    const back = this.currentTick(), wasEditing = this.editMode, w = Math.max(1, Math.round(h * this.vw / Math.max(1, this.vh)));
+    this.syncCurrentToProject();
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        onProgress?.(i, targets.length);
+        const c = targets[i], rel = c.rel || c.name;
+        await this.playClip(c);
+        if (this.canEditClip()) this.enterEditMode();
+        const [lo, hi] = this.clipTickRange();
+        this.seekTick(lo + (hi - lo) / 2);
+        const restore = this.beginExport(w, h);
+        try {
+          this.renderFrame();
+          const cap = document.createElement('canvas'); cap.width = w; cap.height = h;
+          const g = cap.getContext('2d')!;
+          g.fillStyle = bg; g.fillRect(0, 0, w, h); g.drawImage(this.webglCanvas, 0, 0, w, h);
+          out[rel] = { url: cap.toDataURL('image/jpeg', 0.8), stamp: this.project.get(rel)?.editedAt ?? 0 };
+        } finally { restore(); }
+      }
+    } finally {
+      onProgress?.(targets.length, targets.length);
+      await this.playClip(home);
+      if (wasEditing) this.enterEditMode();
+      this.seekTick(back);
+    }
+    return out;
   }
   /** Each keyed limb's offset from the clip under it, so it can be put back after that clip pose changes. */
   private limbFixes(): LimbTrack[] {
