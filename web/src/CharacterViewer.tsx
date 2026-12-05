@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { clothingLocationsClash, listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
 import { SLOTS, BAG_REPLACEMENT, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
 import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem, type PhysicsSummary, type PropXfValues } from './render/character-engine';
@@ -298,7 +297,7 @@ function clipCategory(name: string): string {
 
 const IcoBody = ({ size }: { size?: number }) => <Svg size={size}><circle cx={12} cy={4.5} r={1.6} /><path d="m9 20 3-6 3 6M5.5 8.5l6.5 2 6.5-2M12 10.5v3.5" /></Svg>;
 
-export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onOpenProjects, onProjectInfo, gunworks = null, gunworksReady = false, hidden = false }: { headerSlot?: HTMLElement | null; hidden?: boolean; onOpenProjects?: () => void; gunworks?: GunworksLink | null; gunworksReady?: boolean; ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
+export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onOpenProjects, onProjectInfo, gunworks = null, gunworksReady = false, hidden = false }: { hidden?: boolean; onOpenProjects?: () => void; gunworks?: GunworksLink | null; gunworksReady?: boolean; ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
   const isMobile = useIsMobile();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<CharacterEngine | null>(null);
@@ -3109,28 +3108,21 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
   ];
   const sheetShown = equipOpen || sceneOpen || (editState.active && editOpen) || physPanelOpen || modelOpen;
 
-  const [slotW, setSlotW] = useState(0);
-  useEffect(() => {
-    if (!headerSlot) return;
-    const ro = new ResizeObserver(([e]) => setSlotW(e.contentRect.width));
-    ro.observe(headerSlot);
-    return () => ro.disconnect();
-  }, [headerSlot]);
-  const dock = headerSlot && slotW >= 470 ? headerSlot : null; // a cramped header gives the session a stage row instead
   const clipLabel = (name: string) => gwJob?.clips.find((c) => c.animName.toLowerCase() === name.toLowerCase())?.label ?? plainClipName(name);
   const nowShown = nowPlaying ? nowPlaying.replace(/^\S+/, (n) => clipLabel(n)) : '';
-  const gwBar = gwJob && gunworks ? (
-          <GunworksBar variant={dock ? 'header' : 'strip'} job={gwJob} link={gwLink} lost={gunworks.status === 'closed'} unsent={gwUnsent} clips={gwClips()} busy={gwBusy} loaded={gwLoaded === gwJob.id}
+  const gwGun = gwJob?.task === 'reload' ? (
+    <GunSetup setup={gwSetup} openLabel={gwJob.items.find((i) => i.role === 'open')?.held.replace(/^GW_/, '') ?? null}
+      fixedProps={gwJob.items.filter((i) => i.role !== 'gun' && i.role !== 'open' && !gwSetup.props.some((p) => p.fullType === i.fullType)).map((i) => ({ fullType: i.fullType, label: i.label, role: i.role }))}
+      models={gwModels} onOpen={gwSetOpen} onAddProp={gwAddProp} onPropModel={gwPropModel} onRemoveProp={gwRemoveProp}
+      palmOf={gwPalmOf} onPalm={gwSetPalm} onPalmTop={gwPalmTop} palmEdit={gwPalmEdit} onPalmEdit={setGwPalmEdit} />
+  ) : undefined;
+  const gwBar = gwJob && gunworks && isMobile ? (
+          <GunworksBar variant="strip" job={gwJob} link={gwLink} lost={gunworks.status === 'closed'} unsent={gwUnsent} clips={gwClips()} busy={gwBusy} loaded={gwLoaded === gwJob.id}
             current={clips.find((c) => c.id === currentClipId)?.rel ?? null}
             onPick={(rel) => { const c = clipByRel(rel); if (c) playClip(c); setGwTick((t) => t + 1); }}
             onSend={sendToGunworks} onEnd={endGw}
             onReset={resetGwStep} onMatch={(rel, blend) => { void matchGwStepStart(rel, blend); }}
-            gun={gwJob.task === 'reload' ? (
-              <GunSetup setup={gwSetup} openLabel={gwJob.items.find((i) => i.role === 'open')?.held.replace(/^GW_/, '') ?? null}
-                fixedProps={gwJob.items.filter((i) => i.role !== 'gun' && i.role !== 'open' && !gwSetup.props.some((p) => p.fullType === i.fullType)).map((i) => ({ fullType: i.fullType, label: i.label, role: i.role }))}
-                models={gwModels} onOpen={gwSetOpen} onAddProp={gwAddProp} onPropModel={gwPropModel} onRemoveProp={gwRemoveProp}
-                palmOf={gwPalmOf} onPalm={gwSetPalm} onPalmTop={gwPalmTop} palmEdit={gwPalmEdit} onPalmEdit={setGwPalmEdit} />
-            ) : undefined}
+            gun={gwGun}
           onList={() => { setTab('animate'); setDrawerOpen(true); setAnimScope('worklist'); }}
    />
   ) : null;
@@ -3207,8 +3199,7 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropHover(false); }}
         onDrop={(e) => { if (!dragHasFiles(e)) return; e.preventDefault(); setDropHover(false); void openDropped(Array.from(e.dataTransfer.files)); }}
         data-tour="stage" style={{ flex: 1, minHeight: 0, minWidth: isMobile ? 0 : 320, position: 'relative', display: 'flex', flexDirection: 'column', background: 'var(--well)', border: proMode ? 'none' : '1px solid var(--line)', borderRadius: proMode ? 0 : 8, overflow: 'hidden' }}>
-      {gwBar && !dock && gwBar}
-      {gwBar && dock && createPortal(gwBar, dock)}
+      {gwBar}
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
       <div ref={viewportRef} style={{ flex: 1, minWidth: 0, position: 'relative' }}>
         {dropHover && (
@@ -3335,8 +3326,10 @@ export function CharacterViewer({ headerSlot = null, proMode, onExitProMode, ctx
             </div>
           )}
         </div>
-        {gwJob && gwLoaded === gwJob.id && !isMobile && (
-          <SessionPanel clips={gwClips()} current={clips.find((c) => c.id === currentClipId)?.rel ?? null} unit={gwJob.task === 'grip' ? 'animation' : 'step'} top={panelLayout.top} bottom={panelLayout.bottom} busy={gwBusy} notes={poseNotes} undo={/^(copied|fixed)/.test(engineRef.current?.lastBulkLabel() ?? '') ? engineRef.current!.lastBulkLabel() : null}
+        {gwJob && gunworks && !isMobile && (
+          <SessionPanel title={gwJob.title} from={gwJob.pack.name} link={gwLink} lost={gunworks.status === 'closed'} unsent={gwUnsent} loaded={gwLoaded === gwJob.id} sending={gwBusy} gun={gwGun}
+            onReset={resetGwStep} onMatch={(rel, blend) => { void matchGwStepStart(rel, blend); }} onSend={sendToGunworks} onEnd={endGw}
+            clips={gwClips()} current={clips.find((c) => c.id === currentClipId)?.rel ?? null} unit={gwJob.task === 'grip' ? 'animation' : 'step'} top={panelLayout.top} bottom={panelLayout.bottom} busy={gwBusy} notes={poseNotes} undo={/^(copied|fixed)/.test(engineRef.current?.lastBulkLabel() ?? '') ? engineRef.current!.lastBulkLabel() : null}
             onPick={(rel) => { const c = clipByRel(rel); if (c) void playClip(c); setGwTick((t) => t + 1); }} onDone={gwMarkDone} onDoneNext={gwDoneNext} onApply={() => openApply()} onJoin={gwJob.task === 'reload' && gwJob.clips.length > 1 ? () => { void openJoin(); } : undefined} onUndo={undoPoses} />
         )}
         {joinOpen && gwJob && <JoinDialog steps={gwOrder.map((c) => ({ rel: clipByRel(c.base)?.rel ?? c.base, label: c.label }))} gap={joinOpen.gap} onClose={() => setJoinOpen(null)} onRun={(pairs, blend) => { void joinGwSteps(pairs, blend); }} />}

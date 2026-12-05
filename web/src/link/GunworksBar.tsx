@@ -23,7 +23,7 @@ export function LinkStateBadge({ state, reason, max = 260, iconOnly = false }: {
 export type EndChoice = 'send' | 'keep' | 'discard';
 
 /** Ending with work Gunworks has not got yet asks what should happen to it. */
-function EndDialog({ unit, canSend, onChoose, onClose }: { unit: string; canSend: boolean; onChoose: (c: EndChoice) => void; onClose: () => void }) {
+export function EndDialog({ unit, canSend, onChoose, onClose }: { unit: string; canSend: boolean; onChoose: (c: EndChoice) => void; onClose: () => void }) {
   const btn = { height: 30, padding: '0 12px', fontSize: 12.5 } as const;
   return (
     <Dialog onClose={onClose} labelledBy="gw-end-title" style={{ width: 'min(420px, 94vw)', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -51,33 +51,43 @@ const pop = {
   border: '1px solid var(--line)', borderRadius: 8, padding: 10, boxShadow: '0 8px 24px var(--scrim)',
 } as const;
 
-function StepMenu({ clips, current, unit, onReset, onMatch }: { clips: BarClip[]; current: string | null; unit: string; onReset: () => void; onMatch: (fromRel: string, blend: number) => void }) {
-  const [open, setOpen] = useState(false);
+/** Reset the current step, or make it start where another one ends. */
+export function ResetForm({ clips, current, unit, onReset, onMatch, onDone }: { clips: BarClip[]; current: string | null; unit: string; onReset: () => void; onMatch: (fromRel: string, blend: number) => void; onDone: () => void }) {
   const here = clips.findIndex((c) => current && current.toLowerCase() === c.rel.toLowerCase());
   const others = clips.filter((_, i) => i !== here);
   const [from, setFrom] = useState('');
   const [blend, setBlend] = useState(6);
   const pick = others.find((c) => c.rel === from) ?? others[Math.max(0, here - 1)] ?? others[0];
-  if (here < 0) return null;
+  if (here < 0) return <span style={{ padding: '6px 8px', fontSize: 12, color: 'var(--muted)' }}>Open a {unit} first.</span>;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <button className="pz-tool" onClick={() => { onReset(); onDone(); }} title="Undo with Ctrl+Z"
+        style={{ justifyContent: 'flex-start', gap: 8, padding: '0 8px', fontSize: 12, fontWeight: 500, color: 'var(--text)' }}><IcoReset size={13} />Reset {clips[here].label}</button>
+      {others.length > 0 && pick && (<>
+        <span aria-hidden="true" style={{ height: 1, margin: '3px 4px', background: 'rgba(255,255,255,.08)' }} />
+        <span style={{ padding: '2px 8px 0', fontSize: 11, color: 'var(--muted)' }}>Start where another {unit} ends</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 4px 4px 8px' }}>
+          <select value={pick.rel} onChange={(e) => setFrom(e.target.value)} aria-label={`${unit} to start from`} style={{ ...field, flex: 1, minWidth: 0 }}>
+            {others.map((c) => <option key={c.rel} value={c.rel}>{c.label}</option>)}
+          </select>
+          <input type="number" min={0} max={60} value={blend} title="Blend frames" aria-label="Blend frames"
+            onChange={(e) => setBlend(Math.max(0, Math.min(60, Math.round(Number(e.target.value) || 0))))} style={{ ...field, width: 46 }} />
+          <button className="pz-tool pz-primary" onClick={() => { onMatch(pick.rel, blend); onDone(); }} title="Start where the chosen one ends" style={{ fontSize: 12 }}>Set</button>
+        </div>
+      </>)}
+    </div>
+  );
+}
+
+function StepMenu({ clips, current, unit, onReset, onMatch }: { clips: BarClip[]; current: string | null; unit: string; onReset: () => void; onMatch: (fromRel: string, blend: number) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!clips.some((c) => current && current.toLowerCase() === c.rel.toLowerCase())) return null;
   return (
     <div style={{ position: 'relative' }}>
       <button className="pz-tool" onClick={() => setOpen((v) => !v)} title={`Reset this ${unit}`} aria-label={`Reset this ${unit}`} aria-pressed={open} style={ib}><IcoReset size={14} /></button>
       {open && (
-        <div style={{ ...pop, width: 280, padding: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <button className="pz-tool" onClick={() => { onReset(); setOpen(false); }} title="Undo with Ctrl+Z"
-            style={{ justifyContent: 'flex-start', gap: 8, padding: '0 8px', fontSize: 12, fontWeight: 500, color: 'var(--text)' }}><IcoReset size={13} />Reset {clips[here].label}</button>
-          {others.length > 0 && pick && (<>
-            <span aria-hidden="true" style={{ height: 1, margin: '3px 4px', background: 'rgba(255,255,255,.08)' }} />
-            <span style={{ padding: '2px 8px 0', fontSize: 11, color: 'var(--muted)' }}>Start where another {unit} ends</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 4px 4px 8px' }}>
-              <select value={pick.rel} onChange={(e) => setFrom(e.target.value)} aria-label={`${unit} to start from`} style={{ ...field, flex: 1, minWidth: 0 }}>
-                {others.map((c) => <option key={c.rel} value={c.rel}>{c.label}</option>)}
-              </select>
-              <input type="number" min={0} max={60} value={blend} title="Blend frames" aria-label="Blend frames"
-                onChange={(e) => setBlend(Math.max(0, Math.min(60, Math.round(Number(e.target.value) || 0))))} style={{ ...field, width: 46 }} />
-              <button className="pz-tool pz-primary" onClick={() => { onMatch(pick.rel, blend); setOpen(false); }} title="Start where the chosen one ends" style={{ fontSize: 12 }}>Set</button>
-            </div>
-          </>)}
+        <div style={{ ...pop, width: 280, padding: 4 }}>
+          <ResetForm clips={clips} current={current} unit={unit} onReset={onReset} onMatch={onMatch} onDone={() => setOpen(false)} />
         </div>
       )}
     </div>
