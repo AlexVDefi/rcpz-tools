@@ -38,7 +38,7 @@ import { listModelScripts } from '@shared/character-core.js';
 import type { LinkItem, LinkMarker, LinkPalm } from './link/contract';
 import { eventLabel, gunStateAt, partsOnGunAt } from './link/gun-events';
 import type { LinkEvent, LinkState } from './link/contract';
-import type { GunworksLink } from './link/session';
+import { linkRequested, type GunworksLink } from './link/session';
 import type { LinkResultClip } from './link/contract';
 import { LINK_VERSION as GUNWORKS_LINK_VERSION } from './link/contract';
 import { createMemorySource } from './link/memory-source';
@@ -1450,7 +1450,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
 
   // The started latch is set inside the timer so StrictMode's mount cleanup can't cancel the only scheduled start.
   useEffect(() => {
-    if (tourStartedRef.current || localStorage.getItem(TOUR_KEY)) return;
+    if (tourStartedRef.current || localStorage.getItem(TOUR_KEY) || linkRequested()) return;
     if (status !== '' || !idleClip) return;
     const t = window.setTimeout(() => { if (!tourStartedRef.current) startTourRef.current(); }, 700);
     return () => clearTimeout(t);
@@ -2111,7 +2111,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   const [applyOpen, setApplyOpen] = useState<{ handles?: string[]; targets: ApplyTarget[]; initial?: string[] } | null>(null);
   const [gwHeld, setGwHeld] = useState<(HeldEdit & { src: CarrySource; opts: CarryOptions }) | null>(null);
   const [gwPics, setGwPics] = useState<Record<string, { url: string; stamp: number }>>({});
-  useEffect(() => { setGwHeld(null); setGwPics({}); }, [gwJob?.id]);
+  useEffect(() => { setGwHeld(null); setGwPics({}); if (gwJob) { tourStartedRef.current = true; setTourStep(null); } }, [gwJob?.id]);
   const [poseNotes, setPoseNotes] = useState<PoseNotes>({});
   const bumpPoses = () => { setGwTick((t) => t + 1); setBoneTick((t) => t + 1); };
   const applyTargets = (): ApplyTarget[] => {
@@ -2135,18 +2135,24 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     setGwHeld({ src, opts: r.opts, rel: src.key, from: clipLabel(src.clip), parts: src.picks.map((p) => plainPart(p.label, p.id)).join(', ') });
     notify(`Copied. Pick the ${poseUnit}s and press Paste`);
   };
-  const gwPictures = () => guard(async () => {
+  const gwPictures = () => guard(() => drawPics(false));
+  const drawPics = async (redrawOnly: boolean) => {
     const eng = engineRef.current; if (!eng || !gwJob || gwBusy) return;
     const rels = gwClips().map((c) => c.rel), stamps = eng.clipStamps(rels);
-    const want = rels.filter((r) => gwPics[r]?.stamp !== stamps[r]).flatMap((r) => { const c = clipByRel(r); return c ? [c] : []; });
+    const want = rels.filter((r) => (!redrawOnly || !!gwPics[r]) && gwPics[r]?.stamp !== stamps[r]).flatMap((r) => { const c = clipByRel(r); return c ? [c] : []; });
     if (!want.length) return;
     setGwBusy(`Drawing 0 of ${want.length}`);
     try {
       const got = await eng.poseSheet(want, 160, getComputedStyle(document.documentElement).getPropertyValue('--well').trim() || '#1b1c1f', (n, total) => setGwBusy(`Drawing ${Math.min(n + 1, total)} of ${total}`));
       setGwPics((p) => ({ ...p, ...got }));
     } finally { setGwBusy(null); syncAfterBulk(); }
-  });
+  };
   const gwPicStamps = useMemo(() => (Object.keys(gwPics).length && engineRef.current ? engineRef.current.clipStamps(Object.keys(gwPics)) : {}), [gwPics, gwTick, boneTick]);
+  const libClipItems = useMemo(() => {
+    if (!gwJob) return clipItems;
+    const by = new Map(gwJob.clips.map((c) => [c.animName.toLowerCase(), c.label]));
+    return clipItems.map((c) => { const label = by.get(c.name.toLowerCase()); return label ? { ...c, label } : c; });
+  }, [clipItems, gwJob]);
   const gwPicsShown = Object.fromEntries(Object.entries(gwPics).map(([rel, p]) => [rel, { url: p.url, stale: gwPicStamps[rel] !== p.stamp }]));
   const poseUnit: PoseUnit = gwJob ? (gwJob.task === 'grip' ? 'pose' : 'step') : 'animation';
   const openApplyRef = useRef(openApply); openApplyRef.current = openApply;
@@ -2175,13 +2181,14 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       const far = ok.filter((x) => x.off > 0.005).length, fixed = ok.filter((x) => x.fixed).length, kept = own.filter((x) => x.kept).length, skipped = own.filter((x) => x.skipped);
       toastSuccess([`Copied to ${ok.length} ${poseUnit}${ok.length === 1 ? '' : 's'}`, far ? `a hand falls short in ${far}` : '', kept + skipped.length ? `${kept + skipped.length} not changed` : '', fixed ? `${fixed} kept your edits` : ''].filter(Boolean).join(', '));
     } finally { setGwBusy(null); syncAfterBulk(); }
+    await drawPics(true);
   };
   const syncAfterBulk = () => {
     const eng = engineRef.current; if (!eng) return;
     if (eng.canEditClip() && !eng.isEditing()) eng.enterEditMode();
     bumpPoses();
   };
-  const undoPoses = () => { if (engineRef.current?.undoLastBulk()) { setPoseNotes({}); notify('Undone'); } bumpPoses(); };
+  const undoPoses = () => { if (engineRef.current?.undoLastBulk()) { setPoseNotes({}); notify('Undone'); void guard(() => drawPics(true)); } bumpPoses(); };
   const gwMarkDone = (names: string[], done: boolean) => { engineRef.current?.setClipStatus(names, done ? 'done' : 'todo'); bumpPoses(); };
   const gwDoneNext = () => {
     const eng = engineRef.current; if (!gwJob || !eng || gwLoaded !== gwJob.id) return;
@@ -2234,7 +2241,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
       if (!gunworks.send({ jobId: gwJob.id, revision: gwJob.revision, basedOn, sentAt: Date.now(), clips: out, state, ...(setup ? { setup } : {}) })) throw new Error('Gunworks Studio is no longer open.');
       gwPendingSig.current = gwSig();
       if (currentProject) void saveProject();
-      notify(`Sent ${out.filter((c) => c.edited).length} edited step${out.filter((c) => c.edited).length === 1 ? '' : 's'} to Gunworks Studio`);
+      notify(`Sent ${out.filter((c) => c.edited).length} edited ${poseUnit}${out.filter((c) => c.edited).length === 1 ? '' : 's'} to Gunworks Studio`);
     } finally { setGwBusy(null); setGwTick((t) => t + 1); }
   });
 
@@ -2914,7 +2921,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         <div style={{ display: activeAnimalDef ? 'none' : 'contents' }}>
         <AnimLibrary<AnimClipItem>
           engine={engineRef.current}
-          clips={clipItems as AnimClipItem[]}
+          clips={libClipItems as AnimClipItem[]}
           saved={savedPoseClips}
           scope={animScope}
           setScope={setAnimScope}

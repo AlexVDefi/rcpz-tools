@@ -121,7 +121,7 @@ export function SessionPanel({ title, from, link, lost, unsent, loaded, sending,
   const picked = clips.filter((c) => sel.has(c.rel));
   const pasteTo = (picked.length ? picked : here ? [here] : []).filter((c) => c.rel !== held?.rel).map((c) => c.rel);
   const stalePics = clips.filter((c) => !pics[c.rel] || pics[c.rel].stale).length;
-  const width = grid && open ? W_GRID : W;
+  const wide = grid && open, width = wide ? W_GRID : W;
 
   const click = (e: MouseEvent, c: BarClip) => {
     const from = anchor.current ?? here?.rel ?? null;
@@ -166,6 +166,7 @@ export function SessionPanel({ title, from, link, lost, unsent, loaded, sending,
             <Tool disabled={!!busy || !loaded} onClick={() => onApply(picked.length ? picked.map((c) => c.rel) : undefined)} title={`Copy this ${word}'s edits to other ${word}s (${bindLabel(k.applyTo)})`}><IcoSpread size={14} />Copy edits</Tool>
             {onJoin && <Tool disabled={!!busy || !loaded} onClick={onJoin} title="Fix jumps between steps: stop the body snapping from one step to the next"><IcoLink size={14} />Fix jumps</Tool>}
             <span style={{ flex: 1 }} />
+            {grid && stalePics > 0 && <button type="button" className="pz-tool" disabled={!!busy || !loaded} onClick={onPictures} title={`Update ${stalePics} picture${stalePics === 1 ? '' : 's'}`} aria-label="Update pictures" style={iconTool}><IcoRefresh size={14} /></button>}
             <button type="button" className="pz-tool" onClick={onLibrary} title="Open in the library" aria-label="Open in the library" style={iconTool}><IcoFilm size={14} /></button>
             <Flyout icon={<IcoReset size={14} />} label={`Reset this ${word}`} width={280}>
               {(close) => <ResetForm clips={clips} current={current} unit={word} onReset={onReset} onMatch={onMatch} onDone={close} />}
@@ -189,6 +190,7 @@ export function SessionPanel({ title, from, link, lost, unsent, loaded, sending,
               <span style={{ flex: 1 }} />
               <Tool onClick={() => onDone(picked.map((c) => c.animName), !allDone)} title={allDone ? `Mark these ${word}s not done` : `Mark these ${word}s done`}><IcoCheck size={13} />{allDone ? 'Not done' : 'Done'}</Tool>
               <Tool onClick={() => setSel(new Set(ordered.map((c) => c.rel)))} title={`Pick every ${word} shown`}>All</Tool>
+              {undo && <IconBtn small disabled={!!busy} title={`Undo: ${undo}`} onClick={onUndo}><IcoUndo size={13} /></IconBtn>}
               <IconBtn small title="Clear the picks (Esc)" onClick={() => setSel(new Set())}><IcoX size={11} /></IconBtn>
             </div>
           ) : (
@@ -197,7 +199,6 @@ export function SessionPanel({ title, from, link, lost, unsent, loaded, sending,
               <span style={{ flex: 1 }} />
               {toCheck.length > 0 && <Tool onClick={() => setFilter(view === 'check' ? 'all' : 'check')} title={view === 'check' ? `Show every ${word}` : `List the ${word}s where a hand falls short`}>{view === 'check' ? `Show all ${clips.length}` : `${toCheck.length} fall short`}</Tool>}
               {undo && <Tool disabled={!!busy} onClick={onUndo} title={`Undo: ${undo}`}><IcoUndo size={14} />{undo.startsWith('fixed') ? 'Undo fix' : 'Undo copy'}</Tool>}
-              {grid && stalePics > 0 && <button type="button" className="pz-tool" disabled={!!busy || !loaded} onClick={onPictures} title={`Update ${stalePics} picture${stalePics === 1 ? '' : 's'}`} aria-label="Update pictures" style={iconTool}><IcoRefresh size={14} /></button>}
               <button type="button" className="pz-tool" onClick={() => setGrid((v) => !v)} aria-pressed={grid} title={grid ? 'Show as a list' : `Show a picture of every ${word}`} aria-label={grid ? 'Show as a list' : 'Show pictures'} style={iconTool}>{grid ? <IcoList size={14} /> : <IcoGrid size={14} />}</button>
             </div>
           )}
@@ -205,7 +206,31 @@ export function SessionPanel({ title, from, link, lost, unsent, loaded, sending,
         <div className="pz-quiet" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape' && sel.size) { e.stopPropagation(); setSel(new Set()); } }}
           style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '4px 6px 8px', outline: 'none' }}>
           {!loaded && <div style={{ padding: '6px 6px 2px', fontSize: 11.5, color: 'var(--muted)' }}>Loading the gun and its {word}s</div>}
-          {groups.map((g) => {
+          {grid ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6, padding: '2px 0 4px' }}>
+              {ordered.map((c, i) => {
+                const on = c === here, pickedHere = sel.has(c.rel), pic = pics[c.rel], g = c.group ?? '', note = notes[c.animName];
+                const first = i === 0 || (ordered[i - 1].group ?? '') !== g;
+                return (
+                  <div key={c.rel} ref={on ? row : undefined} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+                    {groups.length > 1 && <span style={{ height: 13, fontSize: 10, lineHeight: '13px', color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{first ? g : ''}</span>}
+                    <div style={{ position: 'relative' }}>
+                      <button type="button" onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }} onClick={(e) => click(e, c)} title={tipOf(c)} aria-current={on || undefined} aria-pressed={pickedHere}
+                        style={{ all: 'unset', cursor: 'pointer', boxSizing: 'border-box', width: '100%', aspectRatio: '1', borderRadius: 6, overflow: 'hidden', background: 'var(--well)', display: 'grid', placeItems: 'center',
+                          boxShadow: pickedHere ? 'inset 0 0 0 2px var(--accent)' : on ? 'inset 0 0 0 2px var(--text)' : 'inset 0 0 0 1px var(--line)' }}>
+                        {pic ? <img src={pic.url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: pic.stale ? 0.35 : c.status === 'done' && !on ? 0.7 : 1 }} />
+                          : <span style={{ fontSize: 10, color: 'var(--muted)' }}>{busy ? '...' : ''}</span>}
+                      </button>
+                      <span style={{ position: 'absolute', top: 4, left: 4 }}><DoneBox on={c.status === 'done'} label={c.label} onClick={() => onDone([c.animName], c.status !== 'done')} /></span>
+                      {note?.warn && <span title={note.title} style={{ position: 'absolute', top: 4, right: 4, padding: '1px 4px', borderRadius: 4, fontSize: 10, fontWeight: 600, background: 'var(--float)', color: 'var(--text)', pointerEvents: 'none' }}>{note.text.replace(/ short$/, '')}</span>}
+                      {pic?.stale && <span style={{ position: 'absolute', bottom: 4, right: 4, display: 'grid', color: 'var(--text)', pointerEvents: 'none' }} title="Picture out of date"><IcoRefresh size={11} /></span>}
+                    </div>
+                    <span title={c.label} style={{ fontSize: 11, lineHeight: 1.2, color: on ? 'var(--text)' : 'var(--muted)', fontWeight: on ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : groups.map((g) => {
             const rows = shown.filter((c) => (c.group ?? '') === g), all = rows.every((c) => c.status === 'done');
             return (
               <div key={g}>
@@ -215,25 +240,7 @@ export function SessionPanel({ title, from, link, lost, unsent, loaded, sending,
                     <button type="button" className="pz-mini" title={all ? `Mark all ${g} not done` : `Mark all ${g} done`} aria-label={all ? `Reopen ${g}` : `Mark ${g} done`} onClick={() => onDone(rows.map((c) => c.animName), !all)} style={{ fontSize: 11, color: 'var(--muted)', padding: '2px 4px' }}>{all ? 'Unmark all' : 'Mark all done'}</button>
                   </div>
                 )}
-                {grid ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6, padding: '2px 0 4px' }}>
-                    {rows.map((c) => {
-                      const on = c === here, pickedHere = sel.has(c.rel), pic = pics[c.rel];
-                      return (
-                        <div key={c.rel} ref={on ? row : undefined} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                          <button type="button" onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }} onClick={(e) => click(e, c)} title={tipOf(c)} aria-current={on || undefined} aria-pressed={pickedHere}
-                            style={{ all: 'unset', cursor: 'pointer', boxSizing: 'border-box', aspectRatio: '1', borderRadius: 6, overflow: 'hidden', background: 'var(--well)', display: 'grid', placeItems: 'center',
-                              boxShadow: pickedHere ? 'inset 0 0 0 2px var(--accent)' : on ? 'inset 0 0 0 2px var(--text)' : 'inset 0 0 0 1px var(--line)' }}>
-                            {pic ? <img src={pic.url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: pic.stale ? 0.45 : c.status === 'done' && !on ? 0.7 : 1 }} />
-                              : <span style={{ fontSize: 10, color: 'var(--muted)' }}>{busy ? '...' : ''}</span>}
-                          </button>
-                          <span style={{ position: 'absolute', top: 4, left: 4 }}><DoneBox on={c.status === 'done'} label={c.label} onClick={() => onDone([c.animName], c.status !== 'done')} /></span>
-                          <span title={c.label} style={{ fontSize: 11, lineHeight: 1.2, color: on ? 'var(--text)' : 'var(--muted)', fontWeight: on ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : rows.map((c) => {
+                {rows.map((c) => {
                   const on = c === here, pickedHere = sel.has(c.rel);
                   return (
                     <div key={c.rel} ref={on ? row : undefined} style={{ borderRadius: 6, background: pickedHere ? 'var(--accent-soft)' : on ? 'var(--raised)' : 'transparent' }}>
@@ -254,17 +261,17 @@ export function SessionPanel({ title, from, link, lost, unsent, loaded, sending,
           })}
         </div>
       </>)}
-      <footer style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderTop: '1px solid var(--line)', background: 'var(--well)', flexShrink: 0 }}>
+      <footer style={{ display: 'flex', flexDirection: wide ? 'row' : 'column', gap: 6, padding: 8, borderTop: '1px solid var(--line)', background: 'var(--well)', flexShrink: 0 }}>
         {open && (
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flex: wide ? 2.5 : undefined }}>
             <button type="button" className="secondary" disabled={!here} onClick={() => here && onDone([here.animName], here.status !== 'done')} style={{ flex: 1, height: 30, fontSize: 12, padding: 0 }}>{here?.status === 'done' ? 'Not done' : 'Mark done'}</button>
             <button type="button" className="secondary" disabled={!here} onClick={onDoneNext} title={`Mark done and open the next one left (${bindLabel(k.doneNext)})`} style={{ flex: 1.5, height: 30, fontSize: 12, padding: 0 }}>Done and next</button>
           </div>
         )}
         <button type="button" className={due ? undefined : 'secondary'} disabled={!canSend} onClick={onSend}
           title={lost ? 'Gunworks Studio was closed' : !loaded ? 'Gun still loading' : 'Bake and send to Gunworks Studio'}
-          style={{ height: 30, fontSize: 12, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}>
-          <IcoExport size={14} />{sending ?? 'Send back to Gunworks'}
+          style={{ flex: wide ? 2 : undefined, minWidth: 0, height: 30, fontSize: 12, padding: '0 6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+          <IcoExport size={14} />{sending ?? (wide ? 'Send back' : 'Send back to Gunworks')}
         </button>
       </footer>
       {ending && createPortal(<EndDialog unit={unit} canSend={canSend} onClose={() => setEnding(false)} onChoose={(c) => { setEnding(false); onEnd(c); }} />, document.body)}
