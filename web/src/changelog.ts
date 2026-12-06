@@ -4,6 +4,26 @@ export type ChangelogEntry = { date?: string; title: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-06',
+    title: 'Paired animations, Auto pose and a rebuilt UI',
+    items: [
+      'Ability to add cars',
+      'Paired animations so you can put two survivors together for grapple animations or synced animations for renders, and export them as a pair',
+      'Auto pose using a small MLP trained using a local model and free use animations',
+      'Physics panel that shows center of gravity and allows for auto-correcting jumps and similar animations to look more realistic',
+      'Auto-smooth button so you can just select several keyframes and click a button to smoothen out the movement (feather icon)',
+      'Option to start new animations from a specific frame of another animation (to make it easier for animations that transition to a different one)',
+      'Copy all edits from one animation to another, but ignoring the bones that were not changed, so you can easily bring in offsets and such',
+      'Control how left/right hands should interact with props/weapons that are equipped (like choosing when to let go of something vs when to hold it etc.)',
+      'Changed so animations export as .glb instead of .x (smaller size and better support)',
+      'Added timeline markers and rebindable hotkeys for quick actions (see help section and settings menu)',
+      'Rebuilt UI. Ctrl+S to save a project, Ctrl+K to search anything, and you can drag and drop files in',
+      'Updated phone layout',
+      'Fixed so most modded clothing works now',
+      'Fixed edited limbs moving when saving or switching survivors, survivors turning when switching to the iso view, looping clips jumping back to frame 0 at the end, and a lot of smaller bugs',
+    ],
+  },
+  {
     date: '2026-11-01',
     title: 'Freeze single parts',
     items: [
