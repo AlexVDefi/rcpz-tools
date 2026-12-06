@@ -58,7 +58,7 @@ function enabledSizes() { return SIZES.filter((s) => enabled.has(s)); }
 function effSS(size) { return Math.max(1, Math.min(DEFAULTS.supersample, Math.floor(SS_CAP / size))); }
 
 // --- helpers ---
-// Worn: the game's left-handed import plus its projection X-flip is a rotation, so print reads unmirrored.
+// Worn views are framed for the right-handed rig, so they skip the game's flip.
 const effMirror = (p, clothing) => (clothing && clothing.mode === 'worn' ? !p.mirror : !!p.mirror);
 // The worn rig faces +Z once loaded.
 const VIEWS = { iso: { pitch: 30, yaw: 45 }, front: { pitch: 0, yaw: 0 } };
@@ -74,7 +74,7 @@ function layoutParams() {
   return {
     pitch: v.pitch, yaw: v.yaw,
     extraYaw: cur.extraYaw, extraPitch: cur.extraPitch, extraRoll: cur.extraRoll,
-    doubleSide: cur.doubleSide,
+    doubleSide: cur.doubleSide, leftHanded: effMirror(cur, curClothing),
     lighting: { ambient: cur.ambient, keyDir: cur.keyDir, keyColour: cur.keyColour },
     attachments: attachObjects,
     tint: curClothing ? cur.tint : undefined,
@@ -581,6 +581,12 @@ const COPY_SETTING_KEYS = [
   'clothingMode', 'gender', 'view', 'armAngle', 'legAngle',
 ];
 
+const APPLY_ALL_KEYS = [
+  'extraYaw', 'extraPitch', 'extraRoll',
+  'padding', 'mirror', 'doubleSide', 'downscale',
+  'ambient', 'keyDir', 'keyColour',
+];
+
 function copyCurrentSettings() {
   if (!cur) return;
   copiedSettings = currentSettingsSnapshot();
@@ -628,23 +634,21 @@ async function applyCurrentSettingsToMesh() {
 async function applyFramingToAll() {
   if (!cur) return;
   const ok = window.confirm(
-    'Apply the current padding, mirror, double-sided, and downscale settings to every icon?\n\n' +
-    'Existing icon-level and mesh-level overrides for those framing settings will be removed.'
+    `Give every icon the rotation, framing and lighting of ${curIcon}?\n\n` +
+    'Per-icon and per-mesh values for those settings are replaced. Clothing settings, model overrides and attachments stay as they are.'
   );
   if (!ok) return;
-  const framing = {
-    padding: cur.padding,
-    mirror: cur.mirror,
-    doubleSide: cur.doubleSide,
-    downscale: cur.downscale,
-  };
-  const res = await ipc.invoke('apply-framing-all', { framing });
+  const settings = {};
+  for (const key of APPLY_ALL_KEYS) settings[key] = Array.isArray(cur[key]) ? cur[key].slice() : cur[key];
+  const res = await ipc.invoke('apply-framing-all', { settings });
   if (res && res.error) { status(res.error, false); return; }
   DEFAULTS = res.defaults;
   icons = res.icons;
   buildIconList();
   syncIconListSelection(curIcon);
-  status(`applied framing defaults to all ${res.count} icon(s)`);
+  status(res.replaced
+    ? `applied to all ${res.count} icons, replaced ${res.replaced} per-icon or per-mesh value(s)`
+    : `applied to all ${res.count} icons; open another icon to see it`);
 }
 
 const VARIANT_ORDER = { base: 0, cooked: 1, burnt: 2, rotten: 3, cookedRotten: 4 };
@@ -856,7 +860,7 @@ async function buildSceneFor(info) {
 
   const { scene, camera, materials } = layoutIconScene(mdl, tex, {
     pitch: v.pitch, yaw: v.yaw, extraYaw: p.extraYaw, extraPitch: p.extraPitch, extraRoll: p.extraRoll,
-    doubleSide: p.doubleSide,
+    doubleSide: p.doubleSide, leftHanded: effMirror(p, cl),
     lighting: { ambient: p.ambient, keyDir: p.keyDir, keyColour: p.keyColour },
     attachments: atts,
     tint: cl ? p.tint : undefined, tintMask: mask, alphaCut: alphaCutOf(cl), decal: decalParam(cl, decal),

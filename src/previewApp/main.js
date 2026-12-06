@@ -399,28 +399,27 @@ app.whenReady().then(() => {
     return { file, meshName: logicalMesh, count: matching.length, icons: iconSummaries() };
   });
 
-  ipcMain.handle('apply-framing-all', (_e, { framing }) => {
-    const keys = ['padding', 'mirror', 'doubleSide', 'downscale'];
+  ipcMain.handle('apply-framing-all', (_e, { settings }) => {
+    const keys = Object.keys(settings || {}).filter((k) => PER_ITEM_KEYS.includes(k));
     const file = path.join(path.resolve(modPath), 'icons.config.json');
     let raw = { defaults: {}, items: {}, meshes: {}, configured: {}, include: [], exclude: [] };
     if (fs.existsSync(file)) { try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* keep default */ } }
     raw.defaults = raw.defaults || {};
     raw.items = raw.items || {};
     raw.meshes = raw.meshes || {};
-    for (const key of keys) if (framing && key in framing) raw.defaults[key] = framing[key];
+    for (const key of keys) raw.defaults[key] = settings[key];
 
-    for (const [mesh, over] of Object.entries(raw.meshes)) {
-      for (const key of keys) delete over[key];
-      if (!Object.keys(over).length) delete raw.meshes[mesh];
-    }
-    for (const [icon, over] of Object.entries(raw.items)) {
-      for (const key of keys) delete over[key];
-      if (!Object.keys(over).length) delete raw.items[icon];
+    let replaced = 0;
+    for (const table of [raw.meshes, raw.items]) {
+      for (const [name, over] of Object.entries(table)) {
+        for (const key of keys) if (key in over) { delete over[key]; replaced++; }
+        if (!Object.keys(over).length) delete table[name];
+      }
     }
 
     fs.writeFileSync(file, JSON.stringify(raw, null, 2) + '\n');
     loadState();
-    return { file, defaults: state.cfg.defaults, icons: iconSummaries(), count: state.targets.length };
+    return { file, defaults: state.cfg.defaults, icons: iconSummaries(), count: state.targets.length, replaced };
   });
 
   ipcMain.handle('write-png', async (_e, { rgba, width, height, opts, outPath }) => {

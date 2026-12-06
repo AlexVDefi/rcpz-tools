@@ -39,7 +39,7 @@ async function renderOne(job) {
 
   const { scene, camera, materials } = layoutIconScene(model, texture, {
     pitch: angle.pitch, yaw: angle.yaw, extraYaw: angle.extraYaw, extraPitch: angle.extraPitch, extraRoll: angle.extraRoll,
-    doubleSide, lighting, attachments,
+    doubleSide, lighting, attachments, leftHanded: job.mirror !== false,
     tint: job.tint || undefined, tintMask,
     decal: decalTex ? { texture: decalTex, rect: job.decal.rect } : null,
   });

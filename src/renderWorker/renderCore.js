@@ -239,8 +239,12 @@ export function layoutIconScene(model, texture, params = {}) {
   const M = new THREE.Matrix4().makeRotationX(pitch).multiply(new THREE.Matrix4().makeRotationY(yaw));
   M.multiply(new THREE.Matrix4().makeRotationX(extraPitch).multiply(new THREE.Matrix4().makeRotationZ(extraRoll)));
 
+  // The post X-flip alone is a reflection; with the game's left-handed import it is a rotation.
+  const handed = new THREE.Group();
+  if (params.leftHanded) handed.scale.set(1, 1, -1);
+  handed.add(model);
   const group = new THREE.Group();
-  group.add(model);
+  group.add(handed);
   group.quaternion.setFromRotationMatrix(M);
   group.updateMatrixWorld(true);
 
