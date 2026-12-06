@@ -30,7 +30,6 @@ ZomboidLua/
 
 # AutoPose training poses are extracted from the game clips: never ours to commit.
 tools/autopose/data/
-web/src/autopose/weights/
 web/src/autopose/mlp.probe.json
 tools/autopose/.venv/
 tools/autopose/__pycache__/

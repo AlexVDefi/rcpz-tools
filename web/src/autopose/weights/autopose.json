@@ -1,0 +1,79 @@
+{
+ "joints": [
+  "Bip01_Pelvis",
+  "Bip01_Spine",
+  "Bip01_Spine1",
+  "Bip01_Neck",
+  "Bip01_Head",
+  "Bip01_L_Clavicle",
+  "Bip01_L_UpperArm",
+  "Bip01_L_Forearm",
+  "Bip01_L_Hand",
+  "Bip01_R_Clavicle",
+  "Bip01_R_UpperArm",
+  "Bip01_R_Forearm",
+  "Bip01_R_Hand",
+  "Bip01_L_Thigh",
+  "Bip01_L_Calf",
+  "Bip01_L_Foot",
+  "Bip01_R_Thigh",
+  "Bip01_R_Calf",
+  "Bip01_R_Foot",
+  "L_Toe",
+  "R_Toe"
+ ],
+ "activation": "silu",
+ "masked": true,
+ "pairs": true,
+ "levels": {
+  "pairs": {
+   "inputs": [
+    "Bip01_Pelvis",
+    "Bip01_Spine",
+    "Bip01_Spine1",
+    "Bip01_Neck",
+    "Bip01_Head",
+    "Bip01_L_Clavicle",
+    "Bip01_L_UpperArm",
+    "Bip01_L_Forearm",
+    "Bip01_L_Hand",
+    "Bip01_R_Clavicle",
+    "Bip01_R_UpperArm",
+    "Bip01_R_Forearm",
+    "Bip01_R_Hand",
+    "Bip01_L_Thigh",
+    "Bip01_L_Calf",
+    "Bip01_L_Foot",
+    "Bip01_R_Thigh",
+    "Bip01_R_Calf",
+    "Bip01_R_Foot",
+    "L_Toe",
+    "R_Toe"
+   ],
+   "layers": [
+    [
+     147,
+     1024
+    ],
+    [
+     1024,
+     1024
+    ],
+    [
+     1024,
+     768
+    ],
+    [
+     768,
+     512
+    ],
+    [
+     512,
+     63
+    ]
+   ],
+   "file": "pairs.bin",
+   "mean_cm": 6.29
+  }
+ }
+}

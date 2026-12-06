@@ -24,3 +24,12 @@ fan-made modding tool and is not affiliated with or endorsed by The Indie Stone.
 
 It ships **no** game assets. It reads models and textures from a mod folder and,
 optionally, from a Project Zomboid installation that you already own and point it at.
+
+## Auto pose model
+
+The Auto pose network (`web/src/autopose/weights/`) was trained on joint positions from the
+[CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu) and from Project Zomboid
+animation clips. It holds network weights only, no motion data or game assets.
+
+The CMU data used in this project was obtained from mocap.cs.cmu.edu. The database was
+created with funding from NSF EIA-0196217.
