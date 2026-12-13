@@ -3222,7 +3222,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   ) : null;
   return (
     <div ref={containerRef} style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 8 : 0, height: isMobile ? (mobileViewH || '80vh') : proMode ? '100vh' : 'calc(100vh - 128px)', minHeight: isMobile ? 0 : 460 }}>
-      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={applyImport} p97={p97?.characters.length ? p97 : undefined} onP97={pullP97} />}
+      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={applyImport} p97={p97} onP97={pullP97} />}
       {searchOpen && <CommandPalette items={paletteItems} onPick={pickPalette} onClose={() => setSearchOpen(false)} />}
       {groupOpen && <GroupPhotoModal initialText={groupText} poses={pose.posePresets} clips={clips} poseItems={crowdPoseItems} renderPoseThumb={renderClipThumb} onAdd={extendGroupPhoto} sceneNames={actors.filter((a) => !a.animal).map((a) => a.name)} onClose={() => { setGroupOpen(false); setGroupText(undefined); }} onBuild={buildGroupPhoto} onFrame={(o) => engineRef.current?.frameCrowd(o)} cam={camCtl} picking={focusPicking} people={actors.filter((a) => !a.animal).length} onArrange={arrangeCrowd} onRepose={reposeCrowd} />}
       {resetConfirm && idleClip && (
@@ -5036,7 +5036,7 @@ function ImportModal({ onClose, onImport, p97, onP97 }: { onClose: () => void; o
           <Tool onClick={onClose} title="Close"><IcoX size={14} /></Tool>
         </div>
         <div style={{ padding: 14, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-          {p97 && onP97 && (
+          {p97 && onP97 && p97.characters.length > 0 && (
             <div style={{ borderBottom: '1px solid var(--line)', marginBottom: 10, paddingBottom: 10 }}>
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>Project '97</div>
               {p97.characters.map((c, i) => (

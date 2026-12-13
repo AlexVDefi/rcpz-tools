@@ -42,6 +42,19 @@ export function useP97(steam: SteamState): P97State {
     refresh().catch(() => { if (tokenRef.current === token) { setCharacters([]); setLoaded(true); } });
   }, [token, refresh]);
 
+  // Coming back to the window asks again (at most every 30 s), so a look synced since sign-in shows up.
+  useEffect(() => {
+    if (!token) return;
+    let last = Date.now();
+    const onFocus = () => {
+      if (Date.now() - last < 30000) return;
+      last = Date.now();
+      refresh().catch(() => {});
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [token, refresh]);
+
   // survivor.rcpz.tools/#p97 is the link Project '97 hands its players: sign in with Steam, then pull.
   useEffect(() => {
     if (!LINK.test(window.location.hash)) return;
