@@ -113,7 +113,7 @@ export function App() {
   const [activeKeys, setActiveKeys] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(ACTIVE_KEY) || '[]'); } catch { return []; } });
   const auth = useAuth();
   const steam = useSteam();
-  const steamUi = steam.configured && !isDesktop ? steam : undefined;
+  const steamUi = steam.configured ? steam : undefined;
   const p97 = useP97(steam);
   useEffect(() => { if (steam.justArrived && steam.returnTo === 'mods' && !p97.auto) setView('mods'); }, [steam.justArrived]);
   useEffect(() => { if (p97.auto && index != null) setView('character'); }, [p97.auto, index]);
@@ -873,7 +873,7 @@ function MobileMenu({ auth, steam, view, setView, onSignIn, onChangePassword, on
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const ref = useOutsideClose(open, close);
-  const steamUi = steam.configured && !isDesktop ? steam : undefined;
+  const steamUi = steam.configured ? steam : undefined;
   const item = (label: string, onClick: () => void, danger?: boolean) => (
     <button onClick={() => { setOpen(false); onClick(); }} style={{ ...MENU_ITEM, padding: '10px 12px', fontSize: 13, color: danger ? 'var(--danger-soft)' : 'var(--text)' }}>{label}</button>
   );

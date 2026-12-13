@@ -5,6 +5,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { CLOUD_API } from './config';
 
+interface DesktopSteam { steamSignIn?: (api: string) => Promise<string | null>; steamCancel?: () => void; }
+const desktop = (): DesktopSteam | null => (window as unknown as { pzDesktop?: DesktopSteam }).pzDesktop ?? null;
+
 const TOKEN_KEY = 'pz-steam-token';
 const RETURN_KEY = 'pz-steam-return';
 
@@ -27,6 +30,8 @@ export interface SteamState {
   steamid: string | null;
   justArrived: boolean; // token was picked up from the sign-in redirect this load
   returnTo: string | null; // view the sign-in was started from
+  waiting: boolean; // desktop: sign-in is open in the browser
+  cancel: () => void;
   error: string | null;
   signIn: (from?: unknown) => void;
   signOut: () => void;
@@ -37,6 +42,7 @@ export function useSteam(): SteamState {
   const [error, setError] = useState<string | null>(null);
   const [justArrived, setJustArrived] = useState(false);
   const [returnTo, setReturnTo] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
 
   // Pick up the token (or error) Steam sign-in left in the URL fragment, then scrub the URL so the
   // token never lingers in the address bar / history.
@@ -59,12 +65,24 @@ export function useSteam(): SteamState {
 
   const signIn = useCallback((from?: unknown) => {
     if (!CLOUD_API) { setError('Online features are not configured.'); return; }
+    const d = desktop();
+    if (d) {
+      if (!d.steamSignIn) { setError('Update the app to sign in with Steam.'); return; }
+      setError(null); setWaiting(true);
+      d.steamSignIn(CLOUD_API).then((t) => {
+        if (t && decodeSteamId(t)) { localStorage.setItem(TOKEN_KEY, t); setToken(t); }
+        else if (t) setError("Couldn't sign in with Steam.");
+      }).catch(() => setError("Couldn't sign in with Steam.")).finally(() => setWaiting(false));
+      return;
+    }
     try { if (typeof from === 'string') sessionStorage.setItem(RETURN_KEY, from); else sessionStorage.removeItem(RETURN_KEY); } catch { /* storage blocked */ }
     window.location.href = `${CLOUD_API}/steam/login?return=${encodeURIComponent(window.location.origin)}`;
   }, []);
   const signOut = useCallback(() => { localStorage.removeItem(TOKEN_KEY); setToken(null); }, []);
 
-  return { configured: !!CLOUD_API, token, steamid, justArrived, returnTo, error, signIn, signOut };
+  const cancel = useCallback(() => { desktop()?.steamCancel?.(); }, []);
+
+  return { configured: !!CLOUD_API, token, steamid, justArrived, returnTo, waiting, cancel, error, signIn, signOut };
 }
 
 async function api<T>(path: string, token: string, init?: RequestInit): Promise<T> {

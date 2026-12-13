@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AuthState } from './auth';
 import type { SteamState } from './steam';
+import { isDesktop } from '../platform/platform';
 import { IconBtn } from '../ui/Panel';
 import { IcoX } from '../ui/icons';
 import { Dialog } from '../ui/Dialog';
@@ -14,6 +15,10 @@ export function AuthModal({ auth, steam, from, onClose }: { auth: AuthState; ste
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
+
+  const hadSteam = useRef(!!steam?.steamid);
+  useEffect(() => { if (steam?.steamid && !hadSteam.current) onClose(); }, [steam?.steamid]);
+  useEffect(() => () => { steam?.cancel(); }, []);
 
   const swap = (m: 'in' | 'up' | 'reset') => { setMode(m); setErr(''); setInfo(''); };
 
@@ -33,7 +38,7 @@ export function AuthModal({ auth, steam, from, onClose }: { auth: AuthState; ste
       } else {
         const { error } = await auth.resetPassword(email.trim());
         if (error) setErr(error);
-        else setInfo('If that email has an account, a reset link is on its way.');
+        else setInfo(isDesktop ? 'Check your email. Set the new password in your browser, then sign in here.' : 'If that email has an account, a reset link is on its way.');
       }
     } catch (e2) { setErr(e2 instanceof Error ? e2.message : String(e2)); }
     finally { setBusy(false); }
@@ -58,9 +63,9 @@ export function AuthModal({ auth, steam, from, onClose }: { auth: AuthState; ste
 
         {offerSteam && steam && (
           <>
-            <button type="button" className="secondary" onClick={() => steam.signIn(from)}
-              style={{ width: '100%', height: 32, fontSize: 12, fontWeight: 600 }}>
-              Continue with Steam
+            <button type="button" className="secondary" disabled={steam.waiting} onClick={() => steam.signIn(from)}
+              style={{ width: '100%', height: 32, fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              {steam.waiting && <span className="spinner" />}{steam.waiting ? 'Finish in your browser' : 'Continue with Steam'}
             </button>
             <div style={{ ...label, textAlign: 'center', marginTop: 6 }}>
               Host your mods. Load your <a href="https://project97.life" target="_blank" rel="noopener noreferrer" title="A Project Zomboid roleplay server" style={{ color: 'var(--text)' }}>Project '97</a> character.

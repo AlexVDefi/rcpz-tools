@@ -311,10 +311,12 @@ async function steamSessionId(token: string | null, env: Env): Promise<string | 
 
 // Only ever redirect back to an app origin we explicitly allow - guards against an open redirect
 // leaking the session token to an attacker-controlled site.
+// The desktop app listens on a loopback port for the sign-in return (RFC 8252).
+const LOOPBACK = /^http:\/\/127\.0\.0\.1:\d{2,5}$/;
 function allowedAppUrl(raw: string | null, env: Env): string {
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
   if (!raw) return allowed[0] || '';
-  try { const u = new URL(raw); return allowed.includes(u.origin) ? u.origin + u.pathname : (allowed[0] || ''); }
+  try { const u = new URL(raw); return allowed.includes(u.origin) || LOOPBACK.test(u.origin) ? u.origin + u.pathname : (allowed[0] || ''); }
   catch { return allowed[0] || ''; }
 }
 

@@ -49,6 +49,8 @@ contextBridge.exposeInMainWorld('pzLink', {
 
 contextBridge.exposeInMainWorld('pzDesktop', {
   pickDirectory: (id) => ipcRenderer.invoke('pzdesktop:pick', id), // native folder dialog (main process)
+  steamSignIn: (api) => ipcRenderer.invoke('pzdesktop:steam', api),
+  steamCancel: () => ipcRenderer.send('pzdesktop:steam-cancel'),
   readDir,
   stat,
   readText,
