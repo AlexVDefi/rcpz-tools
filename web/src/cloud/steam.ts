@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { CLOUD_API } from './config';
 
 const TOKEN_KEY = 'pz-steam-token';
+const RETURN_KEY = 'pz-steam-return';
 
 export interface SteamMod { id: string; title: string; preview: string | null; size: number; }
 export interface ModPermission { publishedfileid: string; title: string | null; status: 'allowed' | 'revoked'; consented_at: string; }
@@ -25,8 +26,9 @@ export interface SteamState {
   token: string | null;
   steamid: string | null;
   justArrived: boolean; // token was picked up from the sign-in redirect this load
+  returnTo: string | null; // view the sign-in was started from
   error: string | null;
-  signIn: () => void;
+  signIn: (from?: unknown) => void;
   signOut: () => void;
 }
 
@@ -34,6 +36,7 @@ export function useSteam(): SteamState {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [error, setError] = useState<string | null>(null);
   const [justArrived, setJustArrived] = useState(false);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
 
   // Pick up the token (or error) Steam sign-in left in the URL fragment, then scrub the URL so the
   // token never lingers in the address bar / history.
@@ -41,6 +44,7 @@ export function useSteam(): SteamState {
     const hash = window.location.hash;
     const clean = () => history.replaceState(null, '', window.location.pathname + window.location.search);
     const m = /(?:^|[#&])steam=([^&]+)/.exec(hash);
+    try { setReturnTo(sessionStorage.getItem(RETURN_KEY)); sessionStorage.removeItem(RETURN_KEY); } catch { /* storage blocked */ }
     if (m) {
       const t = decodeURIComponent(m[1]);
       localStorage.setItem(TOKEN_KEY, t); setToken(t); setError(null); setJustArrived(true); clean();
@@ -53,13 +57,14 @@ export function useSteam(): SteamState {
   const steamid = decodeSteamId(token);
   useEffect(() => { if (token && !steamid) { localStorage.removeItem(TOKEN_KEY); setToken(null); } }, [token, steamid]);
 
-  const signIn = useCallback(() => {
+  const signIn = useCallback((from?: unknown) => {
     if (!CLOUD_API) { setError('Online features are not configured.'); return; }
+    try { if (typeof from === 'string') sessionStorage.setItem(RETURN_KEY, from); else sessionStorage.removeItem(RETURN_KEY); } catch { /* storage blocked */ }
     window.location.href = `${CLOUD_API}/steam/login?return=${encodeURIComponent(window.location.origin)}`;
   }, []);
   const signOut = useCallback(() => { localStorage.removeItem(TOKEN_KEY); setToken(null); }, []);
 
-  return { configured: !!CLOUD_API, token, steamid, justArrived, error, signIn, signOut };
+  return { configured: !!CLOUD_API, token, steamid, justArrived, returnTo, error, signIn, signOut };
 }
 
 async function api<T>(path: string, token: string, init?: RequestInit): Promise<T> {
@@ -79,3 +84,6 @@ export const setModPermission = (token: string, id: string, allow: boolean) =>
   api<{ ok: boolean; id: string; status: 'allowed' | 'revoked' }>('/steam/permission', token, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, allow }),
   });
+
+export interface P97Character { name: string; look: string; at: number; }
+export const fetchP97Characters = (token: string) => api<{ characters: P97Character[] }>('/steam/p97', token);
