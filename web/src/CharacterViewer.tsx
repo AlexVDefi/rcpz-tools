@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { clothingLocationsClash, listClips, listClothing, listHeldItems, listHair, clothingGroup, CLOTHING_GROUP_ORDER, HELD_GROUP_ORDER, SKIN_TONES, attachmentProviders, listZombieSkins, listBodySources, listBodyTextureSources, clothingBodyFit } from '@shared/character-core.js';
 import { SLOTS, BAG_REPLACEMENT, bodyAttachOptions, slotsFromWorn } from '@shared/attachments.js';
 import { CharacterEngine, type Ctx, type AttachOption, type TileBrushPart, type PropSave, type TileSave, type ActorInfo, type CameraView, type AnimProject, type SeqItem, type PhysicsSummary, type PropXfValues, type CarrySource, type CarryOptions } from './render/character-engine';
@@ -149,10 +150,10 @@ function Badged({ count, dot, tour, children }: { count?: number; dot?: string; 
 // controls lock and follow their source, but the checkbox stays live so you can unlock them.
 function ColorPicker({ value, onChange, title, match }: { value: string; onChange: (hex: string) => void; title?: string; match?: { on: boolean; onToggle: (on: boolean) => void; label: string } }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null), popRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const h = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const h = (e: PointerEvent) => { const t = e.target as Node; if (!ref.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false); };
     document.addEventListener('pointerdown', h);
     return () => document.removeEventListener('pointerdown', h);
   }, [open]);
@@ -162,11 +163,23 @@ function ColorPicker({ value, onChange, title, match }: { value: string; onChang
         style={{ position: 'relative', width: 30, height: 30, borderRadius: 6, border: '1px solid var(--line)', background: value, cursor: 'pointer', padding: 0 }}>
         {match?.on && <span style={{ position: 'absolute', right: -4, bottom: -4, width: 15, height: 15, borderRadius: '50%', background: 'var(--accent)', color: 'var(--on-accent)', display: 'grid', placeItems: 'center', border: '1px solid var(--panel)' }}><IcoLink size={9} /></span>}
       </button>
-      {open && <ColorPopover value={value} onChange={onChange} match={match} />}
+      {open && createPortal(<ColorPopover value={value} onChange={onChange} match={match} anchor={ref} popRef={popRef} />, document.body)}
     </div>
   );
 }
-function ColorPopover({ value, onChange, match }: { value: string; onChange: (hex: string) => void; match?: { on: boolean; onToggle: (on: boolean) => void; label: string } }) {
+function ColorPopover({ value, onChange, match, anchor, popRef }: { value: string; onChange: (hex: string) => void; match?: { on: boolean; onToggle: (on: boolean) => void; label: string }; anchor: React.RefObject<HTMLElement>; popRef: React.RefObject<HTMLDivElement> }) {
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  // Fixed to the window, not the panel: a panel that scrolls would clip it.
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = anchor.current?.getBoundingClientRect(), p = popRef.current; if (!a || !p) return;
+      const w = p.offsetWidth, h = p.offsetHeight, below = a.bottom + 6;
+      setAt({ left: Math.max(8, Math.min(a.left, window.innerWidth - w - 8)), top: below + h > window.innerHeight - 8 && a.top - 6 - h >= 8 ? a.top - 6 - h : below });
+    };
+    place();
+    window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [anchor, popRef]);
   const [hsv, setHsv] = useState<[number, number, number]>(() => rgbToHsv(hexToRgb255(value)));
   const [mode, setMode] = useState<'hex' | 'rgb'>('hex'); // HEX shown by default
   const [hexText, setHexText] = useState(value);
@@ -179,7 +192,7 @@ function ColorPopover({ value, onChange, match }: { value: string; onChange: (he
   const setChan = (i: number, val: number) => { const n = [...rgb]; n[i] = Math.max(0, Math.min(255, Math.round(val) || 0)); emit(rgbToHsv(n)); };
   const numStyle: React.CSSProperties = { width: 44, fontSize: 12, fontFamily: 'ui-monospace, monospace', color: 'var(--text)', background: 'var(--well)', border: '1px solid var(--line)', borderRadius: 6, padding: '3px 4px', textAlign: 'center' };
   return (
-    <div style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 40, width: 196, padding: 10, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, boxShadow: '0 8px 24px var(--scrim)' }}>
+    <div ref={popRef} style={{ position: 'fixed', left: at?.left ?? 0, top: at?.top ?? 0, visibility: at ? 'visible' : 'hidden', zIndex: 140, width: 196, padding: 10, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, boxShadow: '0 8px 24px var(--scrim)' }}>
       {match && (
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', marginBottom: 9 }}>
           <input type="checkbox" checked={match.on} onChange={(e) => match.onToggle(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
