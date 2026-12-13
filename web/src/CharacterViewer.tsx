@@ -491,8 +491,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     .map((c) => { const display = displayNames?.get(c.name, c.modName) || undefined; const label = display || c.name;
       const bodyFit = clothingBodyFit(c, bodyMods) as string[]; // modded bodies this garment is made for
       return { ...c, key: c.name, label, display, bodyFit, search: `${label} ${c.name} ${c.modName || ''}`.toLowerCase(), facet: clothingGroup(c), source: c.modName || 'Vanilla' }; }), [index, displayNames, bodyMods]);
-  // A garment is tintable exactly when the game says so: AllowRandomTint or AllowRandomHue (its base
-  // texture is greyscale/white and takes a colour multiply). Only these get a colour picker.
+  // Flagged by the game (AllowRandomTint or AllowRandomHue). Any garment can be tinted, these show their swatch while browsing.
   const tintableClothing = useMemo(() => new Set(clothing.filter((c) => c.allowTint || c.allowHue).map((c) => c.name)), [clothing]);
   const clothTextures = useMemo(() => {
     const m = new Map<string, { item: typeof clothing[number]; field: 'textureChoice' | 'baseTexture'; names: string[] }>();
@@ -1344,6 +1343,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     return on;
   });
   const setClothTint = (name: string, tint: number[] | null) => guard(() => engineRef.current!.setClothingTint(name, tint));
+  const clearClothTint = (name: string) => { setPendingTints((p) => { const n = { ...p }; delete n[name]; return n; }); return setClothTint(name, null); };
   const setClothTexture = (name: string, index: number) => guard(async () => {
     const t = clothTextures.get(name); if (!t) return;
     await engineRef.current!.setClothingVariant(t.item, { ...engineRef.current!.clothingVariant(name), [t.field]: index });
@@ -2854,8 +2854,8 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         const locs = e.type === 'held' ? optsByItem.get(e.name) : undefined;
         const key = e.type + ':' + e.name, open = attachOpen === key;
         const fitted = (slots ?? []).map((s) => engineRef.current?.heldAttachment(e.name, s.slot)).filter(Boolean).length;
-        const tint = e.type === 'clothing' && tintableClothing.has(e.name);
-        const tex = e.type === 'clothing' ? clothTextures.get(e.name) : undefined;
+        const tint = e.type === 'clothing';
+        const tex = tint ? clothTextures.get(e.name) : undefined;
         const state = e.hidden ? 'Hidden' : e.type === 'held' ? `${e.hand === 'left' ? 'Left' : 'Right'} hand${fitted ? `, ${fitted} part${fitted === 1 ? '' : 's'}` : ''}` : 'Worn';
         return (
           <Row key={key} id={'equip-' + key} open={open} onToggle={() => setAttachOpen(open ? null : key)} dim={e.hidden}
@@ -2913,6 +2913,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                     <input type="color" value={cur ? rgb01Hex(cur) : '#ffffff'} onChange={(ev) => setClothTint(e.name, hexRgb(ev.target.value))}
                       style={{ position: 'absolute', top: -8, left: -8, width: 'calc(100% + 16px)', height: 'calc(100% + 16px)', padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
                   </span>
+                  {cur ? <Tool title="No tint" onClick={() => clearClothTint(e.name)}><IcoReset size={13} /></Tool> : <span style={{ fontSize: 11, color: 'var(--muted)' }}>None</span>}
                 </Line>
               );
             })()}
@@ -3001,20 +3002,17 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 {fit.length > 1 ? `${fit.length} bodies` : fit[0]}
               </span>
             ) : null;
-            // A colour picker in the corner (same spot as the held items' L/R), shown for every garment
-            // the game marks tintable - always, not just once worn - so it's clear at a glance while
-            // browsing what is and isn't tintable. Picking a colour before wearing is remembered and
-            // applied on equip; if it's already worn, the recolour is live.
-            const tintable = tintableClothing.has(it.name);
-            const cur = tintable ? shownClothTint(it.name) : null;
-            const picker = tintable ? (
-              <span onClick={(e) => e.stopPropagation()} title={engineRef.current?.isEquipped(it.name) ? 'Tint' : 'Tint (applies when worn)'}
+            // A colour picker in the corner (same spot as the held items' L/R). Garments the game marks
+            // tintable always show it; the rest show it on hover, when worn or once a colour is picked.
+            const cur = shownClothTint(it.name);
+            const quiet = !tintableClothing.has(it.name) && !cur && !engineRef.current?.isEquipped(it.name);
+            const picker = (
+              <span className={quiet ? 'pz-tint-quiet' : undefined} onClick={(e) => e.stopPropagation()} title={engineRef.current?.isEquipped(it.name) ? 'Tint' : 'Tint (applies when worn)'}
                 style={{ position: 'absolute', bottom: 4, right: 4, width: 24, height: 24, borderRadius: 6, overflow: 'hidden', border: '1px solid var(--scrim)', boxShadow: '0 1px 2px var(--scrim)' }}>
                 <input type="color" value={cur ? rgb01Hex(cur) : '#ffffff'} onChange={(e) => pickClothTint(it.name, hexRgb(e.target.value))} onClick={(e) => e.stopPropagation()}
                   style={{ position: 'absolute', top: -6, left: -6, width: 36, height: 36, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
               </span>
-            ) : null;
-            if (!badge && !picker) return null;
+            );
             return <>{badge}{picker}</>;
           }}
           extraControls={(

@@ -264,6 +264,8 @@ details[open] .chev { transform: rotate(180deg); }
 .pz-rowbtn { all: unset; flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .pz-mini { all: unset; display: grid; place-items: center; flex-shrink: 0; cursor: pointer; border-radius: 4px; }
 .pz-ovl > * { pointer-events: auto; }
+.pz-ovl > .pz-tint-quiet { opacity: 0; }
+:hover > .pz-ovl > .pz-tint-quiet, .pz-ovl > .pz-tint-quiet:focus-within { opacity: 1; }
 .pz-cardbtn:focus-visible, .pz-rowbtn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -3px; }
 .pz-mini:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
 .pz-link { all: unset; color: var(--accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
