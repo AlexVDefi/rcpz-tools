@@ -63,7 +63,7 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
         <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: '0 0 18px' }}>
           Players use your mods here without installing them. You pick which.
         </p>
-        <button onClick={steam.signIn} title="Lists only mods you published"
+        <button onClick={() => steam.signIn('mods')} title="Lists only mods you published"
           style={{ height: 36, padding: '0 20px', fontSize: 13, fontWeight: 600 }}>
           Sign in through Steam
         </button>
@@ -104,7 +104,6 @@ export function ModderDashboard({ steam }: { steam: SteamState }) {
             <div style={{ color: 'var(--muted)', fontSize: 11, marginTop: 2 }} title={`Signed in as ${steam.steamid}`}>{allowedCount} allowed</div>
           </div>
           <Tool title="Refresh" onClick={load} disabled={loading}>{loading ? <span className="spinner" /> : <IcoRefresh />}</Tool>
-          <button className="secondary" onClick={steam.signOut} title={`Signed in as ${steam.steamid}`} style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Sign out</button>
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 11, lineHeight: 1.5, margin: '10px 0 0' }}>
           Allowing a mod confirms you have the right to host all its assets, including other contributors' parts. {contact}

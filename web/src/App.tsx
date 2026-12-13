@@ -20,6 +20,7 @@ import { adminCheck } from './cloud/api';
 import { ModsPanel, type ModTab } from './ModsBrowser';
 import { useIsMobile } from './useIsMobile';
 import { useSteam, type SteamState } from './cloud/steam';
+import { useP97 } from './cloud/p97';
 import { fetchHostedMods, type HostedMod } from './cloud/hosted-mods';
 import { useAuth, type AuthState } from './cloud/auth';
 import { useCloudUploads } from './cloud/uploads';
@@ -113,8 +114,10 @@ export function App() {
   const [activeKeys, setActiveKeys] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(ACTIVE_KEY) || '[]'); } catch { return []; } });
   const auth = useAuth();
   const steam = useSteam();
-  // Land on the Mods view right after returning from Steam sign-in.
-  useEffect(() => { if (steam.justArrived) setView('mods'); }, [steam.justArrived]);
+  const steamUi = steam.configured ? steam : undefined;
+  const p97 = useP97(steam);
+  useEffect(() => { if (steam.justArrived && steam.returnTo === 'mods' && !p97.auto) setView('mods'); }, [steam.justArrived]);
+  useEffect(() => { if (p97.auto && index != null) setView('character'); }, [p97.auto, index]);
   const [authOpen, setAuthOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<false | 'camera' | 'keys'>(false);
   const [keysOpen, setKeysOpen] = useState(false);
@@ -692,7 +695,7 @@ export function App() {
             {auth.user && <NavBtn title="Shared renders" active={view === 'shared'} onClick={() => setView('shared')}><IcoShare size={ico} /></NavBtn>}
             {steam.configured && <NavBtn title="Host your mods" active={view === 'mods'} onClick={() => setView('mods')}><IcoPuzzle size={ico} /></NavBtn>}
             {isAdmin && <NavBtn title="Admin" onClick={() => setAdminOpen(true)}><IcoUsers size={ico} /></NavBtn>}
-            {auth.configured && <AccountChip auth={auth} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />}
+            {(auth.configured || steamUi) && <AccountChip auth={auth} steam={steamUi} from={view} onSignIn={() => setAuthOpen(true)} onChangePassword={() => setChangePwOpen(true)} onDeleteAccount={() => setDeleteOpen(true)} />}
             {view === 'character' && <NavBtn title="Settings" onClick={() => setSettingsOpen('camera')}><IcoGear size={ico} /></NavBtn>}
             {wide && <NavBtn title="Pro mode: hide the header" onClick={() => setProMode(true)}><IcoExpand size={ico} /></NavBtn>}
             <HelpButton onShortcuts={view === 'character' ? () => setKeysOpen(true) : undefined} onReplayTour={view === 'character' ? replayTour : undefined} />
@@ -702,7 +705,7 @@ export function App() {
 
       {settingsOpen && <SettingsModal initialTab={settingsOpen} onClose={() => setSettingsOpen(false)} />}
       {keysOpen && <ShortcutHelp onClose={() => setKeysOpen(false)} onRebind={() => { setKeysOpen(false); setSettingsOpen('keys'); }} />}
-      {authOpen && <AuthModal auth={auth} onClose={() => setAuthOpen(false)} />}
+      {authOpen && <AuthModal auth={auth} steam={steamUi} from={view} onClose={() => setAuthOpen(false)} />}
       {deleteOpen && auth.user && (
         <DeleteAccountModal auth={auth} uploads={uploads} onClose={() => setDeleteOpen(false)}
           onDeleted={() => { setDeleteOpen(false); setView('overview'); }} />
@@ -770,7 +773,7 @@ export function App() {
       )}
 
       {index != null && ctx && (
-        <div style={{ marginTop: pro ? 0 : 12, display: view === 'character' ? undefined : 'none' }}><CharacterViewer hidden={view !== 'character'} proMode={pro} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} auth={auth} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
+        <div style={{ marginTop: pro ? 0 : 12, display: view === 'character' ? undefined : 'none' }}><CharacterViewer hidden={view !== 'character'} proMode={pro} onExitProMode={() => setProMode(false)} ctx={ctx} index={index} auth={auth} p97={p97} onRequestSignIn={() => setAuthOpen(true)} uploads={uploads} displayNames={displayNames} onOpenShared={() => setView('shared')}
           gunworks={gunworks} gunworksReady={!!linkKey && linkIndexed === linkKey}
           projectsOpen={projectsOpen} onProjectsClose={() => setProjectsOpen(false)} onOpenProjects={() => setProjectsOpen(true)} onProjectInfo={setProjectInfo} /></div>
       )}
@@ -872,6 +875,7 @@ function MobileMenu({ auth, steam, view, setView, onSignIn, onChangePassword, on
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const ref = useOutsideClose(open, close);
+  const steamUi = steam.configured ? steam : undefined;
   const item = (label: string, onClick: () => void, danger?: boolean) => (
     <button onClick={() => { setOpen(false); onClick(); }} style={{ ...MENU_ITEM, padding: '10px 12px', fontSize: 13, color: danger ? 'var(--danger-soft)' : 'var(--text)' }}>{label}</button>
   );
@@ -888,10 +892,17 @@ function MobileMenu({ auth, steam, view, setView, onSignIn, onChangePassword, on
               <div style={{ height: 1, background: 'var(--line)', margin: '4px 0' }} />
               <div style={{ fontSize: 11, color: 'var(--muted)', padding: '4px 12px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{auth.user.email || 'Account'}</div>
               {item('Change password', onChangePassword)}
-              {item('Sign out', () => auth.signOut())}
+              {item(steamUi?.steamid ? 'Sign out of email' : 'Sign out', () => auth.signOut())}
               {item('Delete account', onDeleteAccount, true)}
             </>
-          ) : item('Sign in', onSignIn))}
+          ) : item(steamUi?.steamid ? 'Sign in with email' : 'Sign in', onSignIn))}
+          {steamUi && (steamUi.steamid ? (
+            <>
+              <div style={{ height: 1, background: 'var(--line)', margin: '4px 0' }} />
+              <div style={{ fontSize: 11, color: 'var(--muted)', padding: '4px 12px' }}>Steam {steamUi.steamid}</div>
+              {item(auth.user ? 'Sign out of Steam' : 'Sign out', () => steamUi.signOut())}
+            </>
+          ) : (auth.user || !auth.configured) && item('Sign in with Steam', () => steamUi.signIn(view)))}
         </div>
       )}
     </div>
@@ -1012,23 +1023,45 @@ function LanguageSelect({ langs, value, onChange, loading }: { langs: string[]; 
 
 // Header account control for the optional online feature: a Sign in button when logged out, or
 // the signed-in email as a small menu (Sign out / Delete account) when logged in.
-function AccountChip({ auth, onSignIn, onChangePassword, onDeleteAccount }: { auth: AuthState; onSignIn: () => void; onChangePassword: () => void; onDeleteAccount: () => void }) {
+function AccountChip({ auth, steam, from, onSignIn, onChangePassword, onDeleteAccount }: { auth: AuthState; steam?: SteamState; from: View; onSignIn: () => void; onChangePassword: () => void; onDeleteAccount: () => void }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const ref = useOutsideClose(open, close);
-  if (!auth.ready) return null;
-  if (!auth.user) return <NavBtn title="Sign in (optional, for sharing)" onClick={onSignIn}><IcoUser /></NavBtn>;
-  const email = auth.user.email || 'Account';
+  if (auth.configured && !auth.ready) return null;
+  const steamid = steam?.steamid ?? null;
+  if (!auth.user && !steamid) return <NavBtn title="Sign in" onClick={onSignIn}><IcoUser /></NavBtn>;
+  const email = auth.user ? auth.user.email || 'Account' : null;
+  const head = { fontSize: 11, color: 'var(--muted)', padding: '6px 10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
+  const rule = <div style={{ height: 1, background: 'var(--line)', margin: '4px 0' }} />;
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <NavBtn title={`Account: ${email}`} active={open} onClick={() => setOpen((v) => !v)}><IcoUser /></NavBtn>
+      <NavBtn title={`Account: ${email ?? 'Steam'}`} active={open} onClick={() => setOpen((v) => !v)}><IcoUser /></NavBtn>
       {open && (
         <div style={{ ...POPOVER, width: 210, padding: 4, zIndex: 120 }}>
-          <div title={email} style={{ fontSize: 11, color: 'var(--muted)', padding: '6px 10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{email}</div>
-          <button onClick={() => { setOpen(false); onChangePassword(); }} style={MENU_ITEM}>Change password</button>
-          <button onClick={() => { setOpen(false); auth.signOut(); }} style={MENU_ITEM}>Sign out</button>
-          <div style={{ height: 1, background: 'var(--line)', margin: '4px 0' }} />
-          <button onClick={() => { setOpen(false); onDeleteAccount(); }} title="Delete your account and shares" style={{ ...MENU_ITEM, color: 'var(--danger-soft)' }}>Delete account</button>
+          {email ? (
+            <>
+              <div title={email} style={head}>{email}</div>
+              <button onClick={() => { setOpen(false); onChangePassword(); }} style={MENU_ITEM}>Change password</button>
+              <button onClick={() => { setOpen(false); auth.signOut(); }} style={MENU_ITEM}>{steamid ? 'Sign out of email' : 'Sign out'}</button>
+            </>
+          ) : auth.configured && <button onClick={() => { setOpen(false); onSignIn(); }} title="For sharing renders" style={MENU_ITEM}>Sign in with email</button>}
+          {steam && (
+            <>
+              {rule}
+              {steamid ? (
+                <>
+                  <div title={steamid} style={head}>Steam {steamid}</div>
+                  <button onClick={() => { setOpen(false); steam.signOut(); }} style={MENU_ITEM}>{email ? 'Sign out of Steam' : 'Sign out'}</button>
+                </>
+              ) : <button onClick={() => { setOpen(false); steam.signIn(from); }} title="Your mods and your Project '97 character" style={MENU_ITEM}>Sign in with Steam</button>}
+            </>
+          )}
+          {email && (
+            <>
+              {rule}
+              <button onClick={() => { setOpen(false); onDeleteAccount(); }} title="Delete your account and shares" style={{ ...MENU_ITEM, color: 'var(--danger-soft)' }}>Delete account</button>
+            </>
+          )}
         </div>
       )}
     </div>

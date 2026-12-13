@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { getSupabase } from './supabase';
 import { cloudConfigured } from './config';
+import { isDesktop } from '../platform/platform';
+import { SURVIVOR_SITE_URL } from '../link/contract';
 
 export interface AuthState {
   configured: boolean;         // cloud env is present
@@ -58,7 +60,7 @@ export function useAuth(): AuthState {
   // Supabase Auth "Redirect URLs" allowlist), where it fires PASSWORD_RECOVERY.
   const resetPassword = useCallback(async (email: string) => {
     if (!sb) return { error: 'Online sharing is not configured.' };
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: isDesktop ? SURVIVOR_SITE_URL.replace(/\/$/, '') : window.location.origin });
     return { error: error?.message };
   }, [sb]);
 

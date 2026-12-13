@@ -27,6 +27,9 @@ export interface Env {
   MODHOST_URL?: string;          // var: hosting backend base URL (e.g. http://<vps>:8790), optional
   MODHOST_SECRET?: string;       // secret: shared secret sent to the backend in x-modhost-secret
   ADMIN_EMAIL?: string;          // secret: the ONE account allowed to read the /admin endpoints. Unset = admin off.
+  P97_API_URL?: string;          // var: Project '97's API base, optional
+  P97_ANON_KEY?: string;         // var: Project '97's public anon key
+  P97_LOOK_KEY?: string;         // secret: unlocks studio_look there. Unset = the P97 pull is off.
 }
 
 const DEFAULT_QUOTA = 100 * 1024 * 1024;
@@ -51,6 +54,7 @@ export default {
     if (request.method === 'GET' && url.pathname === '/steam/mods') return withCors(await steamMods(request, env), corsHeaders);
     if (request.method === 'GET' && url.pathname === '/steam/permissions') return withCors(await steamPermissions(request, env), corsHeaders);
     if (request.method === 'POST' && url.pathname === '/steam/permission') return withCors(await steamPermission(request, env), corsHeaders);
+    if (request.method === 'GET' && url.pathname === '/steam/p97') return withCors(await p97Characters(request, env), corsHeaders);
     if (request.method === 'GET' && url.pathname === '/mods/hosted') return withCors(await hostedMods(env), corsHeaders);
     // Admin-only (the single ADMIN_EMAIL account, re-verified server-side on every call).
     if (request.method === 'GET' && url.pathname === '/admin/me') return withCors(await adminMe(request, env), corsHeaders);
@@ -307,10 +311,12 @@ async function steamSessionId(token: string | null, env: Env): Promise<string | 
 
 // Only ever redirect back to an app origin we explicitly allow - guards against an open redirect
 // leaking the session token to an attacker-controlled site.
+// The desktop app listens on a loopback port for the sign-in return (RFC 8252).
+const LOOPBACK = /^http:\/\/127\.0\.0\.1:\d{2,5}$/;
 function allowedAppUrl(raw: string | null, env: Env): string {
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
   if (!raw) return allowed[0] || '';
-  try { const u = new URL(raw); return allowed.includes(u.origin) ? u.origin + u.pathname : (allowed[0] || ''); }
+  try { const u = new URL(raw); return allowed.includes(u.origin) || LOOPBACK.test(u.origin) ? u.origin + u.pathname : (allowed[0] || ''); }
   catch { return allowed[0] || ''; }
 }
 
@@ -363,6 +369,26 @@ async function steamMods(request: Request, env: Env): Promise<Response> {
     }));
     return json({ steamid, mods });
   } catch { return json({ error: 'Steam lookup failed' }, 502); }
+}
+
+// The signed-in player's own Project '97 characters. Empty for everyone who has none there.
+async function p97Characters(request: Request, env: Env): Promise<Response> {
+  const steamid = await steamSessionId(bearer(request), env);
+  if (!steamid) return json({ error: 'Unauthorized' }, 401);
+  if (!env.P97_API_URL || !env.P97_ANON_KEY || !env.P97_LOOK_KEY) return json({ characters: [] });
+  try {
+    const res = await fetch(`${env.P97_API_URL.replace(/\/$/, '')}/rest/v1/rpc/studio_look`, {
+      method: 'POST',
+      headers: { apikey: env.P97_ANON_KEY, Authorization: `Bearer ${env.P97_ANON_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_steamid: steamid, p_key: env.P97_LOOK_KEY }),
+    });
+    if (!res.ok) return json({ error: "Couldn't reach Project '97" }, 502);
+    const rows = (await res.json()) as Array<{ name?: unknown; look?: unknown; at?: unknown }>;
+    const characters = (Array.isArray(rows) ? rows : [])
+      .filter((r) => typeof r.look === 'string' && r.look.startsWith('PZSS1;'))
+      .map((r) => ({ name: String(r.name || ''), look: r.look as string, at: Number(r.at) || 0 }));
+    return json({ characters });
+  } catch { return json({ error: "Couldn't reach Project '97" }, 502); }
 }
 
 // A modder's current hosting consents (from Supabase, keyed by their session SteamID).

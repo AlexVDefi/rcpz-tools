@@ -18,12 +18,17 @@ SUPABASE_ANON_KEY = "sb_publishable_OajY7dEbz1DZmrGffL2K1Q_UTuYLWsz"
 ALLOWED_ORIGINS = "https://survivor.rcpz.tools,http://localhost:5173,http://localhost:5174"
 # 100 MB per user. Change here + in web/src/cloud/config.ts if you ever raise it.
 QUOTA_BYTES = "104857600"
+# Project '97 (optional): lets a signed-in P97 player pull their own character. Both values are public.
+P97_API_URL = "https://api.project97.life"
+P97_ANON_KEY = "sb_publishable_aj_53q7tbx-IdUj7_W5Z0L_KOJtw_CY"
 
 # Secrets (NOT in this file) - set once each with `wrangler secret put <NAME>`:
 #   SUPABASE_SERVICE_ROLE   Supabase service_role key (Project Settings -> API). Bypasses RLS so the
 #                           Worker can read usage and write/delete rows on the user's behalf.
 #   STEAM_WEB_API_KEY       https://steamcommunity.com/dev/apikey - lists a modder's Workshop mods.
 #   STEAM_SESSION_SECRET    any long random string - HMAC key for the modder session token.
+#   P97_LOOK_KEY           the key Project '97 stores a hash of.
+#                           Unset = the P97 character pull stays off.
 #   ADMIN_EMAIL             the one account email allowed to read /admin/* (kept out of the repo on
 #                           purpose). Set with: wrangler secret put ADMIN_EMAIL   Leave unset to
 #                           disable the admin endpoints entirely (they then 403 for everyone).

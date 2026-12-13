@@ -70,6 +70,8 @@ import { parseLookCode, looksLikeLookCode } from './save/look-code';
 import { hasPermission, requestPermission } from './platform/idb';
 import { pickDirectory, saveDir, loadDir } from './platform/platform';
 import { type AuthState } from './cloud/auth';
+import type { P97State } from './cloud/p97';
+import type { P97Character } from './cloud/steam';
 import { type UploadRow, type CloudUploads } from './cloud/uploads';
 import { uploadRender, playerUrl } from './cloud/api';
 import type { ShareMeta } from './cloud/share-meta';
@@ -310,7 +312,7 @@ function clipCategory(name: string): string {
 
 const IcoBody = ({ size }: { size?: number }) => <Svg size={size}><circle cx={12} cy={4.5} r={1.6} /><path d="m9 20 3-6 3 6M5.5 8.5l6.5 2 6.5-2M12 10.5v3.5" /></Svg>;
 
-export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onOpenProjects, onProjectInfo, gunworks = null, gunworksReady = false, hidden = false }: { hidden?: boolean; onOpenProjects?: () => void; gunworks?: GunworksLink | null; gunworksReady?: boolean; ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
+export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacterName, auth, p97, onRequestSignIn, uploads, displayNames, onOpenShared, projectsOpen, onProjectsClose, onOpenProjects, onProjectInfo, gunworks = null, gunworksReady = false, hidden = false }: { hidden?: boolean; onOpenProjects?: () => void; gunworks?: GunworksLink | null; gunworksReady?: boolean; ctx: Ctx; index: unknown; onCharacterName?: (name: string | null) => void; auth: AuthState; p97?: P97State; onRequestSignIn: () => void; uploads: CloudUploads; displayNames: DisplayNames | null; onOpenShared?: () => void; projectsOpen?: boolean; onProjectsClose?: () => void; onProjectInfo?: (p: ProjectInfo) => void; proMode?: boolean; onExitProMode?: () => void }) {
   const isMobile = useIsMobile();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<CharacterEngine | null>(null);
@@ -2655,6 +2657,26 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     else await applyLook(p);
   };
 
+  const [p97Busy, setP97Busy] = useState(false);
+  const pullP97 = async (picked?: P97Character) => {
+    if (!p97 || p97Busy) return;
+    setP97Busy(true);
+    try {
+      const c = picked ?? (await p97.refresh())[0];
+      if (!c) { notify("No Project '97 character on this Steam account"); return; }
+      const parsed = parseLookCode(c.look);
+      if (!bootedRef.current) { pendingImportRef.current = parsed; if (parsed.gender && parsed.gender !== gender) setGender(parsed.gender); }
+      else await applyImport(parsed);
+    } catch (e) { notify("Couldn't load your Project '97 character: " + (e as Error).message); }
+    finally { setP97Busy(false); }
+  };
+  const onP97 = !p97?.characters.length ? undefined : p97.characters.length > 1 ? () => setImportOpen(true) : () => { void pullP97(); };
+  useEffect(() => {
+    if (!p97?.auto || !p97.loaded || !clothing.length) return;
+    p97.clearAuto();
+    void pullP97(p97.characters[0]);
+  }, [p97?.auto, p97?.loaded, clothing.length]);
+
   // ---- group photo: a ranked crowd file of look codes as one posed crowd ----
   const heldLowerRef = useRef<{ src: typeof held; map: Map<string, HeldItem> } | null>(null);
   const findHeldItem = (h: { fullType: string; model: string }) => {
@@ -3148,7 +3170,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
           onCoat={(t) => setAnimalCoat(activeId, t)}
           onScale={(v) => { engineRef.current?.setActorScale(activeId, v); setBoneTick((t) => t + 1); }} />
       )}
-      <div style={{ display: tab === 'character' && !activeAnimal ? 'contents' : 'none' }}><CharacterTab hairData={hairData} gender={gender} setGender={setGender} charScale={charScale} onCharScale={applyCharScale} heldWorldSize={heldWorldSize} onHeldWorldSize={applyHeldWorldSize} skin={skin} tones={tones} zombieSkins={zombieSkins} skinThumbUrl={skinThumbUrl} bodyOptions={bodySources.map((b) => ({ id: b.id, label: b.label }))} bodySel={bodySourceId || bodySources[0]?.id || ''} onBody={changeBody} uvVerdict={uvVerdict} textureOptions={texSources.map((t) => ({ id: t.id, label: t.label }))} textureSel={texSourceId || texSources[0]?.id || ''} onTexture={changeTexture} onSkin={(t) => { setSkin(t); engineRef.current?.setSkin(t); }} thumbs={thumbs} hairSel={hairSel} beardSel={beardSel} hairColor={hairColor} beardColor={beardColor} matchBeard={matchBeard} onToggleMatchBeard={toggleMatchBeard} onPickPart={applyHairPart} onRecolour={recolourPart} favs={favs} onToggleFav={toggleFav} onImport={() => setImportOpen(true)} onNew={() => { void newCharacter(); }}
+      <div style={{ display: tab === 'character' && !activeAnimal ? 'contents' : 'none' }}><CharacterTab hairData={hairData} gender={gender} setGender={setGender} charScale={charScale} onCharScale={applyCharScale} heldWorldSize={heldWorldSize} onHeldWorldSize={applyHeldWorldSize} skin={skin} tones={tones} zombieSkins={zombieSkins} skinThumbUrl={skinThumbUrl} bodyOptions={bodySources.map((b) => ({ id: b.id, label: b.label }))} bodySel={bodySourceId || bodySources[0]?.id || ''} onBody={changeBody} uvVerdict={uvVerdict} textureOptions={texSources.map((t) => ({ id: t.id, label: t.label }))} textureSel={texSourceId || texSources[0]?.id || ''} onTexture={changeTexture} onSkin={(t) => { setSkin(t); engineRef.current?.setSkin(t); }} thumbs={thumbs} hairSel={hairSel} beardSel={beardSel} hairColor={hairColor} beardColor={beardColor} matchBeard={matchBeard} onToggleMatchBeard={toggleMatchBeard} onPickPart={applyHairPart} onRecolour={recolourPart} favs={favs} onToggleFav={toggleFav} onImport={() => setImportOpen(true)} onP97={onP97} p97Busy={p97Busy} onNew={() => { void newCharacter(); }}
         savedCount={Object.keys(presets).length} onOpenSaved={() => setPresetsOpen(true)}
         dressShown={dressState.shown} dressWorn={dressState.worn} onToggleDress={(on) => engineRef.current?.setDressVisible(on)}
         bodyType={<BodyTypePanel shape={engineRef.current?.bodyShapeValue() ?? null} gender={gender} charScale={charScale} onChange={applyBodyShape} />} /></div>
@@ -3200,7 +3222,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   ) : null;
   return (
     <div ref={containerRef} style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 8 : 0, height: isMobile ? (mobileViewH || '80vh') : proMode ? '100vh' : 'calc(100vh - 128px)', minHeight: isMobile ? 0 : 460 }}>
-      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={applyImport} />}
+      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={applyImport} p97={p97?.characters.length ? p97 : undefined} onP97={pullP97} />}
       {searchOpen && <CommandPalette items={paletteItems} onPick={pickPalette} onClose={() => setSearchOpen(false)} />}
       {groupOpen && <GroupPhotoModal initialText={groupText} poses={pose.posePresets} clips={clips} poseItems={crowdPoseItems} renderPoseThumb={renderClipThumb} onAdd={extendGroupPhoto} sceneNames={actors.filter((a) => !a.animal).map((a) => a.name)} onClose={() => { setGroupOpen(false); setGroupText(undefined); }} onBuild={buildGroupPhoto} onFrame={(o) => engineRef.current?.frameCrowd(o)} cam={camCtl} picking={focusPicking} people={actors.filter((a) => !a.animal).length} onArrange={arrangeCrowd} onRepose={reposeCrowd} />}
       {resetConfirm && idleClip && (
@@ -4466,7 +4488,7 @@ function ScaleInput({ value, onCommit }: { value: number; onCommit: (v: number) 
 const TONE_NAMES = ['Very light', 'Light', 'Medium', 'Brown', 'Dark'];
 const TONE_HEX = ['#f7ddb5', '#edc58a', '#cda573', '#835c3b', '#584023'];
 
-function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, heldWorldSize, onHeldWorldSize, skin, tones, zombieSkins, skinThumbUrl, bodyOptions, bodySel, onBody, uvVerdict, textureOptions, textureSel, onTexture, onSkin, thumbs, hairSel, beardSel, hairColor, beardColor, matchBeard, onToggleMatchBeard, onPickPart, onRecolour, favs, onToggleFav, onImport, onNew, savedCount, onOpenSaved, dressShown, dressWorn, onToggleDress, bodyType }: {
+function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, heldWorldSize, onHeldWorldSize, skin, tones, zombieSkins, skinThumbUrl, bodyOptions, bodySel, onBody, uvVerdict, textureOptions, textureSel, onTexture, onSkin, thumbs, hairSel, beardSel, hairColor, beardColor, matchBeard, onToggleMatchBeard, onPickPart, onRecolour, favs, onToggleFav, onImport, onP97, p97Busy, onNew, savedCount, onOpenSaved, dressShown, dressWorn, onToggleDress, bodyType }: {
   hairData: HairData;
   gender: 'male' | 'female';
   setGender: (g: 'male' | 'female') => void;
@@ -4498,6 +4520,8 @@ function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, held
   favs: Set<string>;
   onToggleFav: (kind: FavKind, name: string) => void;
   onImport: () => void;
+  onP97?: () => void;
+  p97Busy?: boolean;
   onNew: () => void;
   savedCount: number;
   onOpenSaved: () => void;
@@ -4545,6 +4569,7 @@ function CharacterTab({ hairData,gender, setGender, charScale, onCharScale, held
           <Tool onClick={onOpenSaved} title={`Library${savedCount ? ` (${savedCount})` : ''}`}><IcoBookmark size={15} />{savedCount ? <span style={{ fontSize: 11 }}>{savedCount}</span> : null}</Tool>
           <Tool onClick={onNew} title="New character"><IcoPlus size={15} /></Tool>
           {!isMobile && <Tool onClick={onImport} title="Import from PZ save"><IcoFolderDown size={15} /></Tool>}
+          {onP97 && <Tool onClick={onP97} disabled={p97Busy} title="Load my Project '97 character"><IcoUser size={15} /><span style={{ fontSize: 11 }}>P97</span></Tool>}
         </div>
         <label style={lbl}>Gender</label>
         <div style={{ width: 'fit-content', margin: '4px 0 12px' }}>
@@ -4943,7 +4968,7 @@ function GroupPhotoModal({ initialText, poses, clips, poseItems, renderPoseThumb
   );
 }
 
-function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p: ParsedChar) => Promise<void> }) {
+function ImportModal({ onClose, onImport, p97, onP97 }: { onClose: () => void; onImport: (p: ParsedChar) => Promise<void>; p97?: P97State; onP97?: (c: P97Character) => Promise<void> }) {
   const [saves, setSaves] = useState<SaveEntry[] | null>(null);
   const [joinedServers, setJoinedServers] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
@@ -4975,6 +5000,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
       if (await hasPermission(h)) scan(h); else setNeedReconnect(h);
     })();
   }, []);
+  useEffect(() => { p97?.refresh().catch(() => {}); }, []);
   const reconnect = async () => {
     if (!needReconnect) return;
     if (await requestPermission(needReconnect)) { setNeedReconnect(null); scan(needReconnect); }
@@ -5010,6 +5036,19 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (p:
           <Tool onClick={onClose} title="Close"><IcoX size={14} /></Tool>
         </div>
         <div style={{ padding: 14, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+          {p97 && onP97 && (
+            <div style={{ borderBottom: '1px solid var(--line)', marginBottom: 10, paddingBottom: 10 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>Project '97</div>
+              {p97.characters.map((c, i) => (
+                <button key={i} className="secondary" onClick={() => { void onP97(c).then(onClose); }} style={row}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                    <span style={{ fontSize: 13, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</span>
+                    <span style={{ fontSize: 11, color: 'var(--muted)', flexShrink: 0 }} title="Last seen in game">{relTime(c.at)}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             {needReconnect && !saves && (
               <button onClick={reconnect} style={{ height: 28, padding: '0 14px', fontSize: 12 }}>Reconnect “{needReconnect.name}”</button>
