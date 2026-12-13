@@ -494,6 +494,15 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
   // A garment is tintable exactly when the game says so: AllowRandomTint or AllowRandomHue (its base
   // texture is greyscale/white and takes a colour multiply). Only these get a colour picker.
   const tintableClothing = useMemo(() => new Set(clothing.filter((c) => c.allowTint || c.allowHue).map((c) => c.name)), [clothing]);
+  const clothTextures = useMemo(() => {
+    const m = new Map<string, { item: typeof clothing[number]; field: 'textureChoice' | 'baseTexture'; names: string[] }>();
+    for (const c of clothing as (typeof clothing[number] & { textureChoices?: string[]; baseTextures?: string[] })[]) {
+      const field = c.kind === 'composite' ? 'baseTexture' as const : 'textureChoice' as const;
+      const names = (field === 'baseTexture' ? c.baseTextures : c.textureChoices) ?? [];
+      if (names.length > 1) m.set(c.name, { item: c, field, names });
+    }
+    return m;
+  }, [clothing]);
   // On a custom-UV body, painted-on (composite) clothing is drawn through the body's UV map and won't
   // line up; offer to hide it. Only meaningful when the current body's UV layout diverges from vanilla.
   const uvIncompatible = !!uvVerdict && !uvVerdict.compatible;
@@ -1335,6 +1344,10 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
     return on;
   });
   const setClothTint = (name: string, tint: number[] | null) => guard(() => engineRef.current!.setClothingTint(name, tint));
+  const setClothTexture = (name: string, index: number) => guard(async () => {
+    const t = clothTextures.get(name); if (!t) return;
+    await engineRef.current!.setClothingVariant(t.item, { ...engineRef.current!.clothingVariant(name), [t.field]: index });
+  });
   // The colour shown on a tintable garment's swatch: the live tint if it's worn, else the pending pick.
   const shownClothTint = (name: string): number[] | null =>
     (engineRef.current?.isEquipped(name) ? engineRef.current?.clothingTint(name) : pendingTints[name]) ?? null;
@@ -2842,6 +2855,7 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
         const key = e.type + ':' + e.name, open = attachOpen === key;
         const fitted = (slots ?? []).map((s) => engineRef.current?.heldAttachment(e.name, s.slot)).filter(Boolean).length;
         const tint = e.type === 'clothing' && tintableClothing.has(e.name);
+        const tex = e.type === 'clothing' ? clothTextures.get(e.name) : undefined;
         const state = e.hidden ? 'Hidden' : e.type === 'held' ? `${e.hand === 'left' ? 'Left' : 'Right'} hand${fitted ? `, ${fitted} part${fitted === 1 ? '' : 's'}` : ''}` : 'Worn';
         return (
           <Row key={key} id={'equip-' + key} open={open} onToggle={() => setAttachOpen(open ? null : key)} dim={e.hidden}
@@ -2878,6 +2892,18 @@ export function CharacterViewer({ proMode, onExitProMode, ctx, index, onCharacte
                 </Line>
               );
             })}
+            {tex && (() => {
+              const cur = engineRef.current?.clothingVariant(e.name)[tex.field] ?? 0;
+              return (
+                <Line>
+                  <span style={{ fontSize: 11, color: 'var(--muted)', width: 64, flexShrink: 0 }}>Texture</span>
+                  <select value={cur >= 0 && cur < tex.names.length ? cur : 0} onChange={(ev) => setClothTexture(e.name, Number(ev.target.value))} aria-label="Texture" title={`${tex.names.length} textures`}
+                    style={{ flex: 1, minWidth: 0, height: isMobile ? 36 : 26, fontSize: 12, padding: '0 6px', borderRadius: 6, background: 'var(--well)', color: 'var(--text)' }}>
+                    {tex.names.map((n, i) => <option key={i} value={i}>{n.split(/[\\/]/).pop()}</option>)}
+                  </select>
+                </Line>
+              );
+            })()}
             {tint && (() => {
               const cur = engineRef.current?.clothingTint(e.name);
               return (
