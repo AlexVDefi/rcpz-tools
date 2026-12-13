@@ -8,6 +8,7 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { installUpdateCheck } = require('./update');
 
 const INDEX = path.join(__dirname, '..', '..', 'web', 'dist-desktop', 'index.html');
 let mainWin = null;
@@ -95,6 +96,7 @@ app.whenReady().then(() => {
   ipcMain.on('gwlink:active', (_e, folder, status) => {
     activeLink = typeof folder === 'string' && /^[A-Za-z0-9_-]+$/.test(folder) && typeof status === 'string' ? { folder, status } : null;
   });
+  installUpdateCheck();
   buildMenu();
   mainWin = createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) mainWin = createWindow(); });

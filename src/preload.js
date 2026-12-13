@@ -47,6 +47,11 @@ contextBridge.exposeInMainWorld('pzLink', {
   active: (folder, status) => ipcRenderer.send('gwlink:active', folder, status),
 });
 
+contextBridge.exposeInMainWorld('pzUpdate', {
+  check: () => ipcRenderer.invoke('pzupdate:check'),
+  download: () => ipcRenderer.send('pzupdate:download'),
+});
+
 contextBridge.exposeInMainWorld('pzDesktop', {
   pickDirectory: (id) => ipcRenderer.invoke('pzdesktop:pick', id), // native folder dialog (main process)
   readDir,

@@ -35,6 +35,7 @@ import type { ProjectInfo } from './ProjectsModal';
 import { IconBtn } from './ui/Panel';
 import { Dialog, dialogOpen } from './ui/Dialog';
 import { Toasts } from './ui/Toasts';
+import { UpdateNotice } from './ui/UpdateNotice';
 import { IcoAlert, IcoBlocks, IcoCheck, IcoChevron, IcoDownload, IcoExpand, IcoFolder, IcoFolderDown, IcoFolderOpen, IcoGear, IcoGlobe, IcoHelp, IcoHome, IcoLink, IcoPlus, IcoPuzzle, IcoRefresh, IcoSearch, IcoShare, IcoTrash, IcoUser, IcoUsers, IcoX } from './ui/icons';
 import logoUrl from './assets/logo.png';
 import kofiUrl from './assets/kofi_symbol.svg';
@@ -791,6 +792,7 @@ export function App() {
       )}
       {overlay && <ScanOverlay scan={scan} closing={overlay === 'out'} hosted={scanHosted} />}
       <Toasts />
+      {isDesktop && <UpdateNotice />}
       {!agreedTerms && <TermsGate onAgree={() => { localStorage.setItem('pz-terms-agreed', '1'); setAgreedTerms(true); }} />}
     </div>
   );
