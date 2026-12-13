@@ -9312,6 +9312,23 @@ export class CharacterEngine {
     apply(this.statics.get(name));
     if (e.kind === 'composite') await this.recompositeBody();
   }
+  clothingVariant(name: string): ClothVariant { return this.equipped.get(name)?.variant ?? {}; }
+  /** Swap which of a worn garment's textures is drawn. Only the picked one is read. */
+  async setClothingVariant(item: { name: string }, variant: ClothVariant) {
+    const e = this.equipped.get(item.name); if (!e) return;
+    const r = await resolveClothing(this.ctx, item, this.gender, variant);
+    if (r.error) throw new Error(r.error);
+    if (this.equipped.get(item.name) !== e) return;
+    e.variant = variant;
+    if (e.kind === 'composite') { e.baseTextures = r.baseTextures || []; await this.recompositeBody(); return; }
+    const tex = r.texture ? await bytesToTexture(r.texture, false) : this.white();
+    const apply = (obj: THREE.Object3D | undefined) => obj?.traverse((o) => {
+      const m = o as THREE.Mesh & { material: THREE.ShaderMaterial };
+      if ((o as THREE.Mesh).isMesh && m.material?.uniforms?.map) m.material.uniforms.map.value = tex;
+    });
+    apply(this.rigs.get('cloth:' + item.name)?.root);
+    apply(this.statics.get(item.name));
+  }
   heldState(): { name: string; hand: 'right' | 'left'; hidden: boolean; attachments: { slot: string; option: AttachOption }[]; tint: number[] | null }[] {
     return [...this.held.entries()].map(([name, h]) => ({
       name, hand: this.heldSide(name), hidden: this.hidden.has(name),
