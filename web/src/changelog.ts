@@ -4,6 +4,19 @@ export type ChangelogEntry = { date?: string; title: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-16',
+    title: 'Steam sign-in, P97 characters and clothing textures',
+    items: [
+      "Sign in with Steam option available",
+      "Support for importing P97 characters (sign in with steam > characters > P97)",
+      "Pick the texture for a piece of clothing if it's configured with several",
+      "Tint any clothing",
+      "Self-updater added for the dekstop app (manually triggered)",
+      "Fixed the color picker going outside the window",
+      "Fixed held items sometimes jumping when using the release/pickup feature",
+    ],
+  },
+  {
     date: '2026-12-06',
     title: 'Paired animations, Auto pose and a rebuilt UI',
     items: [
