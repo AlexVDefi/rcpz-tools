@@ -5303,6 +5303,7 @@ export class CharacterEngine {
       const k = ks[i], p = i ? ks[i - 1] : null;
       if (k.w < 0.5 && (!p || p.w >= 0.5)) { if (!first) first = k; if ((p ? p.tick : k.tick) <= tick) rel = k; }
       else if (k.w >= 0.5 && p && p.w < 0.5 && p.tick <= tick) att = k.st ? k : null;
+      else if (k.w >= 0.5 && !p && k.st) att = k;
     }
     return { w: Math.max(0, Math.min(1, w)), rel: rel ?? first, att };
   }
@@ -7177,12 +7178,36 @@ export class CharacterEngine {
     const d = this.followDef(prop), g = d && this.grips.get(d.prop); if (!d || !g) return false;
     const tick = this.snapTick(this.currentTick()); if (this.sampleFollow(d.prop, tick).w >= 0.5) return false;
     const before = this.cloneGrips(this.grips), [lo] = this.clipTickRange(), zero = new THREE.Vector3(), id = new THREE.Quaternion();
-    const lead = Math.max(lo, this.snapTick(tick - Math.max(1, this.followBlend) * this.frameStepTicks()));
-    if (lead < tick && !g.keys.some((k) => k.tick > lead && k.tick < tick)) this.putGripKey(g, lead, 0, zero, id, { fz: g.keys.find((k) => k.tick === lead)?.fz });
-    this.putGripKey(g, tick, 1, zero, id, { st: this.followBlend === 0 });
-    if (this.followBlend === 0) this.captureFollow(d.prop, [tick]);
+    const seat = this.followBlend === 0 ? this.seatHere(d, tick) : null;
+    let lead = Math.max(lo, this.snapTick(tick - Math.max(1, this.followBlend) * this.frameStepTicks()));
+    const moved = this.keepLetGoBefore(g, tick, lo);
+    if (moved != null) lead = moved;
+    else if (lead < tick && !g.keys.some((k) => k.tick > lead && k.tick < tick)) this.putGripKey(g, lead, 0, zero, id, { fz: g.keys.find((k) => k.tick === lead)?.fz });
+    this.putGripKey(g, tick, 1, seat?.pos ?? zero, seat?.rot ?? id, { st: this.followBlend === 0 });
     this.afterGripEdit(before);
     return true;
+  }
+  /** Picking up on the release frame: the release moves back a frame instead of being overwritten, so its spot survives. */
+  private keepLetGoBefore(g: GripTrack, tick: number, lo: number): number | null {
+    const i = g.keys.findIndex((k) => k.tick === tick), k = g.keys[i];
+    if (!k || k.w >= 0.5) return null;
+    const prev = i > 0 ? g.keys[i - 1] : null, step = this.frameStepTicks();
+    const slot = prev && prev.tick >= tick - step ? Math.round((prev.tick + tick) / 2) : this.snapTick(tick - step);
+    if (slot >= tick || slot < lo || (prev && slot <= prev.tick)) return null;
+    g.keys.splice(i, 1, { ...k, tick: slot, pos: k.pos.clone(), rot: k.rot.clone(), ...(k.wp && k.wq ? { wp: k.wp.clone(), wq: k.wq.clone() } : {}) });
+    return slot;
+  }
+  /** The item's shown spot as a seat on its hand, so a 0-frame pick-up leaves it exactly where it is. */
+  private seatHere(d: { prop: string; hand: string }, tick: number): { pos: THREE.Vector3; rot: THREE.Quaternion } | null {
+    const pb = this.bodyBones.get(d.prop), hb = this.bodyBones.get(d.hand), off = this.propClipRel.get(d.prop);
+    if (!pb?.parent || !hb || !off) return null;
+    this.rigs.bodyRig()?.root.updateMatrixWorld(true);
+    const pose = this.followPoseOf(d.prop, tick); if (!pose) return null;
+    const world = pb.parent.matrixWorld.clone().multiply(new THREE.Matrix4().compose(pose.pos, pose.quat, ONE));
+    if (this.active.carry.length && !this.carryOff) world.multiply(this.propNudge(d.prop, this.carryU(tick)).invert());
+    const pos = new THREE.Vector3(), rot = new THREE.Quaternion();
+    hb.matrixWorld.clone().multiply(off).invert().multiply(world).decompose(pos, rot, new THREE.Vector3());
+    return { pos, rot };
   }
   /** Keep the clip's prop motion, or freeze where released: for new let-gos, and the one the playhead is free from. */
   setFollowFreeze(prop: string, freeze: boolean) {
